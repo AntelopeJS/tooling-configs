@@ -90,22 +90,59 @@ function enclosingClass(node: ESTree.Node): ESTree.ClassBody | null {
   return current;
 }
 
-/** The name of a method that `this.name` hands on uncalled, as `rows.map(this.write.bind(this))` does, or that another receiver reaches inside its class, as `other.write(id)` or `M.write(id)` do. */
-export function handedMethod(node: ESTree.MemberExpression): string | null {
-  const name = node.computed ? null : propertyName(node.property);
+/** Whether `object` holds the class `owner` belongs to or one of its instances: the class's own name, or a name declared with the class as its type, as `other: M`. */
+function holdsClass(
+  source: SourceCode,
+  object: ESTree.Expression,
+  owner: ESTree.ClassBody,
+): boolean {
+  const declaration = owner.parent;
+  const className =
+    declaration.type === "ClassDeclaration" ||
+    declaration.type === "ClassExpression"
+      ? declaration.id?.name
+      : undefined;
+  if (object.type !== "Identifier" || className === undefined) return false;
+  if (object.name === className) return true;
+  const [definition] = resolveVariable(source, object)?.defs ?? [];
+  const annotation =
+    definition?.name.type === "Identifier"
+      ? definition.name.typeAnnotation?.typeAnnotation
+      : undefined;
+  return (
+    annotation?.type === "TSTypeReference" &&
+    annotation.typeName.type === "Identifier" &&
+    annotation.typeName.name === className
+  );
+}
+
+/** The name of a method that `this.name` hands on uncalled, as `rows.map(this.write.bind(this))` does, or that the class or another instance reaches inside it, as `M.write(id)`, `other.write(id)` with `other: M`, or `other.#write(id)` do. */
+export function handedMethod(
+  source: SourceCode,
+  node: ESTree.MemberExpression,
+): string | null {
+  const name =
+    node.computed && node.property.type !== "Literal"
+      ? null
+      : propertyName(node.property);
   if (name === null) return null;
   const parent = node.parent;
   if (node.object.type === "ThisExpression")
-    return parent?.type === "CallExpression" && parent.callee === node
+    return !node.computed &&
+      parent?.type === "CallExpression" &&
+      parent.callee === node
       ? null
       : name;
   const owner = enclosingClass(node);
-  return owner?.body.some(
-    (member) =>
-      member.type === "MethodDefinition" &&
-      !member.computed &&
-      propertyName(member.key) === name,
-  )
+  return owner !== null &&
+    (node.property.type === "PrivateIdentifier" ||
+      holdsClass(source, node.object, owner)) &&
+    owner.body.some(
+      (member) =>
+        member.type === "MethodDefinition" &&
+        !member.computed &&
+        propertyName(member.key) === name,
+    )
     ? name
     : null;
 }

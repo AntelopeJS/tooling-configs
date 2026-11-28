@@ -1,6 +1,6 @@
 import { defineRule } from "@oxlint/plugins";
 
-import type { ESTree } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
 import {
   chainsFrom,
   type Conditional,
@@ -107,12 +107,15 @@ function isHandedToHelper(
 }
 
 function recoveryOf(
+  source: SourceCode,
   site: ESTree.CallExpression,
   child: ESTree.Node,
   parent: ESTree.Node,
 ): ESTree.Node | null {
   if (parent.type === "TryStatement" && parent.block === child)
-    return settlesIn(site, child) ? (parent.handler?.body ?? null) : null;
+    return settlesIn(source, site, child)
+      ? (parent.handler?.body ?? null)
+      : null;
   if (
     parent.type === "MemberExpression" &&
     parent.object === child &&
@@ -135,7 +138,7 @@ function isCaught(
   let child: ESTree.Node = site;
   let parent: ESTree.Node | null = child.parent;
   while (parent !== null && child !== stop) {
-    const recovery = recoveryOf(site, child, parent);
+    const recovery = recoveryOf(facts.source, site, child, parent);
     if (recovery !== null && recovers(facts, recovery, target)) return true;
     child = parent;
     parent = child.parent;
@@ -414,7 +417,7 @@ export const noReadThenInsertRule = defineRule({
         facts.handedMethods.clear();
       },
       MemberExpression(node) {
-        const name = handedMethod(node);
+        const name = handedMethod(facts.source, node);
         if (name !== null) facts.handedMethods.add(name);
       },
       ThrowStatement(node) {

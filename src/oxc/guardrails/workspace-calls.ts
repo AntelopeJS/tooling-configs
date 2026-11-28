@@ -369,7 +369,9 @@ function addAliases(source: ts.SourceFile, names: Set<string>): boolean {
 }
 
 function wordOf(names: ReadonlySet<string>): RegExp {
-  const alternatives = [...names].map((name) => name.replaceAll("$", "\\$"));
+  const alternatives = [...names].map((name) =>
+    name.replaceAll(/[$()*+.?[\\\]^{|}]/gu, "\\$&"),
+  );
   return new RegExp(`(?<![\\w$])(?:${alternatives.join("|")})(?![\\w$])`, "u");
 }
 
@@ -381,12 +383,18 @@ function mentioning(
 ): ts.SourceFile[] | null {
   const sources = new Map<string, ts.SourceFile>();
   const paths = sourceFiles(workspaceRoot(linted));
+  const texts = new Map<string, string | undefined>();
+  const textOf = (path: string): string | undefined => {
+    if (!texts.has(path))
+      texts.set(path, path === linted ? text : readText(path));
+    return texts.get(path);
+  };
   for (let known = -1; known !== names.size + sources.size;) {
     known = names.size + sources.size;
     const word = wordOf(names);
     for (const path of paths) {
       if (sources.has(path)) continue;
-      const contents = path === linted ? text : readText(path);
+      const contents = textOf(path);
       if (contents === undefined || !word.test(contents)) continue;
       sources.set(
         path,
