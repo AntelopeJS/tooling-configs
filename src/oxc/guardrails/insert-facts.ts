@@ -16,7 +16,8 @@ import {
 } from "./read-decision.ts";
 import { memberName } from "./shared.ts";
 
-const READ_METHOD =
+/** The methods that read rows: `get`, `getAll`, `count`, `find`, `findOne`, `getBy…` and `findBy…`. */
+export const READ_METHOD =
   /^(?:get|getAll|count|find|findOne|(?:get|find)By(?:[A-Z]\w*)?)$/u;
 const INLINE_CALLBACK_METHODS = new Set([
   "map",
@@ -175,6 +176,8 @@ export interface Facts {
   conditionals: Conditional[];
   sites: Site[];
   imports: ImportSite[];
+  /** The methods a `this.name` hands on without calling, which calls of the file alone no longer reach. */
+  handedMethods: Set<string>;
   readonly filename: string;
   readonly source: SourceCode;
   text: (node: ESTree.Node) => string;
@@ -234,4 +237,79 @@ export function collectCall(facts: Facts, node: ESTree.CallExpression): void {
       root: rootName(insert.object),
     });
   }
+}
+
+/** `model.get` and `model.insert` touch one table, and so do `model.get` and the model's raw `model.table.insert`, but not `db.table("a")` and `db.table("b")`, nor `this.get` and `this.audit.insert`. */
+export function sameTable(
+  read: Read,
+  insert: Pick<Insert, "receiver">,
+): boolean {
+  return (
+    read.receivers.has(insert.receiver) ||
+    insert.receiver === `${read.receiver}.table`
+  );
+}
+
+/** Whether `scope` reads the insert's table, itself or through the functions of this file it calls. */
+export function readsTable(
+  facts: Facts,
+  scope: Scope,
+  insert: Pick<Insert, "receiver">,
+  seen: Set<Scope>,
+): boolean {
+  if (seen.has(scope)) return false;
+  seen.add(scope);
+  return (
+    facts.reads.some(
+      (read) => read.scope === scope && sameTable(read, insert),
+    ) ||
+    facts.sites.some(
+      (site) =>
+        site.scope === scope && readsTable(facts, site.target, insert, seen),
+    )
+  );
+}
+
+/** Whether the code in `range` reads the insert's table, itself or through a function of this file it calls, as `const winner = await this.current()` does. */
+export function readsBack(
+  facts: Facts,
+  range: Range,
+  insert: Pick<Insert, "receiver">,
+): boolean {
+  return (
+    facts.reads.some(
+      (read) => contains(range, read.range) && sameTable(read, insert),
+    ) ||
+    facts.sites.some(
+      (site) =>
+        contains(range, site.call.range) &&
+        readsTable(facts, site.target, insert, new Set()),
+    )
+  );
+}
+
+/** Empty facts that read the linted file from `context` once a file is linted. */
+export function newFacts(context: {
+  readonly filename: string;
+  readonly sourceCode: SourceCode;
+}): Facts {
+  return {
+    reads: [],
+    inserts: [],
+    duplicateChecks: [],
+    throwRanges: [],
+    throwBlocks: [],
+    exits: [],
+    conditionals: [],
+    sites: [],
+    imports: [],
+    handedMethods: new Set(),
+    get filename() {
+      return context.filename;
+    },
+    get source() {
+      return context.sourceCode;
+    },
+    text: (node) => context.sourceCode.getText(node),
+  };
 }

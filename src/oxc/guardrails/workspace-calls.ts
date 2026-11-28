@@ -5,16 +5,19 @@ import ts from "../../typescript6.ts";
 
 import type { Imported, Route } from "./call-sites.ts";
 import { FRESH_ID, INSERT_METHOD } from "./insert-arguments.ts";
+import { DUPLICATE_CHECK, READ_METHOD } from "./insert-facts.ts";
 import { TEST_FILE_GLOBS } from "./shared.ts";
 import { programConfig, project } from "./tsconfig-program.ts";
 
-/** An insert a function of another file makes with no catch around it: into its parameter at `parameter`, or into the module value `receiver` names. */
+/** An insert a function of another file makes with no tolerant catch around it, into `receiver`: under its parameter at `parameter` when one roots it, `suffix` being the rest of the receiver, such as `.table` in `model.table.insert(row)`. */
 export interface RemoteInsert {
   parameter: number | null;
   receiver: string;
+  suffix: string;
 }
 
-const SOURCE_FILE = /\.(?:[cm]?ts|tsx)$/u;
+const SOURCE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "coverage"]);
 const WORKSPACE_MARKERS = ["pnpm-workspace.yaml", ".git"];
 
 const parsed = new Map<string, ts.SourceFile>();
@@ -74,18 +77,55 @@ function exportedFunction(
   return undefined;
 }
 
-/** Whether a `try` block or a `.catch` chained on the call's value holds the insert. */
-function isCaught(call: ts.CallExpression): boolean {
+function hasThrow(node: ts.Node): boolean {
+  if (ts.isThrowStatement(node)) return true;
+  if (ts.isFunctionLike(node)) return false;
+  return ts.forEachChild(node, hasThrow) ?? false;
+}
+
+function readsRows(node: ts.Node): boolean {
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    READ_METHOD.test(node.expression.name.text)
+  )
+    return true;
+  return ts.forEachChild(node, readsRows) ?? false;
+}
+
+/** A handler that rethrows nothing, or names a duplicate-key error or reads rows, as the rule's own check of a catch in one file does. */
+function tolerates(handler: ts.Node, file: ts.SourceFile): boolean {
+  const body =
+    ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)
+      ? handler.body
+      : handler;
+  return (
+    !hasThrow(body) ||
+    DUPLICATE_CHECK.test(body.getText(file)) ||
+    readsRows(body)
+  );
+}
+
+/** Whether a tolerant catch holds the insert: a `try` around it, or a `.catch` on its value, seen through callbacks handed to a call. */
+function isCaught(call: ts.CallExpression, file: ts.SourceFile): boolean {
   let node: ts.Node = call;
   for (let parent = node.parent; parent !== undefined; parent = node.parent) {
-    if (ts.isTryStatement(parent) && parent.tryBlock === node) return true;
+    if (
+      ts.isTryStatement(parent) &&
+      parent.tryBlock === node &&
+      parent.catchClause !== undefined
+    )
+      return tolerates(parent.catchClause.block, file);
     if (
       ts.isPropertyAccessExpression(parent) &&
       parent.expression === node &&
-      parent.name.text === "catch"
+      parent.name.text === "catch" &&
+      ts.isCallExpression(parent.parent) &&
+      parent.parent.arguments[0] !== undefined
     )
-      return true;
-    if (ts.isFunctionLike(parent)) return false;
+      return tolerates(parent.parent.arguments[0], file);
+    if (ts.isFunctionLike(parent) && !ts.isCallExpression(parent.parent))
+      return false;
     node = parent;
   }
   return false;
@@ -134,14 +174,16 @@ function insertsOf(
       ts.isPropertyAccessExpression(node.expression) &&
       INSERT_METHOD.test(node.expression.name.text) &&
       !isUpsert(node) &&
-      !isCaught(node)
+      !isCaught(node, file)
     ) {
       const receiver = node.expression.expression;
       const root = rootIdentifier(receiver);
       const index = root === undefined ? -1 : parameters.indexOf(root.text);
+      const text = receiver.getText(file);
       inserts.push({
-        parameter: index === -1 || root !== receiver ? null : index,
-        receiver: receiver.getText(file),
+        parameter: index === -1 ? null : index,
+        receiver: text,
+        suffix: root === undefined ? "" : text.slice(root.text.length),
       });
     }
     ts.forEachChild(node, visit);
@@ -188,8 +230,15 @@ function sourceFiles(root: string): readonly string[] {
   if (known !== undefined) return known;
   const files: string[] = [];
   const walk = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (SKIPPED_DIRECTORIES.has(entry.name) || entry.name.startsWith("."))
+        continue;
       const path = `${directory}/${entry.name}`;
       if (entry.isDirectory()) walk(path);
       else if (
@@ -282,28 +331,63 @@ function isFresh(
     : isFreshCall(inner, file);
 }
 
-function callsOf(file: ts.SourceFile, name: string): ts.CallExpression[] {
+/** Whether `name` declares, imports or keys something rather than referring to a function. */
+function isDeclarationName(name: ts.Identifier): boolean {
+  const parent = name.parent;
+  return (
+    ts.isImportSpecifier(parent) ||
+    ts.isExportSpecifier(parent) ||
+    ts.isImportClause(parent) ||
+    ts.isNamespaceImport(parent) ||
+    ((ts.isFunctionDeclaration(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isMethodSignature(parent) ||
+      ts.isVariableDeclaration(parent) ||
+      ts.isPropertyDeclaration(parent) ||
+      ts.isPropertySignature(parent) ||
+      ts.isPropertyAssignment(parent) ||
+      ts.isParameter(parent)) &&
+      parent.name === name)
+  );
+}
+
+/** The call `name` is the callee of, as `name(...)` or `x.name(...)`. */
+function callOf(name: ts.Identifier): ts.CallExpression | undefined {
+  const parent = name.parent;
+  if (ts.isCallExpression(parent) && parent.expression === name) return parent;
+  return ts.isPropertyAccessExpression(parent) &&
+    parent.name === name &&
+    ts.isCallExpression(parent.parent) &&
+    parent.parent.expression === parent
+    ? parent.parent
+    : undefined;
+}
+
+/** The calls of `name` in `file`, or null when the file hands `name` on without calling it, as `rows.map(createJob)` does, so its arguments are unknown. */
+function callsOf(
+  file: ts.SourceFile,
+  name: string,
+): ts.CallExpression[] | null {
   const calls: ts.CallExpression[] = [];
+  let handed = false;
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node)) {
-      const callee = node.expression;
-      if (
-        (ts.isIdentifier(callee) && callee.text === name) ||
-        (ts.isPropertyAccessExpression(callee) && callee.name.text === name)
-      )
-        calls.push(node);
+    if (ts.isIdentifier(node) && node.text === name) {
+      const call = callOf(node);
+      if (call !== undefined) calls.push(call);
+      else if (!isDeclarationName(node)) handed = true;
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return calls;
+  return handed ? null : calls;
 }
 
 /**
  * Whether the workspace around `file` calls `name` and every call outside the
- * tests passes a fresh `randomUUID()` at `route`. A call is matched by its name
- * alone, so a same-name function elsewhere counts as a caller too; `text` stands
- * for `file`'s contents, which the linter may hold unsaved.
+ * tests passes a fresh `randomUUID()` at `route`, with no file handing `name`
+ * on uncalled. A call is matched by its name alone, so a same-name function
+ * elsewhere counts as a caller too; `text` stands for `file`'s contents, which
+ * the linter may hold unsaved.
  */
 export function callersPassFresh(
   file: string,
@@ -312,14 +396,27 @@ export function callersPassFresh(
   route: Route,
 ): boolean {
   const linted = normalize(file);
-  const calls = sourceFiles(workspaceRoot(linted)).flatMap((path) => {
-    const contents = path === linted ? text : readText(path);
-    if (contents === undefined || !contents.includes(name)) return [];
-    const source = parse(path, contents);
-    return callsOf(source, name).map((call) => ({ call, source }));
-  });
-  return (
-    calls.length > 0 &&
-    calls.every(({ call, source }) => isFresh(valueAt(call, route), source))
+  const word = new RegExp(
+    `(?<![\\w$])${name.replaceAll("$", "\\$")}(?![\\w$])`,
+    "u",
   );
+  let calls = 0;
+  for (const path of sourceFiles(workspaceRoot(linted))) {
+    const contents = path === linted ? text : readText(path);
+    if (contents === undefined || !word.test(contents)) continue;
+    const source = ts.createSourceFile(
+      path,
+      contents,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const found = callsOf(source, name);
+    if (
+      found === null ||
+      !found.every((call) => isFresh(valueAt(call, route), source))
+    )
+      return false;
+    calls += found.length;
+  }
+  return calls > 0;
 }

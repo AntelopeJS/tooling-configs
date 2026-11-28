@@ -7,7 +7,13 @@ import {
   decides,
   isAwaitedRead,
 } from "../read-decision.ts";
-import { argumentAt, calledName, routeOf, type Scope } from "../call-sites.ts";
+import {
+  argumentAt,
+  calledName,
+  handedMethod,
+  routeOf,
+  type Scope,
+} from "../call-sites.ts";
 import {
   collectCall,
   contains,
@@ -18,9 +24,11 @@ import {
   type ImportSite,
   type Insert,
   isScope,
-  type Range,
+  newFacts,
   type Read,
+  readsBack,
   runningScope,
+  sameTable,
   type Site,
 } from "../insert-facts.ts";
 import {
@@ -31,14 +39,6 @@ import {
 import { memberName } from "../shared.ts";
 import { callersPassFresh, importedInserts } from "../workspace-calls.ts";
 import { argumentParameters } from "../../anti-slop/shared/function-parameters.ts";
-
-/** `model.get` and `model.insert` touch one table, and so do `model.get` and the model's raw `model.table.insert`, but not `db.table("a")` and `db.table("b")`, nor `this.get` and `this.audit.insert`. */
-function sameTable(read: Read, insert: Pick<Insert, "receiver">): boolean {
-  return (
-    read.receivers.has(insert.receiver) ||
-    insert.receiver === `${read.receiver}.table`
-  );
-}
 
 /** A catch that returns, continues or breaks in its own function without a rejection, or keeps every `throw` inside a branch, can finish without rethrowing. */
 function canFinish(facts: Facts, handler: ESTree.Node): boolean {
@@ -59,44 +59,6 @@ function canFinish(facts: Facts, handler: ESTree.Node): boolean {
         enclosingScope(exit) === own &&
         !facts.throwRanges.some((thrown) => contains(exit.range, thrown)),
     ) || !facts.throwBlocks.some((thrownIn) => thrownIn === block)
-  );
-}
-
-/** Whether `scope` reads the insert's table, itself or through the functions of this file it calls. */
-function readsTable(
-  facts: Facts,
-  scope: Scope,
-  insert: Pick<Insert, "receiver">,
-  seen: Set<Scope>,
-): boolean {
-  if (seen.has(scope)) return false;
-  seen.add(scope);
-  return (
-    facts.reads.some(
-      (read) => read.scope === scope && sameTable(read, insert),
-    ) ||
-    facts.sites.some(
-      (site) =>
-        site.scope === scope && readsTable(facts, site.target, insert, seen),
-    )
-  );
-}
-
-/** Whether the code in `range` reads the insert's table, itself or through a function of this file it calls, as `const winner = await this.current()` does. */
-function readsBack(
-  facts: Facts,
-  range: Range,
-  insert: Pick<Insert, "receiver">,
-): boolean {
-  return (
-    facts.reads.some(
-      (read) => contains(range, read.range) && sameTable(read, insert),
-    ) ||
-    facts.sites.some(
-      (site) =>
-        contains(range, site.call.range) &&
-        readsTable(facts, site.target, insert, new Set()),
-    )
   );
 }
 
@@ -320,7 +282,9 @@ function racedThroughCalls(facts: Facts): CalledInsert[] {
     decidedCalls(facts, read, facts.sites).flatMap((site) =>
       [...(reached.get(site.target) ?? [])]
         .filter(
-          (insert) => !isGuarded(facts, insert, site.call, read.scope, null),
+          (insert) =>
+            !passesUpsert(insert, site) &&
+            !isGuarded(facts, insert, site.call, read.scope, null),
         )
         .map((insert) => ({ insert, read, site })),
     ),
@@ -338,11 +302,12 @@ function racedThroughImports(facts: Facts): ImportedInsert[] {
   return awaitedReads(facts).flatMap((read) =>
     decidedCalls(facts, read, facts.imports).flatMap((site) =>
       importedInserts(facts.filename, site.imported).flatMap(
-        ({ parameter, receiver }) => {
+        ({ parameter, receiver, suffix }) => {
           const argument =
             parameter === null ? null : site.call.arguments[parameter];
           const target = {
-            receiver: argument == null ? receiver : facts.text(argument),
+            receiver:
+              argument == null ? receiver : `${facts.text(argument)}${suffix}`,
           };
           return sameTable(read, target) &&
             !isCaught(facts, target, site.call, read.scope)
@@ -360,22 +325,30 @@ function isExposed(
   insert: Insert,
   scope: Scope,
   key: ESTree.Expression | null,
-  seen: Set<Scope>,
+  seen: Map<Scope, Set<string>>,
 ): boolean {
-  if ((key !== null && isFreshValue(facts.source, key)) || seen.has(scope))
+  const marker = key === null ? "" : facts.text(key);
+  const visited = seen.get(scope) ?? new Set<string>();
+  if ((key !== null && isFreshValue(facts.source, key)) || visited.has(marker))
     return false;
-  seen.add(scope);
+  visited.add(marker);
+  seen.set(scope, visited);
   const route = key === null ? null : routeOf(scope, key);
   const named = calledName(facts.source, scope);
-  if (named === null || !named.local)
+  const callers = facts.sites.filter((site) => site.target === scope);
+  if (
+    named === null ||
+    !named.local ||
+    facts.handedMethods.has(named.name) ||
+    callers.length === 0
+  )
     return (
       named === null ||
       route === null ||
       !callersPassFresh(facts.filename, facts.source.text, named.name, route)
     );
-  return facts.sites.some(
+  return callers.some(
     (site) =>
-      site.target === scope &&
       !passesUpsert(insert, site) &&
       !isGuarded(facts, insert, site.call, site.scope, null) &&
       isExposed(
@@ -407,24 +380,7 @@ export const noReadThenInsertRule = defineRule({
     },
   },
   createOnce(context) {
-    const facts: Facts = {
-      reads: [],
-      inserts: [],
-      duplicateChecks: [],
-      throwRanges: [],
-      throwBlocks: [],
-      exits: [],
-      conditionals: [],
-      sites: [],
-      imports: [],
-      get filename() {
-        return context.filename;
-      },
-      get source() {
-        return context.sourceCode;
-      },
-      text: (node) => context.sourceCode.getText(node),
-    };
+    const facts = newFacts(context);
     const exit = (node: ESTree.Node) => facts.exits.push(node);
     const conditional = (node: Conditional) => facts.conditionals.push(node);
 
@@ -442,6 +398,11 @@ export const noReadThenInsertRule = defineRule({
           facts.imports,
         ])
           list.length = 0;
+        facts.handedMethods.clear();
+      },
+      MemberExpression(node) {
+        const name = handedMethod(node);
+        if (name !== null) facts.handedMethods.add(name);
       },
       ThrowStatement(node) {
         facts.throwRanges.push(node.range);
@@ -512,7 +473,7 @@ export const noReadThenInsertRule = defineRule({
           if (
             key === null ||
             isGuarded(facts, insert, insert.call, insert.scope, null) ||
-            !isExposed(facts, insert, insert.scope, key, new Set())
+            !isExposed(facts, insert, insert.scope, key, new Map())
           )
             continue;
           context.report({

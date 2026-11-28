@@ -34,7 +34,7 @@ function propertyName(key: ESTree.Node): string | null {
   return key.type === "Literal" ? String(key.value) : null;
 }
 
-/** The method of the enclosing class that `this.name(...)` runs, seen through arrows, which keep `this`. */
+/** The method of the enclosing class that `this.name(...)` runs from a method or a field initializer of the same staticness, seen through arrows, which keep `this`. */
 export function calledMethod(call: ESTree.CallExpression): Scope | null {
   const { callee } = call;
   if (
@@ -43,26 +43,54 @@ export function calledMethod(call: ESTree.CallExpression): Scope | null {
     callee.object.type !== "ThisExpression"
   )
     return null;
+  const owner = classMember(call);
   const name = propertyName(callee.property);
-  let current: ESTree.Node | null = call.parent;
-  while (current !== null && current.type !== "FunctionExpression") {
-    if (current.type === "FunctionDeclaration") return null;
-    current = current.parent;
-  }
-  const method = current?.parent;
-  if (method?.type !== "MethodDefinition" || method.parent.type !== "ClassBody")
-    return null;
-  for (const member of method.parent.body)
+  if (owner === null) return null;
+  for (const member of owner.body.body)
     if (
       member.type === "MethodDefinition" &&
       member.kind === "method" &&
       !member.computed &&
-      !member.static &&
+      member.static === owner.static &&
       propertyName(member.key) === name &&
       member.value.body !== null
     )
       return member.value;
   return null;
+}
+
+/** The class body whose method or field initializer `node` runs in, seen through arrows, and whether that member is static. */
+function classMember(
+  node: ESTree.Node,
+): { body: ESTree.ClassBody; static: boolean } | null {
+  let current: ESTree.Node | null = node.parent;
+  while (
+    current !== null &&
+    current.type !== "FunctionExpression" &&
+    current.type !== "PropertyDefinition"
+  ) {
+    if (current.type === "FunctionDeclaration") return null;
+    current = current.parent;
+  }
+  const owner =
+    current?.type === "FunctionExpression" ? current.parent : current;
+  if (
+    (owner?.type !== "MethodDefinition" &&
+      owner?.type !== "PropertyDefinition") ||
+    owner.parent.type !== "ClassBody"
+  )
+    return null;
+  return { body: owner.parent, static: owner.static };
+}
+
+/** The name of a `this.name` that is not called right away, as in `rows.map(this.write.bind(this))`, which hands the method on. */
+export function handedMethod(node: ESTree.MemberExpression): string | null {
+  const parent = node.parent;
+  return node.object.type !== "ThisExpression" ||
+    node.computed ||
+    (parent?.type === "CallExpression" && parent.callee === node)
+    ? null
+    : propertyName(node.property);
 }
 
 /** The import a plain call's name binds, unless it imports a type or a default export. */
