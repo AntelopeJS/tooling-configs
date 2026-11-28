@@ -29,8 +29,80 @@ export async function ensure(model, auditModel, id) {
   }
 }`,
       },
+      {
+        name: "fails on a rule that takes any member of a method's name as another instance's call: the private insert wrapper writes through this.table.insert",
+        code: `export class M {
+  private async insert(id: string) {
+    await this.table.insert({ _id: id }).run();
+  }
+  async ensure(id: string) {
+    try {
+      await this.insert(id);
+    } catch (error) {
+      if (!(await this.table.get(id))) throw error;
+    }
+  }
+  log(message: string) {
+    process.stdout.write(message);
+  }
+}`,
+      },
+      {
+        name: "fails on a rule that settles only a call awaited in place: a callback returns it, a const holds it, a condition or an assertion wraps it",
+        code: `async function add(model, id) {
+  await model.insert({ _id: id });
+}
+export async function ensure(model, id, ids, skip) {
+  try {
+    await retry(async () => {
+      return add(model, id);
+    });
+    const pending = add(model, id);
+    await pending;
+    const tasks = ids.map((each) => add(model, each));
+    await Promise.all(tasks);
+    await (skip ? undefined : add(model, id));
+    await (add(model, id) satisfies Promise<void>);
+  } catch (error) {
+    if (!(await model.get(id))) throw error;
+  }
+}`,
+      },
     ],
     invalid: [
+      {
+        name: "fails on a rule that maps only plain parameters: the helper's table parameter has a default",
+        code: `async function addAudit(model = defaultModel, id) {
+  await model.insert({ _id: id });
+}
+export async function ensure(model, auditModel, id) {
+  try {
+    await addAudit(auditModel, id);
+  } catch (error) {
+    if (!(await model.get(id))) throw error;
+  }
+}`,
+        errors: [keyed("id")],
+      },
+      {
+        name: "fails on a rule that skips computed members: another instance calls the private method by a string key",
+        code: `export class M {
+  private async save(id: string) {
+    await this.table.insert({ _id: id }).run();
+  }
+  async ensure(id: string) {
+    try {
+      await this.save(id);
+    } catch (error) {
+      if (!(await this.table.get(id))) throw error;
+    }
+  }
+  async copy(other: M, id: string) {
+    await other["save"](id);
+  }
+}`,
+        errors: [keyed("id")],
+      },
       {
         name: "fails on a rule that compares receiver text across functions: the catch reads another table than the helper inserts into",
         code: `async function addAudit(model, id) {
@@ -156,6 +228,7 @@ export async function stored(model, request) {
   await make(model, { jobId: request.id });
   await alias(model, { jobId: request.id });
 }`,
+    "odd.ts": `export { createOddJob as "odd(job" } from "./file";\n`,
     "rows.ts": `export async function wrapRow(t, row) {
   try {
     await t.insert(row);
@@ -205,6 +278,13 @@ workspace.run(
       {
         name: "fails on a rule that sees only const statements: a loop variable shadows a randomUUID",
         code: `export async function createLoopedJob(model, input) {
+  await model.insert({ _id: input.jobId });
+}`,
+        errors: [keyed("input.jobId")],
+      },
+      {
+        name: "fails on a rule that builds its name pattern unescaped: another file re-exports it under a string name",
+        code: `export async function createOddJob(model, input) {
   await model.insert({ _id: input.jobId });
 }`,
         errors: [keyed("input.jobId")],
