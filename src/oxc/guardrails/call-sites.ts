@@ -83,14 +83,31 @@ function classMember(
   return { body: owner.parent, static: owner.static };
 }
 
-/** The name of a `this.name` that is not called right away, as in `rows.map(this.write.bind(this))`, which hands the method on. */
+function enclosingClass(node: ESTree.Node): ESTree.ClassBody | null {
+  let current = node.parent;
+  while (current !== null && current.type !== "ClassBody")
+    current = current.parent;
+  return current;
+}
+
+/** The name of a method that `this.name` hands on uncalled, as `rows.map(this.write.bind(this))` does, or that another receiver reaches inside its class, as `other.write(id)` or `M.write(id)` do. */
 export function handedMethod(node: ESTree.MemberExpression): string | null {
+  const name = node.computed ? null : propertyName(node.property);
+  if (name === null) return null;
   const parent = node.parent;
-  return node.object.type !== "ThisExpression" ||
-    node.computed ||
-    (parent?.type === "CallExpression" && parent.callee === node)
-    ? null
-    : propertyName(node.property);
+  if (node.object.type === "ThisExpression")
+    return parent?.type === "CallExpression" && parent.callee === node
+      ? null
+      : name;
+  const owner = enclosingClass(node);
+  return owner?.body.some(
+    (member) =>
+      member.type === "MethodDefinition" &&
+      !member.computed &&
+      propertyName(member.key) === name,
+  )
+    ? name
+    : null;
 }
 
 /** The import a plain call's name binds, unless it imports a type or a default export. */

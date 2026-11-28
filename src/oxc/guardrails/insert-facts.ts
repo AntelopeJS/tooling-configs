@@ -2,6 +2,7 @@ import type { ESTree, SourceCode } from "@oxlint/plugins";
 
 import { argumentParameters } from "../anti-slop/shared/function-parameters.ts";
 import {
+  argumentAt,
   calledMethod,
   importedFunction,
   type Imported,
@@ -248,6 +249,55 @@ export function sameTable(
     read.receivers.has(insert.receiver) ||
     insert.receiver === `${read.receiver}.table`
   );
+}
+
+/** The table an insert in `site`'s target writes, as `site`'s function names it: a receiver rooted at a parameter takes the argument the call passes there, so `model` in `add(model, id)` called as `add(auditModel, id)` is `auditModel`. A receiver rooted elsewhere, or at a parameter the call passes no plain argument for, stays as it is. */
+export function receiverAt(
+  facts: Facts,
+  target: Pick<Insert, "receiver" | "root">,
+  site: Site,
+): Pick<Insert, "receiver" | "root"> {
+  const { root } = target;
+  if (root === null || site.target.type === "Program") return target;
+  const index = argumentParameters(site.target).findIndex(
+    (parameter) => parameter.type === "Identifier" && parameter.name === root,
+  );
+  const argument =
+    index === -1 ? null : argumentAt(site.call, { index, path: [] });
+  return argument === null
+    ? target
+    : {
+        receiver: `${facts.text(argument)}${target.receiver.slice(root.length)}`,
+        root: rootName(argument),
+      };
+}
+
+/** Whether `block` waits for `call` to settle, so a rejection reaches the `catch` of its `try`: an `await` in it takes the call's value through arrays, call arguments, members, `?.`, parentheses or the body of an arrow. */
+export function settlesIn(
+  call: ESTree.CallExpression,
+  block: ESTree.Node,
+): boolean {
+  let node: ESTree.Node = call;
+  for (
+    let parent: ESTree.Node | null = node.parent;
+    parent !== null && node !== block;
+    parent = node.parent
+  ) {
+    if (parent.type === "AwaitExpression") return true;
+    const carries =
+      parent.type === "ArrayExpression" ||
+      parent.type === "ChainExpression" ||
+      parent.type === "SpreadElement" ||
+      parent.type === "CallExpression" ||
+      parent.type === "ParenthesizedExpression" ||
+      parent.type === "TSAsExpression" ||
+      parent.type === "TSNonNullExpression" ||
+      (parent.type === "MemberExpression" && parent.object === node) ||
+      (parent.type === "ArrowFunctionExpression" && parent.body === node);
+    if (!carries) return false;
+    node = parent;
+  }
+  return false;
 }
 
 /** Whether `scope` reads the insert's table, itself or through the functions of this file it calls. */

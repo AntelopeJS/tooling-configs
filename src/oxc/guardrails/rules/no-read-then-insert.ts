@@ -27,8 +27,10 @@ import {
   newFacts,
   type Read,
   readsBack,
+  receiverAt,
   runningScope,
   sameTable,
+  settlesIn,
   type Site,
 } from "../insert-facts.ts";
 import {
@@ -110,7 +112,7 @@ function recoveryOf(
   parent: ESTree.Node,
 ): ESTree.Node | null {
   if (parent.type === "TryStatement" && parent.block === child)
-    return parent.handler?.body ?? null;
+    return settlesIn(site, child) ? (parent.handler?.body ?? null) : null;
   if (
     parent.type === "MemberExpression" &&
     parent.object === child &&
@@ -319,15 +321,21 @@ function racedThroughImports(facts: Facts): ImportedInsert[] {
   );
 }
 
-/** Whether a keyed insert can run with a key another writer may hold and no catch around it: from a function no guarded call of this file alone reaches, unless every caller in the workspace passes a fresh `randomUUID()`. `key` is the `_id` as `scope` sees it, null once no argument carries it. */
+/** A keyed insert as a function on the way to it sees it: `key` is its `_id`, null once no argument carries it, and `target` the table it writes. */
+interface Carried {
+  key: ESTree.Expression | null;
+  target: Pick<Insert, "receiver" | "root">;
+}
+
+/** Whether a keyed insert can run with a key another writer may hold and no catch around it: from a function no guarded call of this file alone reaches, unless every caller in the workspace passes a fresh `randomUUID()`. */
 function isExposed(
   facts: Facts,
   insert: Insert,
   scope: Scope,
-  key: ESTree.Expression | null,
+  { key, target }: Carried,
   seen: Map<Scope, Set<string>>,
 ): boolean {
-  const marker = key === null ? "" : facts.text(key);
+  const marker = `${target.receiver}\0${key === null ? "" : facts.text(key)}`;
   const visited = seen.get(scope) ?? new Set<string>();
   if ((key !== null && isFreshValue(facts.source, key)) || visited.has(marker))
     return false;
@@ -347,18 +355,23 @@ function isExposed(
       route === null ||
       !callersPassFresh(facts.filename, facts.source.text, named.name, route)
     );
-  return callers.some(
-    (site) =>
+  return callers.some((site) => {
+    const caller = receiverAt(facts, target, site);
+    return (
       !passesUpsert(insert, site) &&
-      !isGuarded(facts, insert, site.call, site.scope, null) &&
+      !isCaught(facts, caller, site.call, site.scope) &&
       isExposed(
         facts,
         insert,
         site.scope,
-        route === null ? null : argumentAt(site.call, route),
+        {
+          key: route === null ? null : argumentAt(site.call, route),
+          target: caller,
+        },
         seen,
-      ),
-  );
+      )
+    );
+  });
 }
 
 const RACE =
@@ -473,7 +486,13 @@ export const noReadThenInsertRule = defineRule({
           if (
             key === null ||
             isGuarded(facts, insert, insert.call, insert.scope, null) ||
-            !isExposed(facts, insert, insert.scope, key, new Map())
+            !isExposed(
+              facts,
+              insert,
+              insert.scope,
+              { key, target: insert },
+              new Map(),
+            )
           )
             continue;
           context.report({

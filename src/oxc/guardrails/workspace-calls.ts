@@ -4,7 +4,8 @@ import { minimatch } from "minimatch";
 import ts from "../../typescript6.ts";
 
 import type { Imported, Route } from "./call-sites.ts";
-import { FRESH_ID, INSERT_METHOD } from "./insert-arguments.ts";
+import { passesFresh } from "./fresh-arguments.ts";
+import { INSERT_METHOD } from "./insert-arguments.ts";
 import { DUPLICATE_CHECK, READ_METHOD } from "./insert-facts.ts";
 import { TEST_FILE_GLOBS } from "./shared.ts";
 import { programConfig, project } from "./tsconfig-program.ts";
@@ -93,21 +94,49 @@ function readsRows(node: ts.Node): boolean {
   return ts.forEachChild(node, readsRows) ?? false;
 }
 
-/** A handler that rethrows nothing, or names a duplicate-key error or reads rows, as the rule's own check of a catch in one file does. */
-function tolerates(handler: ts.Node, file: ts.SourceFile): boolean {
+function hasExit(node: ts.Node): boolean {
+  if (
+    ts.isReturnStatement(node) ||
+    ts.isContinueStatement(node) ||
+    ts.isBreakStatement(node)
+  )
+    return true;
+  if (ts.isFunctionLike(node)) return false;
+  return ts.forEachChild(node, hasExit) ?? false;
+}
+
+/** Whether a name or a literal outside every `throw` names a duplicate-key error, as `isDuplicateKey(error)` or `error.code === 11000` do. */
+function namesDuplicate(node: ts.Node): boolean {
+  if (ts.isThrowStatement(node)) return false;
+  if (
+    (ts.isIdentifier(node) ||
+      ts.isStringLiteralLike(node) ||
+      ts.isNumericLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)) &&
+    DUPLICATE_CHECK.test(node.text)
+  )
+    return true;
+  return ts.forEachChild(node, namesDuplicate) ?? false;
+}
+
+/** A handler that rethrows nothing, or that can finish without rethrowing, through an exit or with every `throw` inside a branch, and reads rows or names a duplicate-key error outside a `throw`, as the rule's own check of a catch in one file does. */
+function tolerates(handler: ts.Node): boolean {
   const body =
     ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)
       ? handler.body
       : handler;
+  if (!hasThrow(body)) return true;
   return (
-    !hasThrow(body) ||
-    DUPLICATE_CHECK.test(body.getText(file)) ||
-    readsRows(body)
+    ts.isBlock(body) &&
+    (hasExit(body) || !body.statements.some(ts.isThrowStatement)) &&
+    (readsRows(body) || namesDuplicate(body))
   );
 }
 
 /** Whether a tolerant catch holds the insert: a `try` around it, or a `.catch` on its value, seen through callbacks handed to a call. */
-function isCaught(call: ts.CallExpression, file: ts.SourceFile): boolean {
+function isCaught(call: ts.CallExpression): boolean {
   let node: ts.Node = call;
   for (let parent = node.parent; parent !== undefined; parent = node.parent) {
     if (
@@ -115,7 +144,7 @@ function isCaught(call: ts.CallExpression, file: ts.SourceFile): boolean {
       parent.tryBlock === node &&
       parent.catchClause !== undefined
     )
-      return tolerates(parent.catchClause.block, file);
+      return tolerates(parent.catchClause.block);
     if (
       ts.isPropertyAccessExpression(parent) &&
       parent.expression === node &&
@@ -123,7 +152,7 @@ function isCaught(call: ts.CallExpression, file: ts.SourceFile): boolean {
       ts.isCallExpression(parent.parent) &&
       parent.parent.arguments[0] !== undefined
     )
-      return tolerates(parent.parent.arguments[0], file);
+      return tolerates(parent.parent.arguments[0]);
     if (ts.isFunctionLike(parent) && !ts.isCallExpression(parent.parent))
       return false;
     node = parent;
@@ -174,7 +203,7 @@ function insertsOf(
       ts.isPropertyAccessExpression(node.expression) &&
       INSERT_METHOD.test(node.expression.name.text) &&
       !isUpsert(node) &&
-      !isCaught(node, file)
+      !isCaught(node)
     ) {
       const receiver = node.expression.expression;
       const root = rootIdentifier(receiver);
@@ -256,81 +285,6 @@ function sourceFiles(root: string): readonly string[] {
   return files;
 }
 
-function unwrap(node: ts.Expression): ts.Expression {
-  let current = node;
-  while (
-    ts.isParenthesizedExpression(current) ||
-    ts.isNonNullExpression(current) ||
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current)
-  )
-    current = current.expression;
-  return current;
-}
-
-function isFreshCall(node: ts.Expression, file: ts.SourceFile): boolean {
-  return (
-    ts.isCallExpression(node) && FRESH_ID.test(node.expression.getText(file))
-  );
-}
-
-/** Whether the `const` nearest to `name` in the blocks around it holds a `randomUUID()`. */
-function isFreshName(name: ts.Identifier, file: ts.SourceFile): boolean {
-  for (let node: ts.Node | undefined = name; node; node = node.parent) {
-    if (!ts.isBlock(node) && !ts.isSourceFile(node)) continue;
-    for (const statement of node.statements) {
-      if (!ts.isVariableStatement(statement)) continue;
-      const declaration = statement.declarationList.declarations.find(
-        (candidate) =>
-          ts.isIdentifier(candidate.name) && candidate.name.text === name.text,
-      );
-      if (declaration === undefined) continue;
-      return (
-        (statement.declarationList.flags & ts.NodeFlags.Const) !== 0 &&
-        declaration.initializer !== undefined &&
-        isFreshCall(unwrap(declaration.initializer), file)
-      );
-    }
-  }
-  return false;
-}
-
-function valueAt(
-  call: ts.CallExpression,
-  route: Route,
-): ts.Expression | ts.Identifier | undefined {
-  let value: ts.Expression | undefined = call.arguments[route.index];
-  for (const step of route.path) {
-    if (value === undefined) return undefined;
-    const literal = unwrap(value);
-    if (!ts.isObjectLiteralExpression(literal)) return undefined;
-    const property = literal.properties.find(
-      (candidate) =>
-        candidate.name !== undefined &&
-        ts.isIdentifier(candidate.name) &&
-        candidate.name.text === step,
-    );
-    if (property !== undefined && ts.isShorthandPropertyAssignment(property))
-      return property.name;
-    value =
-      property !== undefined && ts.isPropertyAssignment(property)
-        ? property.initializer
-        : undefined;
-  }
-  return value;
-}
-
-function isFresh(
-  value: ts.Expression | undefined,
-  file: ts.SourceFile,
-): boolean {
-  if (value === undefined) return false;
-  const inner = unwrap(value);
-  return ts.isIdentifier(inner)
-    ? isFreshName(inner, file)
-    : isFreshCall(inner, file);
-}
-
 /** Whether `name` declares, imports or keys something rather than referring to a function. */
 function isDeclarationName(name: ts.Identifier): boolean {
   const parent = name.parent;
@@ -382,12 +336,76 @@ function callsOf(
   return handed ? null : calls;
 }
 
+function isDefaultExport(node: ts.Node): boolean {
+  return (
+    ts.canHaveModifiers(node) &&
+    (ts.getModifiers(node) ?? []).some(
+      (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
+    )
+  );
+}
+
+/** Adds to `names` the names an import or an export of one of them binds, as `make` in `import { createJob as make }`, and tells whether `source` exports one as its default, which an importer may bind to any name. */
+function addAliases(source: ts.SourceFile, names: Set<string>): boolean {
+  let exportsDefault = false;
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) {
+      const alias = node.name.text;
+      if (names.has((node.propertyName ?? node.name).text)) {
+        if (alias === "default") exportsDefault = true;
+        else names.add(alias);
+      }
+    } else if (
+      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
+      node.name !== undefined &&
+      names.has(node.name.text) &&
+      isDefaultExport(node)
+    )
+      exportsDefault = true;
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return exportsDefault;
+}
+
+function wordOf(names: ReadonlySet<string>): RegExp {
+  const alternatives = [...names].map((name) => name.replaceAll("$", "\\$"));
+  return new RegExp(`(?<![\\w$])(?:${alternatives.join("|")})(?![\\w$])`, "u");
+}
+
+/** The non-test files of the workspace around `linted` that mention `name` or an alias of it, with `names` grown to every alias; null when one exports it as a default, whose importers may call it by any name. */
+function mentioning(
+  linted: string,
+  text: string,
+  names: Set<string>,
+): ts.SourceFile[] | null {
+  const sources = new Map<string, ts.SourceFile>();
+  const paths = sourceFiles(workspaceRoot(linted));
+  for (let known = -1; known !== names.size + sources.size;) {
+    known = names.size + sources.size;
+    const word = wordOf(names);
+    for (const path of paths) {
+      if (sources.has(path)) continue;
+      const contents = path === linted ? text : readText(path);
+      if (contents === undefined || !word.test(contents)) continue;
+      sources.set(
+        path,
+        ts.createSourceFile(path, contents, ts.ScriptTarget.Latest, true),
+      );
+    }
+    for (const source of sources.values())
+      if (addAliases(source, names)) return null;
+  }
+  return [...sources.values()];
+}
+
 /**
  * Whether the workspace around `file` calls `name` and every call outside the
  * tests passes a fresh `randomUUID()` at `route`, with no file handing `name`
- * on uncalled. A call is matched by its name alone, so a same-name function
- * elsewhere counts as a caller too; `text` stands for `file`'s contents, which
- * the linter may hold unsaved.
+ * on uncalled or exporting it as a default. A call is matched by its name or
+ * an import or export alias of it, so a same-name function elsewhere counts as
+ * a caller too; `text` stands for `file`'s contents, which the linter may hold
+ * unsaved.
  */
 export function callersPassFresh(
   file: string,
@@ -395,28 +413,19 @@ export function callersPassFresh(
   name: string,
   route: Route,
 ): boolean {
-  const linted = normalize(file);
-  const word = new RegExp(
-    `(?<![\\w$])${name.replaceAll("$", "\\$")}(?![\\w$])`,
-    "u",
-  );
+  const names = new Set([name]);
+  const sources = mentioning(normalize(file), text, names);
+  if (sources === null) return false;
   let calls = 0;
-  for (const path of sourceFiles(workspaceRoot(linted))) {
-    const contents = path === linted ? text : readText(path);
-    if (contents === undefined || !word.test(contents)) continue;
-    const source = ts.createSourceFile(
-      path,
-      contents,
-      ts.ScriptTarget.Latest,
-      true,
-    );
-    const found = callsOf(source, name);
-    if (
-      found === null ||
-      !found.every((call) => isFresh(valueAt(call, route), source))
-    )
-      return false;
-    calls += found.length;
-  }
+  for (const source of sources)
+    for (const alias of names) {
+      const found = callsOf(source, alias);
+      if (
+        found === null ||
+        !found.every((call) => passesFresh(call, route, source))
+      )
+        return false;
+      calls += found.length;
+    }
   return calls > 0;
 }
