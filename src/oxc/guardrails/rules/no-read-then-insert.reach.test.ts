@@ -71,6 +71,32 @@ export async function ensure(model, id, ids, skip) {
     ],
     invalid: [
       {
+        name: "fails on a rule that follows a self-call whose table is derived from its parameter without end: the helper recurses on model.child",
+        code: `async function add(model, id) {
+  await model.insert({ _id: id });
+  if (id) await add(model.child, id);
+}
+export async function entry(model, id) {
+  await add(model, id);
+}`,
+        errors: [keyed("id")],
+      },
+      {
+        name: "fails on a rule that drops a derived-receiver recursion reached from a guarded caller: the catch reads back the root table only",
+        code: `async function add(model, id) {
+  await model.insert({ _id: id });
+  if (id) await add(model.child, id);
+}
+export async function entry(model, id) {
+  try {
+    await add(model, id);
+  } catch (error) {
+    if (!(await model.get(id))) throw error;
+  }
+}`,
+        errors: [keyed("id")],
+      },
+      {
         name: "fails on a rule that maps only plain parameters: the helper's table parameter has a default",
         code: `async function addAudit(model = defaultModel, id) {
   await model.insert({ _id: id });

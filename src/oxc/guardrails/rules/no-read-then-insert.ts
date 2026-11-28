@@ -328,16 +328,23 @@ function racedThroughImports(facts: Facts): ImportedInsert[] {
 interface Carried {
   key: ESTree.Expression | null;
   target: Pick<Insert, "receiver" | "root">;
+  /** The functions the walk entered on the way here, outermost first. */
+  path?: readonly Scope[];
 }
+
+/** How many times a self-calling function is entered on one walk: twice, so a caller that guards only the root table still meets the derived table the recursion hands down. */
+const RECURSION_DEPTH = 2;
 
 /** Whether a keyed insert can run with a key another writer may hold and no catch around it: from a function no guarded call of this file alone reaches, unless every caller in the workspace passes a fresh `randomUUID()`. */
 function isExposed(
   facts: Facts,
   insert: Insert,
   scope: Scope,
-  { key, target }: Carried,
+  { key, target, path = [] }: Carried,
   seen: Map<Scope, Set<string>>,
 ): boolean {
+  if (path.filter((entry) => entry === scope).length >= RECURSION_DEPTH)
+    return false;
   const marker = `${target.receiver}\0${key === null ? "" : facts.text(key)}`;
   const visited = seen.get(scope) ?? new Set<string>();
   if ((key !== null && isFreshValue(facts.source, key)) || visited.has(marker))
@@ -358,6 +365,7 @@ function isExposed(
       route === null ||
       !callersPassFresh(facts.filename, facts.source.text, named.name, route)
     );
+  const through = [...path, scope];
   return callers.some((site) => {
     const caller = receiverAt(facts, target, site);
     return (
@@ -370,6 +378,7 @@ function isExposed(
         {
           key: route === null ? null : argumentAt(site.call, route),
           target: caller,
+          path: through,
         },
         seen,
       )
