@@ -2,12 +2,14 @@ import type { ESTree, SourceCode } from "@oxlint/plugins";
 
 import { argumentParameters } from "../anti-slop/shared/function-parameters.ts";
 import {
+  argumentAt,
   calledMethod,
   importedFunction,
   type Imported,
   type Scope,
 } from "./call-sites.ts";
 import { INSERT_METHOD, isUpsert } from "./insert-arguments.ts";
+import { resolveVariable } from "./local-types.ts";
 import {
   calledFunction,
   type Conditional,
@@ -248,6 +250,97 @@ export function sameTable(
     read.receivers.has(insert.receiver) ||
     insert.receiver === `${read.receiver}.table`
   );
+}
+
+/** The table an insert in `site`'s target writes, as `site`'s function names it: a receiver rooted at a parameter takes the argument the call passes there, so `model` in `add(model, id)` called as `add(auditModel, id)` is `auditModel`. A receiver rooted elsewhere, or at a parameter the call passes no plain argument for, stays as it is. */
+export function receiverAt(
+  facts: Facts,
+  target: Pick<Insert, "receiver" | "root">,
+  site: Site,
+): Pick<Insert, "receiver" | "root"> {
+  const { root } = target;
+  if (root === null || site.target.type === "Program") return target;
+  const index = argumentParameters(site.target).findIndex((parameter) => {
+    const binding =
+      parameter.type === "AssignmentPattern" ? parameter.left : parameter;
+    return binding.type === "Identifier" && binding.name === root;
+  });
+  const argument =
+    index === -1 ? null : argumentAt(site.call, { index, path: [] });
+  return argument === null
+    ? target
+    : {
+        receiver: `${facts.text(argument)}${target.receiver.slice(root.length)}`,
+        root: rootName(argument),
+      };
+}
+
+function carries(parent: ESTree.Node, node: ESTree.Node): boolean {
+  switch (parent.type) {
+    case "ArrayExpression":
+    case "ChainExpression":
+    case "SpreadElement":
+    case "CallExpression":
+    case "ParenthesizedExpression":
+    case "LogicalExpression":
+    case "TSAsExpression":
+    case "TSNonNullExpression":
+    case "TSSatisfiesExpression":
+    case "TSTypeAssertion":
+      return true;
+    case "ConditionalExpression":
+      return parent.test !== node;
+    case "MemberExpression":
+      return parent.object === node;
+    case "ArrowFunctionExpression":
+      return parent.body === node;
+    default:
+      return false;
+  }
+}
+
+/** Whether `block` waits for the value of `start` to settle, so a rejection reaches the `catch` of its `try`: an `await` in it takes the value through arrays, call arguments, members, `?.`, conditions, parentheses, type assertions, a `const` it is bound to, or the body or `return` of a callback. */
+export function settlesIn(
+  source: SourceCode,
+  start: ESTree.Node,
+  block: ESTree.Node,
+  seen: Set<ESTree.Node> = new Set(),
+): boolean {
+  let node: ESTree.Node = start;
+  for (
+    let parent: ESTree.Node | null = node.parent;
+    parent !== null && node !== block && !seen.has(node);
+    parent = node.parent
+  ) {
+    seen.add(node);
+    if (parent.type === "AwaitExpression") return true;
+    if (
+      parent.type === "VariableDeclarator" &&
+      parent.init === node &&
+      parent.id.type === "Identifier"
+    )
+      return (resolveVariable(source, parent.id)?.references ?? []).some(
+        (reference) =>
+          !reference.init &&
+          contains(block.range, reference.identifier.range) &&
+          settlesIn(source, reference.identifier, block, seen),
+      );
+    if (parent.type === "ReturnStatement") {
+      const callback = enclosingScope(parent);
+      if (
+        callback === null ||
+        callback.type === "Program" ||
+        callback.type === "FunctionDeclaration" ||
+        !contains(block.range, callback.range)
+      )
+        return false;
+      node = callback;
+      continue;
+    }
+    if (!carries(parent, node)) return false;
+    node = parent;
+  }
+  return false;
 }
 
 /** Whether `scope` reads the insert's table, itself or through the functions of this file it calls. */
