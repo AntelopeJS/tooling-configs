@@ -398,15 +398,16 @@ async function begin(model) {
       errors: [keyed("tenantId")],
     },
     {
-      name: "fails on a rule that takes a catch in a caller: the try is in another function",
+      name: "fails on a rule that takes any catch in a caller: the caller's catch rethrows without reading back",
       code: `async function insertTenant(model, tenantId) {
   await model.insert({ _id: tenantId });
 }
 async function seed(model, tenantId) {
   try {
     await insertTenant(model, tenantId);
-  } catch {
-    return;
+  } catch (error) {
+    log(error);
+    throw error;
   }
 }`,
       errors: [keyed("tenantId")],
