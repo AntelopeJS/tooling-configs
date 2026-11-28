@@ -251,7 +251,7 @@ export function sameTable(
 }
 
 /** Whether `scope` reads the insert's table, itself or through the functions of this file it calls. */
-export function readsTable(
+function readsTable(
   facts: Facts,
   scope: Scope,
   insert: Pick<Insert, "receiver">,
