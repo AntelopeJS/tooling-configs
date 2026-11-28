@@ -1,177 +1,39 @@
 import { defineRule } from "@oxlint/plugins";
 
-import type { ESTree, SourceCode } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
 import {
-  calledFunction,
   chainsFrom,
   type Conditional,
   decides,
   isAwaitedRead,
-  readBinding,
-  type ReadSubject,
 } from "../read-decision.ts";
-import { isUpsert, naturalKey } from "../insert-arguments.ts";
+import { argumentAt, calledName, routeOf, type Scope } from "../call-sites.ts";
+import {
+  collectCall,
+  contains,
+  declares,
+  DUPLICATE_CHECK,
+  enclosingScope,
+  type Facts,
+  type ImportSite,
+  type Insert,
+  isScope,
+  type Range,
+  type Read,
+  runningScope,
+  type Site,
+} from "../insert-facts.ts";
+import {
+  conflictParameter,
+  isFreshValue,
+  naturalKey,
+} from "../insert-arguments.ts";
 import { memberName } from "../shared.ts";
+import { callersPassFresh, importedInserts } from "../workspace-calls.ts";
 import { argumentParameters } from "../../anti-slop/shared/function-parameters.ts";
 
-const READ_METHOD =
-  /^(?:get|getAll|count|find|findOne|(?:get|find)By(?:[A-Z]\w*)?)$/u;
-const INSERT_METHOD = /^(?:insert|insertOne|insertMany)$/u;
-const INLINE_CALLBACK_METHODS = new Set([
-  "map",
-  "flatMap",
-  "forEach",
-  "filter",
-  "reduce",
-  "some",
-  "every",
-  "then",
-  "catch",
-  "finally",
-]);
-const DUPLICATE_CHECK =
-  /duplicate|unique|conflict|E11000|^11000$|23505|ER_DUP_ENTRY/iu;
-
-type Range = readonly [number, number];
-type Scope = ESTree.Program | ESTree.Function | ESTree.ArrowFunctionExpression;
-
-interface Read extends ReadSubject {
-  range: Range;
-  scope: Scope;
-  receiver: string;
-  receivers: ReadonlySet<string>;
-}
-
-/** A call to a function of this file by its name, such as `createAsset(target, file)`. */
-interface Site {
-  call: ESTree.CallExpression;
-  scope: Scope;
-  name: string;
-  target: Scope;
-}
-
-interface Insert {
-  call: ESTree.CallExpression;
-  scope: Scope;
-  callee: ESTree.MemberExpression;
-  receiver: string;
-  root: string | null;
-}
-
-function contains(outer: Range, inner: Range): boolean {
-  return outer[0] <= inner[0] && inner[1] <= outer[1];
-}
-
-function isScope(node: ESTree.Node): node is Scope {
-  return (
-    node.type === "Program" ||
-    node.type === "FunctionDeclaration" ||
-    node.type === "FunctionExpression" ||
-    node.type === "ArrowFunctionExpression"
-  );
-}
-
-function enclosingScope(node: ESTree.Node): Scope | null {
-  let current = node.parent;
-  while (current !== null) {
-    if (isScope(current)) return current;
-    current = current.parent;
-  }
-  return null;
-}
-
-/** A callback that runs while its caller waits: handed to `map`, `then` or the like, or to a call whose value the caller awaits or returns. A handler registered by `app.post(...)` or wrapped by `export const POST = withAuth(...)` runs later, on its own. */
-function isInlineCallback(scope: Scope): boolean {
-  const call = scope.parent;
-  if (
-    scope.type === "Program" ||
-    scope.type === "FunctionDeclaration" ||
-    call?.type !== "CallExpression" ||
-    !call.arguments.some((argument) => argument === scope)
-  )
-    return false;
-  const method =
-    call.callee.type === "MemberExpression" ? memberName(call.callee) : null;
-  return (
-    (method !== null && INLINE_CALLBACK_METHODS.has(method)) || isAwaited(call)
-  );
-}
-
-/** Whether the call's value reaches an `await` or a `return`, through array elements, call arguments, `?.` or a `.then` chain, or is the body of an inline arrow. */
-function isAwaited(call: ESTree.CallExpression): boolean {
-  let node: ESTree.Node = call;
-  let parent: ESTree.Node | null = node.parent;
-  while (parent !== null) {
-    if (parent.type === "AwaitExpression" || parent.type === "ReturnStatement")
-      return true;
-    if (parent.type === "ArrowFunctionExpression" && parent.body === node)
-      return isInlineCallback(parent);
-    const carries =
-      parent.type === "ArrayExpression" ||
-      parent.type === "ChainExpression" ||
-      parent.type === "SpreadElement" ||
-      parent.type === "CallExpression" ||
-      (parent.type === "MemberExpression" && parent.object === node);
-    if (!carries) return false;
-    node = parent;
-    parent = node.parent;
-  }
-  return false;
-}
-
-/** The function a read or an insert runs in, seen through inline callbacks such as `withRetry(() => model.getAll())` or `rows.map((row) => model.insert(row))`. */
-function runningScope(node: ESTree.Node): Scope | null {
-  let scope = enclosingScope(node);
-  while (scope !== null && isInlineCallback(scope))
-    scope = enclosingScope(scope);
-  return scope;
-}
-
-function rootName(node: ESTree.Node): string | null {
-  let current: ESTree.Node = node;
-  while (
-    current.type === "MemberExpression" ||
-    current.type === "CallExpression"
-  )
-    current =
-      current.type === "MemberExpression" ? current.object : current.callee;
-  return current.type === "Identifier" ? current.name : null;
-}
-
-function declares(scope: Scope, name: string): boolean {
-  return (
-    scope.type !== "Program" &&
-    argumentParameters(scope).some(
-      (param) => param.type === "Identifier" && param.name === name,
-    )
-  );
-}
-
-function calledMember(
-  node: ESTree.CallExpression,
-  methods: RegExp,
-): ESTree.MemberExpression | null {
-  if (node.callee.type !== "MemberExpression") return null;
-  const name = memberName(node.callee);
-  return name !== null && methods.test(name) ? node.callee : null;
-}
-
-/** What one file's traversal collected, read once it ends. */
-interface Facts {
-  reads: Read[];
-  inserts: Insert[];
-  duplicateChecks: Range[];
-  throwRanges: Range[];
-  throwBlocks: ESTree.Node[];
-  exits: ESTree.Node[];
-  conditionals: Conditional[];
-  sites: Site[];
-  readonly source: SourceCode;
-  text: (node: ESTree.Node) => string;
-}
-
 /** `model.get` and `model.insert` touch one table, and so do `model.get` and the model's raw `model.table.insert`, but not `db.table("a")` and `db.table("b")`, nor `this.get` and `this.audit.insert`. */
-function sameTable(read: Read, insert: Insert): boolean {
+function sameTable(read: Read, insert: Pick<Insert, "receiver">): boolean {
   return (
     read.receivers.has(insert.receiver) ||
     insert.receiver === `${read.receiver}.table`
@@ -200,8 +62,50 @@ function canFinish(facts: Facts, handler: ESTree.Node): boolean {
   );
 }
 
+/** Whether `scope` reads the insert's table, itself or through the functions of this file it calls. */
+function readsTable(
+  facts: Facts,
+  scope: Scope,
+  insert: Pick<Insert, "receiver">,
+  seen: Set<Scope>,
+): boolean {
+  if (seen.has(scope)) return false;
+  seen.add(scope);
+  return (
+    facts.reads.some(
+      (read) => read.scope === scope && sameTable(read, insert),
+    ) ||
+    facts.sites.some(
+      (site) =>
+        site.scope === scope && readsTable(facts, site.target, insert, seen),
+    )
+  );
+}
+
+/** Whether the code in `range` reads the insert's table, itself or through a function of this file it calls, as `const winner = await this.current()` does. */
+function readsBack(
+  facts: Facts,
+  range: Range,
+  insert: Pick<Insert, "receiver">,
+): boolean {
+  return (
+    facts.reads.some(
+      (read) => contains(range, read.range) && sameTable(read, insert),
+    ) ||
+    facts.sites.some(
+      (site) =>
+        contains(range, site.call.range) &&
+        readsTable(facts, site.target, insert, new Set()),
+    )
+  );
+}
+
 /** A catch tolerates the lost race when it rethrows nothing, or when it can finish without rethrowing and either reads the table back or checks for a duplicate outside a `throw`. */
-function recovers(facts: Facts, handler: ESTree.Node, insert: Insert): boolean {
+function recovers(
+  facts: Facts,
+  handler: ESTree.Node,
+  insert: Pick<Insert, "receiver">,
+): boolean {
   if (
     handler.type !== "BlockStatement" &&
     handler.type !== "ArrowFunctionExpression" &&
@@ -212,9 +116,7 @@ function recovers(facts: Facts, handler: ESTree.Node, insert: Insert): boolean {
   if (!facts.throwRanges.some((thrown) => contains(range, thrown))) return true;
   if (!canFinish(facts, handler)) return false;
   return (
-    facts.reads.some(
-      (read) => contains(range, read.range) && sameTable(read, insert),
-    ) ||
+    readsBack(facts, range, insert) ||
     facts.duplicateChecks.some(
       (check) =>
         contains(range, check) &&
@@ -259,6 +161,50 @@ function recoveryOf(
   return null;
 }
 
+/** Whether a catch on the way from `site` up to `stop` recovers from losing the insert into `target`'s table. */
+function isCaught(
+  facts: Facts,
+  target: Pick<Insert, "receiver">,
+  site: ESTree.CallExpression,
+  stop: Scope,
+): boolean {
+  let child: ESTree.Node = site;
+  let parent: ESTree.Node | null = child.parent;
+  while (parent !== null && child !== stop) {
+    const recovery = recoveryOf(site, child, parent);
+    if (recovery !== null && recovers(facts, recovery, target)) return true;
+    child = parent;
+    parent = child.parent;
+  }
+  return false;
+}
+
+/** Whether the insert's own function, after the read, shadows the read's receiver or hands the insert to a helper. */
+function isShielded(
+  facts: Facts,
+  insert: Insert,
+  stop: Scope,
+  read: Read | null,
+): boolean {
+  let child: ESTree.Node = insert.call;
+  let parent: ESTree.Node | null = child.parent;
+  while (parent !== null && child !== stop) {
+    if (read === null || !contains(child.range, read.range)) {
+      if (
+        read !== null &&
+        insert.root !== null &&
+        isScope(child) &&
+        declares(child, insert.root)
+      )
+        return true;
+      if (isHandedToHelper(facts, insert, child, parent)) return true;
+    }
+    child = parent;
+    parent = child.parent;
+  }
+  return false;
+}
+
 /** Whether the insert is guarded on the way from `site` up to `stop`: `site` is the insert itself, or a call that reaches it. Only the insert's own function can shadow the read's receiver or hand the insert to a helper; any call on the way can recover from it. */
 function isGuarded(
   facts: Facts,
@@ -267,27 +213,29 @@ function isGuarded(
   stop: Scope,
   read: Read | null,
 ): boolean {
-  let child: ESTree.Node = site;
-  let parent: ESTree.Node | null = child.parent;
-  while (parent !== null && child !== stop) {
-    const between =
-      site === insert.call &&
-      (read === null || !contains(child.range, read.range));
-    if (
-      between &&
-      read !== null &&
-      insert.root !== null &&
-      isScope(child) &&
-      declares(child, insert.root)
-    )
-      return true;
-    if (between && isHandedToHelper(facts, insert, child, parent)) return true;
-    const recovery = recoveryOf(site, child, parent);
-    if (recovery !== null && recovers(facts, recovery, insert)) return true;
-    child = parent;
-    parent = child.parent;
-  }
-  return false;
+  return (
+    (site === insert.call && isShielded(facts, insert, stop, read)) ||
+    isCaught(facts, insert, site, stop)
+  );
+}
+
+/** Whether the site passes a `conflict` that makes its target's insert an upsert, as `this.write(token, "replace")` does for `insert(row, conflict ? { conflict } : undefined)`. */
+function passesUpsert(insert: Insert, site: Site): boolean {
+  const name = conflictParameter(insert.call);
+  if (
+    site.target !== insert.scope ||
+    site.target.type === "Program" ||
+    name === null
+  )
+    return false;
+  const index = argumentParameters(site.target).findIndex(
+    (parameter) => parameter.type === "Identifier" && parameter.name === name,
+  );
+  const argument = index === -1 ? undefined : site.call.arguments[index];
+  return (
+    argument?.type === "Literal" &&
+    (argument.value === "update" || argument.value === "replace")
+  );
 }
 
 function isRaced(facts: Facts, insert: Insert): boolean {
@@ -322,6 +270,7 @@ function reachedInserts(facts: Facts): Map<Scope, Set<Insert>> {
       for (const insert of of(site.target)) {
         if (
           into.has(insert) ||
+          passesUpsert(insert, site) ||
           isGuarded(facts, insert, site.call, site.scope, null)
         )
           continue;
@@ -340,84 +289,103 @@ interface CalledInsert {
   site: Site;
 }
 
+/** The calls after an awaited read in its function that a condition on the read decides. */
+function decidedCalls<T extends { call: ESTree.CallExpression; scope: Scope }>(
+  facts: Facts,
+  read: Read,
+  calls: readonly T[],
+): T[] {
+  const conditionals = facts.conditionals.filter(
+    (conditional) =>
+      conditional.range[1] > read.range[0] &&
+      runningScope(conditional) === read.scope,
+  );
+  return calls.filter(
+    (site) =>
+      site.scope === read.scope &&
+      read.range[1] <= site.call.range[0] &&
+      conditionals.some((conditional) =>
+        decides(facts.source, read, conditional, site.call),
+      ),
+  );
+}
+
+function awaitedReads(facts: Facts): Read[] {
+  return facts.reads.filter(({ call }) => isAwaitedRead(call));
+}
+
 function racedThroughCalls(facts: Facts): CalledInsert[] {
   const reached = reachedInserts(facts);
-  return facts.reads
-    .filter(({ call }) => isAwaitedRead(call))
-    .flatMap((read) => {
-      const conditionals = facts.conditionals.filter(
-        (conditional) =>
-          conditional.range[1] > read.range[0] &&
-          runningScope(conditional) === read.scope,
-      );
-      return facts.sites
+  return awaitedReads(facts).flatMap((read) =>
+    decidedCalls(facts, read, facts.sites).flatMap((site) =>
+      [...(reached.get(site.target) ?? [])]
         .filter(
-          (site) =>
-            site.scope === read.scope &&
-            read.range[1] <= site.call.range[0] &&
-            conditionals.some((conditional) =>
-              decides(facts.source, read, conditional, site.call),
-            ),
+          (insert) => !isGuarded(facts, insert, site.call, read.scope, null),
         )
-        .flatMap((site) =>
-          [...(reached.get(site.target) ?? [])]
-            .filter(
-              (insert) =>
-                !isGuarded(facts, insert, site.call, read.scope, null),
-            )
-            .map((insert) => ({ insert, read, site })),
-        );
-    });
+        .map((insert) => ({ insert, read, site })),
+    ),
+  );
 }
 
-function receiverChain(facts: Facts, start: ESTree.Node): Set<string> {
-  const texts = new Set<string>();
-  let current: ESTree.Node | null = start;
-  while (current !== null) {
-    texts.add(facts.text(current));
-    if (current.type === "CallExpression") current = current.callee;
-    else if (current.type === "MemberExpression") current = current.object;
-    else current = null;
-  }
-  return texts;
+/** A call to another file's function that a read decides, inserting into the read's table: the table the read's receiver names, or the one the call hands it. */
+interface ImportedInsert {
+  read: Read;
+  site: ImportSite;
+  receiver: string;
 }
 
-function collectCall(facts: Facts, node: ESTree.CallExpression): void {
-  if (facts.text(node.callee) === "Promise.reject") {
-    facts.throwRanges.push(node.range);
-    const statement = node.parent;
-    if (statement?.type === "ReturnStatement" && statement.parent !== null)
-      facts.throwBlocks.push(statement.parent);
-  }
-  const scope = runningScope(node);
-  if (scope === null) return;
-  const target =
-    node.callee.type === "Identifier"
-      ? calledFunction(facts.source, node.callee)
-      : null;
-  if (target !== null && node.callee.type === "Identifier")
-    facts.sites.push({ call: node, scope, name: node.callee.name, target });
-  const read = calledMember(node, READ_METHOD);
-  if (read !== null) {
-    facts.reads.push({
-      call: node,
-      binding: readBinding(facts.source, node),
-      range: node.range,
-      scope,
-      receiver: facts.text(read.object),
-      receivers: receiverChain(facts, read.object),
-    });
-  }
-  const insert = calledMember(node, INSERT_METHOD);
-  if (insert !== null && !isUpsert(node)) {
-    facts.inserts.push({
-      call: node,
-      scope,
-      callee: insert,
-      receiver: facts.text(insert.object),
-      root: rootName(insert.object),
-    });
-  }
+function racedThroughImports(facts: Facts): ImportedInsert[] {
+  return awaitedReads(facts).flatMap((read) =>
+    decidedCalls(facts, read, facts.imports).flatMap((site) =>
+      importedInserts(facts.filename, site.imported).flatMap(
+        ({ parameter, receiver }) => {
+          const argument =
+            parameter === null ? null : site.call.arguments[parameter];
+          const target = {
+            receiver: argument == null ? receiver : facts.text(argument),
+          };
+          return sameTable(read, target) &&
+            !isCaught(facts, target, site.call, read.scope)
+            ? [{ read, site, receiver: target.receiver }]
+            : [];
+        },
+      ),
+    ),
+  );
+}
+
+/** Whether a keyed insert can run with a key another writer may hold and no catch around it: from a function no guarded call of this file alone reaches, unless every caller in the workspace passes a fresh `randomUUID()`. `key` is the `_id` as `scope` sees it, null once no argument carries it. */
+function isExposed(
+  facts: Facts,
+  insert: Insert,
+  scope: Scope,
+  key: ESTree.Expression | null,
+  seen: Set<Scope>,
+): boolean {
+  if ((key !== null && isFreshValue(facts.source, key)) || seen.has(scope))
+    return false;
+  seen.add(scope);
+  const route = key === null ? null : routeOf(scope, key);
+  const named = calledName(facts.source, scope);
+  if (named === null || !named.local)
+    return (
+      named === null ||
+      route === null ||
+      !callersPassFresh(facts.filename, facts.source.text, named.name, route)
+    );
+  return facts.sites.some(
+    (site) =>
+      site.target === scope &&
+      !passesUpsert(insert, site) &&
+      !isGuarded(facts, insert, site.call, site.scope, null) &&
+      isExposed(
+        facts,
+        insert,
+        site.scope,
+        route === null ? null : argumentAt(site.call, route),
+        seen,
+      ),
+  );
 }
 
 const RACE =
@@ -448,6 +416,10 @@ export const noReadThenInsertRule = defineRule({
       exits: [],
       conditionals: [],
       sites: [],
+      imports: [],
+      get filename() {
+        return context.filename;
+      },
       get source() {
         return context.sourceCode;
       },
@@ -467,6 +439,7 @@ export const noReadThenInsertRule = defineRule({
           facts.exits,
           facts.conditionals,
           facts.sites,
+          facts.imports,
         ])
           list.length = 0;
       },
@@ -519,12 +492,27 @@ export const noReadThenInsertRule = defineRule({
             },
           });
         }
+        const reportedCalls = new Set<ESTree.CallExpression>();
+        for (const { read, site, receiver } of racedThroughImports(facts)) {
+          if (reportedCalls.has(site.call)) continue;
+          reportedCalls.add(site.call);
+          context.report({
+            node: site.call.callee,
+            messageId: "readThenCalledInsert",
+            data: {
+              read: facts.text(read.call.callee),
+              call: site.name,
+              receiver,
+            },
+          });
+        }
         for (const insert of facts.inserts) {
           if (reported.has(insert)) continue;
           const key = naturalKey(facts.source, insert.call);
           if (
             key === null ||
-            isGuarded(facts, insert, insert.call, insert.scope, null)
+            isGuarded(facts, insert, insert.call, insert.scope, null) ||
+            !isExposed(facts, insert, insert.scope, key, new Set())
           )
             continue;
           context.report({

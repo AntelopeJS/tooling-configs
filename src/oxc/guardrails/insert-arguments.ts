@@ -3,6 +3,12 @@ import type { ESTree, SourceCode } from "@oxlint/plugins";
 import { resolveVariable } from "./local-types.ts";
 import { callName } from "./shared.ts";
 
+/** The methods that write a new row: `insert`, `insertOne` and `insertMany`. */
+export const INSERT_METHOD = /^(?:insert|insertOne|insertMany)$/u;
+
+/** The callee of a call that returns a fresh UUID: `randomUUID` or a member named so. */
+export const FRESH_ID = /(?:^|\.)randomUUID$/u;
+
 /** A plain or quoted property key, never a computed one, such as `conflict` or `"conflict"`. */
 function isProperty(
   property: ESTree.ObjectExpression["properties"][number],
@@ -49,9 +55,37 @@ function isFreshId(
       ({ node: def }) =>
         def.type === "VariableDeclarator" &&
         def.init?.type === "CallExpression" &&
-        /(?:^|\.)randomUUID$/u.test(callName(def.init.callee) ?? ""),
+        FRESH_ID.test(callName(def.init.callee) ?? ""),
     )
   );
+}
+
+/** The name an options argument takes `conflict` from, in either branch of a condition, as `conflict` in `insert(row, conflict ? { conflict } : undefined)`. */
+export function conflictParameter(node: ESTree.CallExpression): string | null {
+  const branches: ESTree.Node[] = node.arguments.slice(1);
+  for (const branch of branches) {
+    if (branch.type === "ConditionalExpression")
+      branches.push(branch.consequent, branch.alternate);
+    if (branch.type !== "ObjectExpression") continue;
+    const property = branch.properties.find((candidate) =>
+      isProperty(candidate, "conflict"),
+    );
+    if (property?.type === "Property" && property.value.type === "Identifier")
+      return property.value.name;
+  }
+  return null;
+}
+
+/** A `randomUUID()` call, or a name bound once to one, which no other writer can hold. */
+export function isFreshValue(
+  source: SourceCode,
+  node: ESTree.Expression,
+): boolean {
+  const value = keyValue(node);
+  return value.type === "Identifier"
+    ? isFreshId(source, value)
+    : value.type === "CallExpression" &&
+        FRESH_ID.test(callName(value.callee) ?? "");
 }
 
 /** The value under `?.`, `!`, `as`, `satisfies`, `<T>` and parentheses, which change neither the key nor who else holds it. */
@@ -73,7 +107,7 @@ function keyValue(node: ESTree.Expression): ESTree.Expression {
 export function naturalKey(
   source: SourceCode,
   insert: ESTree.CallExpression,
-): ESTree.Node | null {
+): ESTree.Expression | null {
   const [row] = insert.arguments;
   const rows =
     row?.type === "ArrayExpression"
