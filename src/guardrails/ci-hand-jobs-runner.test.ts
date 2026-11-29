@@ -113,6 +113,8 @@ test("any other expression stays unresolved, so an implementation that maps ever
     "${{ fromJSON('[\"ubuntu-latest\"]')[0] }}",
     "ubuntu-${{ matrix.version }}",
     "${{ vars.RUNNER_CI && 'ubuntu-latest' }}",
+    "${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'macos-latest' || 'macos-14') }}",
+    "${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-windows-2025') }}",
   ])
     assert.equal(runsOnFor(value), undefined, value);
 });

@@ -153,14 +153,22 @@ function variableOsOf(term: string): Os | undefined {
   return variable === RUNNERS.windows.variable ? "windows" : undefined;
 }
 
-/** The OS a ternary branch runs on: a label by {@link legOsOf}, else the OS of its variable by {@link variableOsOf}. */
+/** The OS of a visibility choice: that of its variable by {@link variableOsOf} when both its labels are of that OS, else none. */
+function choiceOsOf(choice: string): Os | undefined {
+  const os = variableOsOf(choice);
+  const labels = [...choice.matchAll(/'([^']*)'/g)].slice(1);
+  return labels.every(([, label]) => osOf(label) === os) ? os : undefined;
+}
+
+/** The OS a ternary branch runs on: a label by {@link legOsOf}, a visibility choice by {@link choiceOsOf}, else the OS of its variable. */
 function branchOsOf(term: string): Os | undefined {
   const literal = /^'([^']*)'$/.exec(term)?.[1];
-  return literal === undefined ? variableOsOf(term) : legOsOf(literal);
+  if (literal !== undefined) return legOsOf(literal);
+  return term.startsWith("(") ? choiceOsOf(term) : variableOsOf(term);
 }
 
 function osOfChain(expression: string): Os | undefined {
-  if (WHOLE_CHOICE.test(expression)) return variableOsOf(expression);
+  if (WHOLE_CHOICE.test(expression)) return choiceOsOf(expression);
   const literals: string[] = [];
   for (const term of expression.split("||").map((part) => part.trim())) {
     const literal = /^'([^']*)'$/.exec(term);
@@ -173,8 +181,8 @@ function osOfChain(expression: string): Os | undefined {
 /**
  * The {@link RUNS_ON} expression a `runs-on` string stands for: the Windows one when the label is, or the last literal of
  * an expression is, a Windows one, else the Linux one. A literal label maps by itself, an expression sync writes stays,
- * the visibility choice of a variable of {@link RUNNERS} maps by its variable whatever its labels, so the expression of
- * an earlier sync moves to the current labels, and an expression made only of `vars.<name>` and `'literal'` terms joined by `||`, such as
+ * the visibility choice of a variable of {@link RUNNERS} whose labels are of that variable's OS maps by its variable, so
+ * the expression of an earlier sync moves to the current labels, and an expression made only of `vars.<name>` and `'literal'` terms joined by `||`, such as
  * `${{ vars.RUNNER_CI || 'ubuntu-latest' }}`, maps by its last literal. `undefined` for a macOS or Arm label, which no
  * runner of {@link RUNS_ON} stands for, and for any other expression, which sync cannot resolve.
  */
