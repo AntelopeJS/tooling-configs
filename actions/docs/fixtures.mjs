@@ -45,7 +45,7 @@ export function typescriptFixture(t, text, files = {}) {
     }),
     ...files,
   });
-  mkdirSync(join(setup.root, "node_modules"));
+  mkdirSync(join(setup.root, "node_modules"), { recursive: true });
   const require = createRequire(import.meta.url);
   symlinkSync(
     dirname(require.resolve("typescript/package.json")),

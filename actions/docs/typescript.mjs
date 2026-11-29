@@ -10,10 +10,15 @@ const MODULE_SUFFIX = "\nexport {};\n";
 /** TS18003 (no inputs found) is expected when only virtual examples and API entries are roots. */
 const NO_INPUTS_FOUND = 18003;
 
-/** Options that tie a program to its build layout, which virtual examples beside Markdown files break. */
+/**
+ * Options that tie a program to its build layout, which virtual examples beside Markdown files break,
+ * and `skipLibCheck`, since a dependency's declarations can import paths only an `exports` map
+ * resolves, which the consumer's node10 resolution reports as TS2307 inside `node_modules`.
+ */
 const DOCS_PROGRAM_OPTIONS = {
   noEmit: true,
   noCheck: false,
+  skipLibCheck: true,
   composite: false,
   incremental: false,
   rootDir: undefined,
