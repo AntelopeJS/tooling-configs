@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.10.17
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.16...v0.10.17)
+
+### 🚀 Enhancements
+
+- **guardrails:** Require this.timeout(0) on a mocha test that runs a fast-check property ([#542](https://github.com/AntelopeJS/tooling-configs/pull/542))
+- **guardrails:** Fail sync --check on a tracked tsconfig no script or workflow typechecks ([#545](https://github.com/AntelopeJS/tooling-configs/pull/545))
+- **guardrails:** Fail checks when a lockfile locks a peer outside an @antelopejs package's range ([#547](https://github.com/AntelopeJS/tooling-configs/pull/547))
+- **guardrails:** Ship a page per lint rule and an antelopejs-lint-summary bin ([#550](https://github.com/AntelopeJS/tooling-configs/pull/550))
+- **checks:** Fail when a nested pnpm lockfile drifts from its manifests ([#548](https://github.com/AntelopeJS/tooling-configs/pull/548))
+- **guardrails:** Run hand-written CI jobs on Blacksmith's 2 vCPU runners ([#555](https://github.com/AntelopeJS/tooling-configs/pull/555))
+
+### 🩹 Fixes
+
+- **guardrails:** Check every 4xx assert in refusal-message-is-key ([#541](https://github.com/AntelopeJS/tooling-configs/pull/541))
+- **guardrails:** Fail lockfile:module-peers when interface ranges in package.json and a module release cannot meet ([#543](https://github.com/AntelopeJS/tooling-configs/pull/543))
+- **guardrails:** Ask the type checker whether a no-inherited-key-lookup parameter key is open ([#546](https://github.com/AntelopeJS/tooling-configs/pull/546))
+- **guardrails:** Report an insert keyed on a natural _id that no catch guards ([#544](https://github.com/AntelopeJS/tooling-configs/pull/544))
+- **guardrails:** Report a no-inherited-key-lookup read whose key is declared string, whatever the table's type ([#549](https://github.com/AntelopeJS/tooling-configs/pull/549))
+- **guardrails:** Quiet a keyed insert its callers guard and report an imported helper's insert ([#551](https://github.com/AntelopeJS/tooling-configs/pull/551))
+- **guardrails:** Report the races no-read-then-insert's caller quieting hid ([#552](https://github.com/AntelopeJS/tooling-configs/pull/552))
+- **guardrails:** Stop no-read-then-insert recursing through a derived receiver ([#553](https://github.com/AntelopeJS/tooling-configs/pull/553))
+- **garden:** Add blacksmith-sh to the all-repositories app baselines ([#554](https://github.com/AntelopeJS/tooling-configs/pull/554))
+- **docs:** Skip dependency declarations when type-checking docs examples ([#556](https://github.com/AntelopeJS/tooling-configs/pull/556))
+- **deps:** Update dependency dts-bundle-generator to v10 ([#526](https://github.com/AntelopeJS/tooling-configs/pull/526))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.10.16
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.15...v0.10.16)
