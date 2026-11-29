@@ -6,7 +6,7 @@ import {
   type YAMLMap,
 } from "yaml";
 
-import { RUNS_ON } from "./ci-hand-jobs.ts";
+import { RUNS_ON } from "./ci-runners.ts";
 import { neededIds } from "./workflow-needs.ts";
 
 /** The caller job the merge queue waits for: it needs every other job of the file, so none is a result the queue merges past. */

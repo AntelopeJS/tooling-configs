@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { parseDocument } from "yaml";
 
-import { CANCEL_IN_PROGRESS, RUNS_ON } from "./ci-hand-jobs.ts";
+import { CANCEL_IN_PROGRESS } from "./ci-hand-jobs.ts";
+import { RUNS_ON } from "./ci-runners.ts";
 import {
   CI_CALLER,
   CI_NODE_REF,

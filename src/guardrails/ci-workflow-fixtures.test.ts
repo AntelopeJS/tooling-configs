@@ -6,7 +6,7 @@ import { GATE_CONDITION } from "./ci-gate.ts";
 import { ciProfile } from "./ci-profile.ts";
 import { ciFindings } from "./helpers/ci-audit.ts";
 import { callerInputs, fixture, jobsOf, syncCi } from "./helpers/ci-text.ts";
-import { RUNS_ON } from "./ci-hand-jobs.ts";
+import { RUNS_ON } from "./ci-runners.ts";
 
 const CLOUD = { profile: ciProfile("@antelopejs/dms-antelope-cloud") };
 const WEB = { profile: ciProfile("antelope-web") };

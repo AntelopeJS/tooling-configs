@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { isMap, parseDocument } from "yaml";
 
-import {
-  CANCEL_IN_PROGRESS,
-  rewriteHandJobs,
-  RUNS_ON,
-} from "./ci-hand-jobs.ts";
+import { RUNS_ON } from "./ci-runners.ts";
+import { CANCEL_IN_PROGRESS, rewriteHandJobs } from "./ci-hand-jobs.ts";
 import { CI_PATH } from "./ci-workflow.ts";
 import { syncCi, workflowWith } from "./helpers/ci-text.ts";
 
