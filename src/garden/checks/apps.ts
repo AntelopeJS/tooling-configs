@@ -20,12 +20,13 @@ const ORG_BASELINE: AppBaseline = {
     "antelopejs-release",
     "renovate",
     "gitguardian",
+    "blacksmith-sh",
   ],
   selectedOnly: [],
 };
 
 const ALTAB_BASELINE: AppBaseline = {
-  all: ["claude", "chatgpt-codex-connector", "gitguardian"],
+  all: ["claude", "chatgpt-codex-connector", "gitguardian", "blacksmith-sh"],
   selectedOnly: [],
 };
 

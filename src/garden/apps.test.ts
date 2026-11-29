@@ -70,6 +70,19 @@ test("gitguardian on all repositories of both organizations raises nothing", asy
   assert.deepEqual(keys(await aiApps.run(api.context())), []);
 });
 
+test("blacksmith-sh on all repositories of both organizations raises nothing", async () => {
+  const api = new FakeApi()
+    .route(
+      "/orgs/AntelopeJS/installations",
+      installed(["blacksmith-sh", "all"]),
+    )
+    .route(
+      "/orgs/Altab-S-R-L/installations",
+      installed(["blacksmith-sh", "all"]),
+    );
+  assert.deepEqual(keys(await aiApps.run(api.context())), []);
+});
+
 test("pkg-pr-new on all repositories of AntelopeJS raises nothing", async () => {
   const api = new FakeApi()
     .route("/orgs/AntelopeJS/installations", installed(["pkg-pr-new", "all"]))
