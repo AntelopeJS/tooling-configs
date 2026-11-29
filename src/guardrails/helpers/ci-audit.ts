@@ -1,6 +1,7 @@
 import { parseDocument } from "yaml";
 
-import { ACTION_PINS, matrixRunsOn, RUNS_ON } from "../ci-hand-jobs.ts";
+import { ACTION_PINS } from "../ci-hand-jobs.ts";
+import { matrixRunsOn, RUNS_ON } from "../ci-runners.ts";
 import { isText } from "../workflow-needs.ts";
 
 interface AuditJob {

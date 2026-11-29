@@ -10,7 +10,7 @@ import {
   workflowWith,
 } from "./helpers/ci-text.ts";
 import { commit, put, testRepo } from "./helpers/test-repo.ts";
-import { RUNS_ON } from "./ci-hand-jobs.ts";
+import { RUNS_ON } from "./ci-runners.ts";
 
 const COVERAGE = (...files: string[]) =>
   `## Coverage record\n\n| Model | Code |\n| --- | --- |\n${files.map((file) => `| \`A\` | ${file} |`).join("\n")}\n`;

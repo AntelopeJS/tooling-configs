@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { RUNS_ON } from "./ci-hand-jobs.ts";
+import { RUNS_ON } from "./ci-runners.ts";
 import { jobsOf, syncCi, workflowWith } from "./helpers/ci-text.ts";
 import { resolve } from "./helpers/runner-expression.ts";
 
@@ -38,8 +38,8 @@ function assertEachLegKeepsItsOs(
     assert.equal(
       resolve(runsOn, { visibility: "private", os: leg }),
       os === "windows"
-        ? "blacksmith-4vcpu-windows-2025"
-        : "blacksmith-4vcpu-ubuntu-2404",
+        ? "blacksmith-2vcpu-windows-2025"
+        : "blacksmith-2vcpu-ubuntu-2404",
       `private ${leg}`,
     );
   }
@@ -50,7 +50,7 @@ test("dms-marketing's backend, whose generated include adds the Windows leg, kee
     workflowWith(
       matrixJob(
         "${{ matrix.os }}",
-        "        os: [blacksmith-4vcpu-ubuntu-2404]\n        include: ${{ fromJSON(needs.select.outputs.windows) }}\n",
+        "        os: [blacksmith-2vcpu-ubuntu-2404]\n        include: ${{ fromJSON(needs.select.outputs.windows) }}\n",
       ),
     ),
   );
@@ -91,21 +91,21 @@ test("a matrix whose include sync cannot read is left alone with the reason, and
     workflowWith(
       matrixJob(
         "${{ matrix.os }}",
-        "        os: [blacksmith-4vcpu-ubuntu-2404]\n        node: [22, 24]\n        include:\n          - node: 24\n            coverage: true\n          - os: blacksmith-4vcpu-windows-2025\n            node: 24\n",
+        "        os: [blacksmith-2vcpu-ubuntu-2404]\n        node: [22, 24]\n        include:\n          - node: 24\n            coverage: true\n          - os: blacksmith-2vcpu-windows-2025\n            node: 24\n",
       ),
     ),
   );
   const runsOn = String(jobsOf(literal.content).backend["runs-on"]);
   assert.deepEqual(runnerAdvisories(literal.advisories), []);
   assertEachLegKeepsItsOs(runsOn, [
-    "blacksmith-4vcpu-ubuntu-2404",
-    "blacksmith-4vcpu-windows-2025",
+    "blacksmith-2vcpu-ubuntu-2404",
+    "blacksmith-2vcpu-windows-2025",
   ]);
 });
 
 test("dms-saas's ternary keyed on the Linux label becomes the expression ternary on that label and keeps each leg on its OS, so a sync that leaves the mirror with an advisory or swaps its branches fails", () => {
   const before =
-    "${{ matrix.os == 'ubuntu-latest' && 'blacksmith-4vcpu-ubuntu-2404' || 'blacksmith-4vcpu-windows-2025' }}";
+    "${{ matrix.os == 'ubuntu-latest' && 'blacksmith-2vcpu-ubuntu-2404' || 'blacksmith-2vcpu-windows-2025' }}";
   const text = syncCi(
     workflowWith(
       matrixJob(
@@ -133,20 +133,20 @@ test("every matrix expression sync writes keeps each leg on its own OS for a pub
     ],
     [
       "${{ matrix.os }}",
-      "        os: [blacksmith-4vcpu-ubuntu-2404, blacksmith-4vcpu-windows-2025]\n        exclude: ${{ fromJSON(needs.select.outputs.os) }}\n",
-      ["blacksmith-4vcpu-ubuntu-2404", "blacksmith-4vcpu-windows-2025"],
+      "        os: [blacksmith-2vcpu-ubuntu-2404, blacksmith-2vcpu-windows-2025]\n        exclude: ${{ fromJSON(needs.select.outputs.os) }}\n",
+      ["blacksmith-2vcpu-ubuntu-2404", "blacksmith-2vcpu-windows-2025"],
     ],
     ["${{ matrix.os }}", "        os: [ubuntu-latest]\n", ["ubuntu-latest"]],
     ["${{ matrix.os }}", "        os: [windows-latest]\n", ["windows-latest"]],
     [
-      "${{ matrix.os == 'windows-latest' && 'blacksmith-4vcpu-windows-2025' || 'blacksmith-4vcpu-ubuntu-2404' }}",
+      "${{ matrix.os == 'windows-latest' && 'blacksmith-2vcpu-windows-2025' || 'blacksmith-2vcpu-ubuntu-2404' }}",
       "        os: ${{ fromJSON(needs.select.outputs.os) }}\n",
       ["ubuntu-latest", "windows-latest"],
     ],
     [
-      "${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' && 'blacksmith-4vcpu-ubuntu-2404' || 'blacksmith-4vcpu-windows-2025' }}",
-      "        os: [blacksmith-4vcpu-ubuntu-2404, blacksmith-4vcpu-windows-2025]\n",
-      ["blacksmith-4vcpu-ubuntu-2404", "blacksmith-4vcpu-windows-2025"],
+      "${{ matrix.os == 'blacksmith-2vcpu-ubuntu-2404' && 'blacksmith-2vcpu-ubuntu-2404' || 'blacksmith-2vcpu-windows-2025' }}",
+      "        os: [blacksmith-2vcpu-ubuntu-2404, blacksmith-2vcpu-windows-2025]\n",
+      ["blacksmith-2vcpu-ubuntu-2404", "blacksmith-2vcpu-windows-2025"],
     ],
   ] as const;
   for (const [runsOn, matrix, legs] of cases) {
@@ -168,7 +168,7 @@ test("a ternary already in the expression form, a ternary of variables, or a mat
       syncCi(
         workflowWith(
           matrixJob(
-            "${{ matrix.os == 'ubuntu-latest' && 'blacksmith-4vcpu-ubuntu-2404' || 'blacksmith-4vcpu-windows-2025' }}",
+            "${{ matrix.os == 'ubuntu-latest' && 'blacksmith-2vcpu-ubuntu-2404' || 'blacksmith-2vcpu-windows-2025' }}",
             "        os: ${{ fromJSON(needs.select.outputs.os) }}\n",
           ),
         ),
@@ -247,7 +247,7 @@ test("a ternary on a matrix whose os key is spelled in another case is left alon
   const ternary = syncCi(
     workflowWith(
       matrixJob(
-        "${{ matrix.os == 'windows-latest' && 'blacksmith-4vcpu-windows-2025' || 'blacksmith-4vcpu-ubuntu-2404' }}",
+        "${{ matrix.os == 'windows-latest' && 'blacksmith-2vcpu-windows-2025' || 'blacksmith-2vcpu-ubuntu-2404' }}",
         "        os: [ubuntu-latest, windows-latest]\n        include:\n          - OS: windows-2022\n",
       ),
     ),
@@ -255,7 +255,7 @@ test("a ternary on a matrix whose os key is spelled in another case is left alon
   assert.equal(runnerAdvisories(ternary.advisories).length, 1);
   assert.match(
     String(jobsOf(ternary.content).backend["runs-on"]),
-    /'blacksmith-4vcpu-windows-2025' \|\|/,
+    /'blacksmith-2vcpu-windows-2025' \|\|/,
   );
   const excluded = syncCi(
     workflowWith(

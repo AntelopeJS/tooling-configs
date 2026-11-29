@@ -13,7 +13,7 @@ import {
 import { NIGHTLY_INPUT, verdictJob } from "./ci-verdict.ts";
 import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
 import { ciNodeCallers, ciRenovateSyncCallers } from "./workflow.ts";
-import { RUNS_ON } from "./ci-hand-jobs.ts";
+import { RUNS_ON } from "./ci-runners.ts";
 
 function rewrite(text: string): string {
   return ciWorkflow(text, ciNodeCallers(text), ciRenovateSyncCallers(text))
