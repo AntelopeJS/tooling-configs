@@ -305,6 +305,44 @@ it("overrides compiler options that break virtual example roots", (t) => {
   assert.equal(result.examples, 1);
 });
 
+it("skips dependency declarations whose imports only an exports map resolves, as fast-check 4.11 under node10 resolution", (t) => {
+  const { root, write } = typescriptFixture(
+    t,
+    fence(
+      "ts",
+      'import { seed } from "fast-check";\nconst next: number = seed().next();',
+    ),
+    {
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { strict: true, module: "commonjs", types: [] },
+        include: ["src/**/*.ts"],
+      }),
+      "node_modules/fast-check/package.json": JSON.stringify({
+        name: "fast-check",
+        types: "./lib/fast-check.d.ts",
+      }),
+      "node_modules/fast-check/lib/fast-check.d.ts":
+        'import type { RandomGenerator } from "pure-rand/types/RandomGenerator";\nexport declare function seed(): RandomGenerator;\n',
+      "node_modules/pure-rand/package.json": JSON.stringify({
+        name: "pure-rand",
+        exports: { "./types/*": { types: "./lib/types/*.d.ts" } },
+      }),
+      "node_modules/pure-rand/lib/types/RandomGenerator.d.ts":
+        "export interface RandomGenerator { next(): number }\n",
+    },
+  );
+  const check = () => checkDocs({ root, files: ["README.md"] }).failures;
+  assert.deepEqual(check(), []);
+  write(
+    "README.md",
+    fence(
+      "ts",
+      'import { seed } from "fast-check";\nconst next: string = seed;',
+    ),
+  );
+  assert.match(check().join("\n"), /README\.md:\d+: TS2322/);
+});
+
 it("reports a TypeScript that does not resolve as a fix instead of crashing", (t) => {
   const { root } = fixture(t, {
     "README.md": fence("ts", "export const ok = 1;"),
