@@ -13,19 +13,19 @@ import { isText } from "./workflow-needs.ts";
 
 /**
  * The runner of each OS a hand-written job runs on, chosen at run time: the repository variable when it is set, else
- * GitHub's runner for a public repository and Blacksmith's four-vCPU image for any other or an event without the
+ * GitHub's runner for a public repository and Blacksmith's two-vCPU image for any other or an event without the
  * visibility. The shared workflows choose theirs the same way.
  */
 const RUNNERS = {
   linux: {
     variable: "RUNNER_CI",
     public: "ubuntu-latest",
-    private: "blacksmith-4vcpu-ubuntu-2404",
+    private: "blacksmith-2vcpu-ubuntu-2404",
   },
   windows: {
     variable: "RUNNER_CI_WINDOWS",
     public: "windows-latest",
-    private: "blacksmith-4vcpu-windows-2025",
+    private: "blacksmith-2vcpu-windows-2025",
   },
 } as const;
 
@@ -102,8 +102,11 @@ const CONCURRENCY_GROUP = "${{ github.workflow }}-${{ github.ref }}";
 const WHOLE_EXPRESSION = /^\$\{\{([\s\S]*)\}\}$/;
 const MATRIX_OS = /^\$\{\{\s*matrix\.os\s*\}\}$/;
 const MATRIX_KEY = /^\$\{\{\s*matrix\.os\s*==\s*'([^']+)'\s*&&/;
-const SIMPLE_TERNARY =
-  /^\$\{\{\s*matrix\.os\s*==\s*'[^']+'\s*&&\s*('[^']*'|vars\.\w+)\s*\|\|\s*('[^']*'|vars\.\w+)\s*\}\}$/;
+const CHOICE = String.raw`vars\.\w+\s*\|\|\s*\(\s*github\.event\.repository\.visibility\s*==\s*'public'\s*&&\s*'[^']*'\s*\|\|\s*'[^']*'\s*\)`;
+const WHOLE_CHOICE = new RegExp(String.raw`^\s*${CHOICE}\s*$`);
+const SIMPLE_TERNARY = new RegExp(
+  String.raw`^\$\{\{\s*matrix\.os\s*==\s*'[^']+'\s*&&\s*('[^']*'|vars\.\w+|\(\s*${CHOICE}\s*\))\s*\|\|\s*('[^']*'|vars\.\w+|\(\s*${CHOICE}\s*\))\s*\}\}$`,
+);
 
 /** A job of `jobs` that calls no workflow: it has no job-level `uses`. */
 export interface HandJob {
@@ -143,16 +146,21 @@ function legOsOf(label: string): Os | undefined {
   return /ubuntu|linux/i.test(label) ? "linux" : undefined;
 }
 
-/** The OS a ternary branch runs on: a label by {@link legOsOf}, the variable of an OS of {@link RUNNERS}, else none. */
-function branchOsOf(term: string): Os | undefined {
-  const literal = /^'([^']*)'$/.exec(term)?.[1];
-  if (literal !== undefined) return legOsOf(literal);
-  const variable = term.slice("vars.".length);
+/** The OS whose variable of {@link RUNNERS} the first `vars.<name>` of `term` names, else none. */
+function variableOsOf(term: string): Os | undefined {
+  const variable = /vars\.(\w+)/.exec(term)?.[1];
   if (variable === RUNNERS.linux.variable) return "linux";
   return variable === RUNNERS.windows.variable ? "windows" : undefined;
 }
 
+/** The OS a ternary branch runs on: a label by {@link legOsOf}, else the OS of its variable by {@link variableOsOf}. */
+function branchOsOf(term: string): Os | undefined {
+  const literal = /^'([^']*)'$/.exec(term)?.[1];
+  return literal === undefined ? variableOsOf(term) : legOsOf(literal);
+}
+
 function osOfChain(expression: string): Os | undefined {
+  if (WHOLE_CHOICE.test(expression)) return variableOsOf(expression);
   const literals: string[] = [];
   for (const term of expression.split("||").map((part) => part.trim())) {
     const literal = /^'([^']*)'$/.exec(term);
@@ -165,7 +173,8 @@ function osOfChain(expression: string): Os | undefined {
 /**
  * The {@link RUNS_ON} expression a `runs-on` string stands for: the Windows one when the label is, or the last literal of
  * an expression is, a Windows one, else the Linux one. A literal label maps by itself, an expression sync writes stays,
- * and an expression made only of `vars.<name>` and `'literal'` terms joined by `||`, such as
+ * the visibility choice of a variable of {@link RUNNERS} maps by its variable whatever its labels, so the expression of
+ * an earlier sync moves to the current labels, and an expression made only of `vars.<name>` and `'literal'` terms joined by `||`, such as
  * `${{ vars.RUNNER_CI || 'ubuntu-latest' }}`, maps by its last literal. `undefined` for a macOS or Arm label, which no
  * runner of {@link RUNS_ON} stands for, and for any other expression, which sync cannot resolve.
  */
@@ -339,7 +348,8 @@ function matrixListRunsOn(
  * `exclude` on its labels keeps matching. A `${{ matrix.os }}` job keys the ternary on its one Windows label, or takes the
  * Linux {@link RUNS_ON} when it has none, when {@link matrixLegs} lists every leg with one label per OS. A ternary on
  * `matrix.os` against a label, Windows or Linux, becomes the expression ternary on that label when its first branch is a
- * literal of that label's OS or that OS's variable of {@link RUNNERS} and its second one of the other OS, and its matrix
+ * literal of that label's OS, that OS's variable of {@link RUNNERS} or the visibility choice on that variable, and its
+ * second one of the other OS, and its matrix
  * `os` is generated or names that label as the one label of its OS. The expression ternary sync writes is checked against
  * the matrix the same way. A ternary keeps every leg on the OS it had, whatever entries the matrix gains.
  */

@@ -7,11 +7,11 @@ import { jobsOf, syncCi, workflowWith } from "./helpers/ci-text.ts";
 import { resolve } from "./helpers/runner-expression.ts";
 
 const LINUX =
-  "${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-4vcpu-ubuntu-2404') }}";
+  "${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}";
 const WINDOWS =
-  "${{ vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-4vcpu-windows-2025') }}";
+  "${{ vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025') }}";
 const MATRIX =
-  "${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-4vcpu-windows-2025')) || (vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-4vcpu-ubuntu-2404')) }}";
+  "${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025')) || (vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404')) }}";
 
 function runnerOf(runsOn: string): string | undefined {
   const text = syncCi(
@@ -34,28 +34,28 @@ test("each expression picks GitHub's runner for a public repository, Blacksmith 
       LINUX,
       "ubuntu-latest",
       "ubuntu-latest",
-      "blacksmith-4vcpu-ubuntu-2404",
+      "blacksmith-2vcpu-ubuntu-2404",
       "RUNNER_CI",
     ],
     [
       WINDOWS,
       "windows-latest",
       "windows-latest",
-      "blacksmith-4vcpu-windows-2025",
+      "blacksmith-2vcpu-windows-2025",
       "RUNNER_CI_WINDOWS",
     ],
     [
       MATRIX,
       "ubuntu-latest",
       "ubuntu-latest",
-      "blacksmith-4vcpu-ubuntu-2404",
+      "blacksmith-2vcpu-ubuntu-2404",
       "RUNNER_CI",
     ],
     [
       MATRIX,
       "windows-latest",
       "windows-latest",
-      "blacksmith-4vcpu-windows-2025",
+      "blacksmith-2vcpu-windows-2025",
       "RUNNER_CI_WINDOWS",
     ],
   ] as const) {
@@ -89,7 +89,7 @@ test("a literal label or a vars-and-literals chain maps to the expression of its
     "ubuntu-latest",
     "ubuntu-22.04",
     "self-hosted",
-    "blacksmith-4vcpu-ubuntu-2404",
+    "blacksmith-2vcpu-ubuntu-2404",
     "${{ vars.RUNNER_CI || 'ubuntu-latest' }}",
     "${{ vars.RUNNER_CI_SMALL || vars.RUNNER_CI || 'ubuntu-latest' }}",
     "${{ 'windows-latest' || 'ubuntu-latest' }}",
@@ -99,7 +99,7 @@ test("a literal label or a vars-and-literals chain maps to the expression of its
   for (const label of [
     "windows-latest",
     "Windows-2022",
-    "blacksmith-4vcpu-windows-2025",
+    "blacksmith-2vcpu-windows-2025",
     "${{ vars.RUNNER_WINDOWS || 'windows-latest' }}",
     WINDOWS,
   ])
@@ -119,7 +119,7 @@ test("any other expression stays unresolved, so an implementation that maps ever
 
 test("a literal runner, the Blacksmith literal of an earlier sync included, becomes the expression and a second run changes nothing, so a sync that keeps the literal or writes it back every run fails", () => {
   const before = workflowWith(
-    "  lint:\n    runs-on: blacksmith-4vcpu-ubuntu-2404\n    steps:\n      - run: pnpm lint\n  win:\n    runs-on: windows-latest\n    steps:\n      - run: pnpm test\n",
+    "  lint:\n    runs-on: blacksmith-2vcpu-ubuntu-2404\n    steps:\n      - run: pnpm lint\n  win:\n    runs-on: windows-latest\n    steps:\n      - run: pnpm test\n",
   );
   const once = syncCi(before);
   assert.equal(jobsOf(once.content).lint["runs-on"], LINUX);
@@ -128,6 +128,23 @@ test("a literal runner, the Blacksmith literal of an earlier sync included, beco
     once.content,
     /\n {4}runs-on: \$\{\{ vars\.RUNNER_CI \|\| \(github/,
   );
+  assert.deepEqual(
+    once.advisories.filter((note) => note.startsWith("Runner:")),
+    [],
+  );
+  assert.equal(syncCi(once.content).content, once.content);
+});
+
+test("the expression an earlier sync wrote with another Blacksmith label becomes the current one and a second run changes nothing, so a sync that leaves a caller on the label it wrote before fails", () => {
+  const earlier = (expression: string): string =>
+    expression.replaceAll("blacksmith-2vcpu", "blacksmith-8vcpu");
+  const before = workflowWith(
+    `  lint:\n    runs-on: ${earlier(LINUX)}\n    steps:\n      - run: pnpm lint\n  win:\n    runs-on: ${earlier(WINDOWS)}\n    steps:\n      - run: pnpm test\n  test:\n    runs-on: ${earlier(MATRIX)}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-latest]\n    steps:\n      - run: pnpm test\n`,
+  );
+  const once = syncCi(before);
+  assert.equal(jobsOf(once.content).lint["runs-on"], LINUX);
+  assert.equal(jobsOf(once.content).win["runs-on"], WINDOWS);
+  assert.equal(jobsOf(once.content).test["runs-on"], MATRIX);
   assert.deepEqual(
     once.advisories.filter((note) => note.startsWith("Runner:")),
     [],
@@ -172,8 +189,8 @@ test("a matrix.os job keeps its list and runs on the ternary keyed on the list's
   for (const [os, windows] of [
     ["[ubuntu-latest, windows-latest]", "windows-latest"],
     [
-      "[blacksmith-4vcpu-ubuntu-2404, blacksmith-4vcpu-windows-2025]",
-      "blacksmith-4vcpu-windows-2025",
+      "[blacksmith-2vcpu-ubuntu-2404, blacksmith-2vcpu-windows-2025]",
+      "blacksmith-2vcpu-windows-2025",
     ],
   ] as const) {
     const text = syncCi(
@@ -199,19 +216,19 @@ test("a matrix.os job keeps its list and runs on the ternary keyed on the list's
 test("dms-database's matrix, whose exclude a step builds from the Blacksmith Windows label, keeps that label and resolves each leg by visibility, so a sync that renames the list under a generated exclude fails", () => {
   const text = syncCi(
     workflowWith(
-      `  select:\n    runs-on: blacksmith-4vcpu-ubuntu-2404\n    outputs:\n      exclude-os: \${{ steps.tier.outputs.exclude-os }}\n    steps:\n      - id: tier\n        run: echo 'exclude-os=[{"os":"blacksmith-4vcpu-windows-2025"}]' >> "$GITHUB_OUTPUT"\n  frontend:\n    needs: select\n    strategy:\n      matrix:\n        os: [blacksmith-4vcpu-ubuntu-2404, blacksmith-4vcpu-windows-2025]\n        exclude: \${{ fromJSON(needs.select.outputs.exclude-os) }}\n    runs-on: \${{ matrix.os }}\n    steps:\n      - run: pnpm test:frontend\n`,
+      `  select:\n    runs-on: blacksmith-2vcpu-ubuntu-2404\n    outputs:\n      exclude-os: \${{ steps.tier.outputs.exclude-os }}\n    steps:\n      - id: tier\n        run: echo 'exclude-os=[{"os":"blacksmith-2vcpu-windows-2025"}]' >> "$GITHUB_OUTPUT"\n  frontend:\n    needs: select\n    strategy:\n      matrix:\n        os: [blacksmith-2vcpu-ubuntu-2404, blacksmith-2vcpu-windows-2025]\n        exclude: \${{ fromJSON(needs.select.outputs.exclude-os) }}\n    runs-on: \${{ matrix.os }}\n    steps:\n      - run: pnpm test:frontend\n`,
     ),
   );
   const job = jobsOf(text.content).frontend;
   assert.deepEqual(job.strategy?.matrix?.os, [
-    "blacksmith-4vcpu-ubuntu-2404",
-    "blacksmith-4vcpu-windows-2025",
+    "blacksmith-2vcpu-ubuntu-2404",
+    "blacksmith-2vcpu-windows-2025",
   ]);
   const runsOn = String(job["runs-on"]);
   for (const visibility of ["public", "private"])
     for (const os of [
-      "blacksmith-4vcpu-ubuntu-2404",
-      "blacksmith-4vcpu-windows-2025",
+      "blacksmith-2vcpu-ubuntu-2404",
+      "blacksmith-2vcpu-windows-2025",
     ])
       assert.equal(
         resolve(runsOn, { visibility, os }),
@@ -253,7 +270,7 @@ test("a matrix of GitHub labels that a step compares or an exclude names keeps i
 
 test("the Windows ternary of an earlier sync becomes the expression ternary on the same key, so a sync that keeps its Blacksmith literals or drops the comparison fails", () => {
   const before =
-    "${{ matrix.os == 'windows-latest' && 'blacksmith-4vcpu-windows-2025' || 'blacksmith-4vcpu-ubuntu-2404' }}";
+    "${{ matrix.os == 'windows-latest' && 'blacksmith-2vcpu-windows-2025' || 'blacksmith-2vcpu-ubuntu-2404' }}";
   const text = syncCi(
     workflowWith(
       `  test:\n    runs-on: ${before}\n    strategy:\n      matrix:\n        os: \${{ fromJSON(vars.OSES) }}\n    steps:\n      - run: pnpm test\n`,
@@ -273,7 +290,7 @@ test("a matrix sync cannot read is reported and untouched, so an implementation 
     "  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-2022, windows-latest]\n    steps:\n      - run: pnpm win\n",
     "  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    steps:\n      - run: pnpm test\n",
     "  test:\n    runs-on: ${{ matrix.os == 'macos-latest' && 'a' || 'b' }}\n    steps:\n      - run: pnpm test\n",
-    "  test:\n    runs-on: ${{ matrix.os == 'windows-latest' && 'blacksmith-4vcpu-windows-2025' || matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest, windows-latest]\n    steps:\n      - run: pnpm test\n",
+    "  test:\n    runs-on: ${{ matrix.os == 'windows-latest' && 'blacksmith-2vcpu-windows-2025' || matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest, windows-latest]\n    steps:\n      - run: pnpm test\n",
     "  test:\n    runs-on: ${{ matrix.os == 'windows-latest' && 'windows-latest' || 'macos-latest' }}\n    strategy:\n      matrix:\n        os: [macos-latest, windows-latest]\n    steps:\n      - run: pnpm test\n",
     "  test:\n    runs-on: ${{ matrix.os == 'windows-latest' && inputs.win || inputs.lin }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-latest]\n    steps:\n      - run: pnpm test\n",
     "  test:\n    runs-on: ${{ matrix.os == 'windows-latest' && 'windows-latest' || 'ubuntu-latest' }}\n    steps:\n      - run: pnpm test\n",
