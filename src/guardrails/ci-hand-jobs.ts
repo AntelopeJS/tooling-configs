@@ -9,45 +9,16 @@ import {
   type YAMLMap,
 } from "yaml";
 
+import {
+  branchOsOf,
+  legOsOf,
+  matrixRunsOn,
+  RUNS_ON,
+  runsOnFor,
+  SIMPLE_TERNARY,
+  type Os,
+} from "./ci-runners.ts";
 import { isText } from "./workflow-needs.ts";
-
-/**
- * The runner of each OS a hand-written job runs on, chosen at run time: the repository variable when it is set, else
- * GitHub's runner for a public repository and Blacksmith's two-vCPU image for any other or an event without the
- * visibility. The shared workflows choose theirs the same way.
- */
-const RUNNERS = {
-  linux: {
-    variable: "RUNNER_CI",
-    public: "ubuntu-latest",
-    private: "blacksmith-2vcpu-ubuntu-2404",
-  },
-  windows: {
-    variable: "RUNNER_CI_WINDOWS",
-    public: "windows-latest",
-    private: "blacksmith-2vcpu-windows-2025",
-  },
-} as const;
-
-/** An OS sync has a runner for. */
-export type Os = keyof typeof RUNNERS;
-
-function runnerChoice(os: Os): string {
-  const { variable, public: open, private: closed } = RUNNERS[os];
-  return `vars.${variable} || (github.event.repository.visibility == 'public' && '${open}' || '${closed}')`;
-}
-
-/** The `runs-on` sync writes for a hand-written job of each OS. */
-export const RUNS_ON: Readonly<Record<Os, string>> = {
-  linux: `\${{ ${runnerChoice("linux")} }}`,
-  windows: `\${{ ${runnerChoice("windows")} }}`,
-};
-
-/** The `runs-on` of a job on a matrix `os`: the choice of `os` for the leg whose `matrix.os` is `label`, the other OS's for every other leg. */
-export function matrixRunsOn(label: string, os: Os): string {
-  const other: Os = os === "windows" ? "linux" : "windows";
-  return `\${{ matrix.os == '${label}' && (${runnerChoice(os)}) || (${runnerChoice(other)}) }}`;
-}
 
 /** The commit and the release an action is pinned to. */
 export interface ActionPin {
@@ -99,15 +70,8 @@ export const ACTION_PINS: ReadonlyMap<string, ActionPin> = new Map([
 export const CANCEL_IN_PROGRESS = "${{ github.event_name == 'pull_request' }}";
 
 const CONCURRENCY_GROUP = "${{ github.workflow }}-${{ github.ref }}";
-const WHOLE_EXPRESSION = /^\$\{\{([\s\S]*)\}\}$/;
 const MATRIX_OS = /^\$\{\{\s*matrix\.os\s*\}\}$/;
 const MATRIX_KEY = /^\$\{\{\s*matrix\.os\s*==\s*'([^']+)'\s*&&/;
-const CHOICE = String.raw`vars\.\w+\s*\|\|\s*\(\s*github\.event\.repository\.visibility\s*==\s*'public'\s*&&\s*'[^']*'\s*\|\|\s*'[^']*'\s*\)`;
-const WHOLE_CHOICE = new RegExp(String.raw`^\s*${CHOICE}\s*$`);
-const SIMPLE_TERNARY = new RegExp(
-  String.raw`^\$\{\{\s*matrix\.os\s*==\s*'[^']+'\s*&&\s*('[^']*'|vars\.\w+|\(\s*${CHOICE}\s*\))\s*\|\|\s*('[^']*'|vars\.\w+|\(\s*${CHOICE}\s*\))\s*\}\}$`,
-);
-
 /** A job of `jobs` that calls no workflow: it has no job-level `uses`. */
 export interface HandJob {
   id: string;
@@ -132,69 +96,6 @@ export function stepsOf(job: YAMLMap): YAMLMap[] {
 /** Whether `job` only gathers the results of the jobs it needs: it has `needs` and none of its steps uses an action. */
 export function isAggregator(job: YAMLMap): boolean {
   return job.has("needs") && stepsOf(job).every((step) => !step.has("uses"));
-}
-
-function osOf(label: string): Os | undefined {
-  if (/windows/i.test(label)) return "windows";
-  return /macos|arm/i.test(label) ? undefined : "linux";
-}
-
-/** The OS of a matrix label, read only from a name that says it: a Windows, or an Ubuntu or Linux one that is not Arm. */
-function legOsOf(label: string): Os | undefined {
-  if (/arm/i.test(label)) return undefined;
-  if (/windows/i.test(label)) return "windows";
-  return /ubuntu|linux/i.test(label) ? "linux" : undefined;
-}
-
-/** The OS whose variable of {@link RUNNERS} the first `vars.<name>` of `term` names, else none. */
-function variableOsOf(term: string): Os | undefined {
-  const variable = /vars\.(\w+)/.exec(term)?.[1];
-  if (variable === RUNNERS.linux.variable) return "linux";
-  return variable === RUNNERS.windows.variable ? "windows" : undefined;
-}
-
-/** The OS of a visibility choice: that of its variable by {@link variableOsOf} when both its labels are of that OS, else none. */
-function choiceOsOf(choice: string): Os | undefined {
-  const os = variableOsOf(choice);
-  const labels = [...choice.matchAll(/'([^']*)'/g)].slice(1);
-  return labels.every(([, label]) => osOf(label) === os) ? os : undefined;
-}
-
-/** The OS a ternary branch runs on: a label by {@link legOsOf}, a visibility choice by {@link choiceOsOf}, else the OS of its variable. */
-function branchOsOf(term: string): Os | undefined {
-  const literal = /^'([^']*)'$/.exec(term)?.[1];
-  if (literal !== undefined) return legOsOf(literal);
-  return term.startsWith("(") ? choiceOsOf(term) : variableOsOf(term);
-}
-
-function osOfChain(expression: string): Os | undefined {
-  if (WHOLE_CHOICE.test(expression)) return choiceOsOf(expression);
-  const literals: string[] = [];
-  for (const term of expression.split("||").map((part) => part.trim())) {
-    const literal = /^'([^']*)'$/.exec(term);
-    if (literal) literals.push(literal[1]);
-    else if (!/^vars\.\w+$/.test(term)) return undefined;
-  }
-  return osOf(literals.at(-1) ?? "");
-}
-
-/**
- * The {@link RUNS_ON} expression a `runs-on` string stands for: the Windows one when the label is, or the last literal of
- * an expression is, a Windows one, else the Linux one. A literal label maps by itself, an expression sync writes stays,
- * the visibility choice of a variable of {@link RUNNERS} whose labels are of that variable's OS maps by its variable, so
- * the expression of an earlier sync moves to the current labels, and an expression made only of `vars.<name>` and `'literal'` terms joined by `||`, such as
- * `${{ vars.RUNNER_CI || 'ubuntu-latest' }}`, maps by its last literal. `undefined` for a macOS or Arm label, which no
- * runner of {@link RUNS_ON} stands for, and for any other expression, which sync cannot resolve.
- */
-export function runsOnFor(value: string): string | undefined {
-  if (value === RUNS_ON.linux || value === RUNS_ON.windows) return value;
-  const expression = WHOLE_EXPRESSION.exec(value.trim())?.[1];
-  const os = !value.includes("${{")
-    ? osOf(value)
-    : expression === undefined
-      ? undefined
-      : osOfChain(expression);
-  return os === undefined ? undefined : RUNS_ON[os];
 }
 
 /** What a step over the hand-written jobs changed, and the findings it only reports. */

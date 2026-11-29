@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { RUNS_ON } from "./ci-hand-jobs.ts";
+import { RUNS_ON } from "./ci-runners.ts";
 import { jobsOf, syncCi, workflowWith } from "./helpers/ci-text.ts";
 import { resolve } from "./helpers/runner-expression.ts";
 

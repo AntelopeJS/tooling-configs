@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { matrixRunsOn, RUNS_ON, runsOnFor } from "./ci-hand-jobs.ts";
+import { matrixRunsOn, RUNS_ON, runsOnFor } from "./ci-runners.ts";
 import { CI_PATH } from "./ci-workflow.ts";
 import { jobsOf, syncCi, workflowWith } from "./helpers/ci-text.ts";
 import { resolve } from "./helpers/runner-expression.ts";

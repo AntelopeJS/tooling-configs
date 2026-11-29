@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ACTION_PINS, RUNS_ON } from "./ci-hand-jobs.ts";
+import { ACTION_PINS } from "./ci-hand-jobs.ts";
+import { RUNS_ON } from "./ci-runners.ts";
 import { syncCi, workflowWith } from "./helpers/ci-text.ts";
 
 const CHECKOUT_PIN =
