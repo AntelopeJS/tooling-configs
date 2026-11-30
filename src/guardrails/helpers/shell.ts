@@ -29,20 +29,35 @@ export function onPath(name: string): string {
 /** The POSIX shell package scripts run in: `/bin/sh`, or on Windows the Git Bash `sh` on `PATH`. */
 const SH = process.platform === "win32" ? onPath("sh") : "/bin/sh";
 
-/** Runs `script` with {@link SH} in `cwd`, with `directories` before the inherited `PATH`, and `env` on top. */
+/** A shell a package script runs in: {@link SH}, or cmd.exe, the one npm uses on Windows. */
+export type ScriptShell = "sh" | "cmd";
+
+/** The shells a package script can run in on this platform. */
+export const SCRIPT_SHELLS: readonly ScriptShell[] =
+  process.platform === "win32" ? ["sh", "cmd"] : ["sh"];
+
+/** Runs `script` with `shell` in `cwd`, with `directories` before the inherited `PATH`, and `env` on top. */
 export function runScript(
   script: string,
   cwd: string,
   directories: readonly string[],
   env: NodeJS.ProcessEnv = {},
+  shell: ScriptShell = "sh",
 ) {
-  return spawnSync(SH, ["-c", script], {
-    cwd,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: [...directories, process.env.PATH ?? ""].join(delimiter),
-      ...env,
-    },
-  });
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.toUpperCase() !== "PATH"),
+  );
+  const environment = {
+    ...inherited,
+    PATH: [...directories, process.env.PATH ?? ""].join(delimiter),
+    ...env,
+  };
+  return shell === "sh"
+    ? spawnSync(SH, ["-c", script], { cwd, encoding: "utf8", env: environment })
+    : spawnSync(script, {
+        cwd,
+        encoding: "utf8",
+        env: environment,
+        shell: true,
+      });
 }

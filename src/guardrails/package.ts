@@ -218,11 +218,20 @@ export function repositoryTools(manifest: Manifest) {
   ];
 }
 
-/** Installs hooks only in a folder whose own `.git` is a working repository, the top of a checkout, worktree or submodule. `GIT_DIR` and `GIT_WORK_TREE` are pinned to that folder, since a git hook or CI wrapper can point them at an outer repository, and a `.git` that does not resolve skips silently. */
-export const PREPARE_INSTALL =
-  "if [ -e .git ] && command -v git >/dev/null 2>&1 && command -v lefthook >/dev/null 2>&1 && GIT_DIR=.git GIT_WORK_TREE=. git rev-parse --git-dir >/dev/null 2>&1; then GIT_DIR=.git GIT_WORK_TREE=. lefthook install; fi";
+/** The Node program {@link PREPARE_INSTALL} runs. Each command goes through the shell, so a Windows `.cmd` shim of `lefthook` resolves. */
+const PREPARE_PROGRAM = [
+  "const{existsSync}=require('fs'),{spawnSync}=require('child_process');",
+  "const env=Object.assign({},process.env,{GIT_DIR:'.git',GIT_WORK_TREE:'.'});",
+  "const run=(command,stdio)=>spawnSync(command,{env,stdio,shell:true}).status;",
+  "if(existsSync('.git')&&run('git rev-parse --git-dir','ignore')===0&&run('lefthook version','ignore')===0)",
+  "process.exitCode=run('lefthook install','inherit')",
+].join("");
+
+/** Installs hooks only in a folder whose own `.git` is a working repository, the top of a checkout, worktree or submodule. `GIT_DIR` and `GIT_WORK_TREE` are pinned to that folder, since a git hook or CI wrapper can point them at an outer repository, and a `.git` that does not resolve, a missing `git` or a missing `lefthook` skips silently. One `node -e` line, so it runs the same under a POSIX shell and under cmd.exe, which npm uses on Windows. */
+export const PREPARE_INSTALL = `node -e "${PREPARE_PROGRAM}"`;
 
 const PREVIOUS_PREPARE_INSTALLS = [
+  "if [ -e .git ] && command -v git >/dev/null 2>&1 && command -v lefthook >/dev/null 2>&1 && GIT_DIR=.git GIT_WORK_TREE=. git rev-parse --git-dir >/dev/null 2>&1; then GIT_DIR=.git GIT_WORK_TREE=. lefthook install; fi",
   "if [ -e .git ] && command -v git >/dev/null 2>&1 && command -v lefthook >/dev/null 2>&1; then lefthook install; fi",
   "if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && command -v lefthook >/dev/null 2>&1; then lefthook install; fi",
   'if [ "$(git rev-parse --is-inside-work-tree --show-prefix 2>/dev/null)" = true ] && command -v lefthook >/dev/null 2>&1; then lefthook install; fi',
