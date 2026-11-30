@@ -1,4 +1,4 @@
-import type { KnipConfig } from "knip";
+import type { KnipConfiguration } from "knip";
 
 /**
  * Knip finds files, exports and dependencies nothing reaches any more. Its
@@ -67,7 +67,7 @@ const DEFAULT_IGNORE_DEPENDENCIES = ["@antelopejs/.*"];
 
 export function antelopeKnipConfig(
   options: AntelopeKnipOptions = {},
-): KnipConfig {
+): KnipConfiguration {
   return {
     entry: [...DEFAULT_ENTRY, ...(options.entry ?? [])],
     project: [...DEFAULT_PROJECT, ...(options.project ?? [])],
