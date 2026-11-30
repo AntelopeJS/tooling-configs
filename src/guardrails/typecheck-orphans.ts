@@ -7,6 +7,7 @@ import { parseManifest } from "./package.ts";
 import { stepsOf, type Target } from "./script-steps.ts";
 import { tscRun } from "./tsc-invocation.ts";
 import {
+  declaredEditorOnly,
   definesProgram,
   withExtends,
   withReferences,
@@ -170,7 +171,7 @@ function memberDirectories(root: string): string[] {
   }
 }
 
-/** Each git-tracked tsconfig that defines a program and that no `tsc`, `vue-tsc` or `antelopejs-tsc` run reads, through `-p`, `-b` and its references, or `extends`, and that no command names. The runs are those of the scripts of the repository, of its workspace members and of any package a script or step runs a script in (`pnpm -C web run typecheck`), and of the steps of `.github` workflows and composite actions. Such a project rots unchecked until a catch-up fix. */
+/** Each git-tracked tsconfig that defines a program, does not declare itself editor-only, and that no `tsc`, `vue-tsc`, `antelopejs-tsc` or `nuxt typecheck` run reads, through `-p`, `-b` and its references, or `extends`, and that no command names. The runs are those of the scripts of the repository, of its workspace members and of any package a script or step runs a script in (`pnpm -C web run typecheck`), and of the steps of `.github` workflows and composite actions. Such a project rots unchecked until a catch-up fix. */
 export function orphanProgramErrors(files: CoverageFiles): string[] {
   const members = memberDirectories(files.root);
   const commands = files.tracked
@@ -196,11 +197,12 @@ export function orphanProgramErrors(files: CoverageFiles): string[] {
         TSCONFIG.test(file) &&
         !OUTSIDE_PROJECT.test(file) &&
         !read.has(file) &&
-        definesProgram(files, file),
+        definesProgram(files, file) &&
+        !declaredEditorOnly(files, file),
     )
     .toSorted()
     .map(
       (file) =>
-        `${file}: no script or workflow typechecks this project. Add \`tsc --noEmit -p ${file}\` to "typecheck", or delete the file.`,
+        `${file}: no script or workflow typechecks this project. Add \`tsc --noEmit -p ${file}\` to "typecheck", declare it editor-only with \`"antelopejs": { "editorOnly": true }\`, or delete the file.`,
     );
 }

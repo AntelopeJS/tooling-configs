@@ -167,12 +167,49 @@ function testSteps(line: readonly string[]): Step[] {
   return [];
 }
 
-/** `tsc` or the pack's `antelopejs-tsc`, a path to either, a mocha runner of {@link testSteps}, or `node` running one of them. */
+const NUXT_CLIS = new Set(["nuxt", "nuxi"]);
+const NUXT_VALUED = new Set([
+  "--cwd",
+  "--logLevel",
+  "--extends",
+  "-e",
+  "--dotenv",
+]);
+
+/** `nuxt typecheck` or `nuxi typecheck`, which runs `vue-tsc -b --noEmit` over the `tsconfig.json` of `--cwd`, else of its root directory argument, else of where it runs. */
+function nuxtTypecheckSteps(line: readonly string[]): Step[] {
+  const [head, verb, ...args] = line;
+  const name = head?.split(/[\\/]/u).at(-1);
+  if (name === undefined || !NUXT_CLIS.has(name) || verb !== "typecheck")
+    return [];
+  let cwd: string | undefined;
+  let root: string | undefined;
+  for (let index = 0; index < args.length; index++) {
+    const [option, ...inline] = args[index].split("=");
+    if (!option.startsWith("-")) root ??= option;
+    else if (NUXT_VALUED.has(option)) {
+      const value = inline.length ? inline.join("=") : args[++index];
+      if (option === "--cwd") cwd = value;
+    }
+  }
+  return [
+    {
+      kind: "tsc",
+      command: "vue-tsc",
+      args: ["-b", "--noEmit", cwd ?? root ?? "."],
+      targets: [],
+    },
+  ];
+}
+
+/** `tsc` or the pack's `antelopejs-tsc`, a path to either, `nuxt typecheck`, a mocha runner of {@link testSteps}, or `node` running one of them. */
 function programSteps(line: readonly string[]): Step[] {
   const [head, ...rest] = line;
   if (head === undefined) return [];
   const command = tscCommand(head);
   if (command) return [{ kind: "tsc", command, args: rest, targets: [] }];
+  const nuxt = nuxtTypecheckSteps(line);
+  if (nuxt.length) return nuxt;
   const test = testSteps(line);
   if (test.length) return test;
   if (head !== "node") return [];
@@ -226,6 +263,8 @@ function managerSteps(manager: string, args: readonly string[]): Step[] {
     return pointedAt(execSteps(args.slice(first.index + 1)), first.targets);
   if (tscCommand(verb))
     return pointedAt(programSteps(args.slice(first.index)), first.targets);
+  const nuxt = nuxtTypecheckSteps(args.slice(first.index));
+  if (nuxt.length) return pointedAt(nuxt, first.targets);
   const test = testSteps(args.slice(first.index));
   if (test.length) return pointedAt(test, first.targets);
   const run = verb === "run" || verb === "run-script";
