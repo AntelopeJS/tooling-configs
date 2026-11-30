@@ -14,6 +14,7 @@
   "src/capture/stop.test.ts": 1.3,
   "src/ci/file-reporter.test.ts": 0.4,
   "src/ci/shards.test.ts": 0,
+  "src/consumers/consumers.test.ts": 0,
   "src/docs/vale-style.test.ts": 0,
   "src/eslint-false-positives.test.ts": 2,
   "src/eslint-formatter.test.ts": 2,

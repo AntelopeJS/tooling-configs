@@ -78,7 +78,8 @@
     "docs:generate": "node src/docs/generate.ts",
     "ci:shard": "node src/ci/shard.ts",
     "ci:weights": "node src/ci/refresh-weights.ts",
-    "ci:weights:check": "node src/ci/check-weights.ts"
+    "ci:weights:check": "node src/ci/check-weights.ts",
+    "consumers:lint": "node src/consumers/run.ts"
   },
   "dependencies": {
     "@oxlint/plugins": "1.95.0",

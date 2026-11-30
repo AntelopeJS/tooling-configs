@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { JsonValue } from "../garden/json.ts";
+import { parseConsumers, reportLines } from "./consumers.ts";
+
+function node(name: string, packageJson: string | null): JsonValue {
+  return {
+    name,
+    packageJson: packageJson === null ? null : { text: packageJson },
+  };
+}
+
+function page(...nodes: JsonValue[]): JsonValue {
+  return { data: { organization: { repositories: { nodes } } } };
+}
+
+const PACKAGE = "@antelopejs/tooling-configs";
+const LINT = { lint: "oxlint" };
+
+function manifest(extra: Record<string, JsonValue>): string {
+  return JSON.stringify({ name: "x", scripts: LINT, ...extra });
+}
+
+const PAGES = [
+  page(
+    node("zeta", manifest({ dependencies: { [PACKAGE]: "1" } })),
+    node("alpha", manifest({ devDependencies: { [PACKAGE]: "1" } })),
+    node("empty", null),
+    node("broken", "{not json"),
+    node("unrelated", manifest({ devDependencies: { other: "1" } })),
+    node(
+      "no-lint",
+      JSON.stringify({ devDependencies: { [PACKAGE]: "1" }, scripts: {} }),
+    ),
+  ),
+  page(
+    node("middle", manifest({ peerDependencies: { [PACKAGE]: "1" } })),
+    node(
+      "tooling-configs",
+      manifest({ name: PACKAGE, devDependencies: { [PACKAGE]: "1" } }),
+    ),
+  ),
+];
+
+test("parseConsumers keeps dependents of any dependency kind from every page, sorted, which reading only the first page or one kind would not", () => {
+  assert.deepEqual(parseConsumers(PAGES), ["alpha", "middle", "zeta"]);
+});
+
+test("parseConsumers throws when no repo qualifies, which an empty list would pass as a clean run", () => {
+  assert.throws(() => parseConsumers([page(node("empty", null))]), /No repo/u);
+});
+
+test("reportLines is empty when every consumer is clean, which a summary line would not be", () => {
+  assert.deepEqual(
+    reportLines([
+      { repo: "a", kind: "clean" },
+      { repo: "b", kind: "clean" },
+    ]),
+    [],
+  );
+});
+
+test("reportLines lists each failing repo with its indented output and counts failures out of the total, leaving clean repos out", () => {
+  assert.deepEqual(
+    reportLines([
+      { repo: "a", kind: "clean" },
+      { repo: "b", kind: "violations", output: "one\ntwo\n\n" },
+      { repo: "c", kind: "install failed", output: "boom" },
+    ]),
+    [
+      "b: violations",
+      "  one",
+      "  two",
+      "c: install failed",
+      "  boom",
+      "2 of 3 consumers need a fix before release: b, c.",
+    ],
+  );
+});
