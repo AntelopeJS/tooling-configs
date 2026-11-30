@@ -203,6 +203,6 @@ export function orphanProgramErrors(files: CoverageFiles): string[] {
     .toSorted()
     .map(
       (file) =>
-        `${file}: no script or workflow typechecks this project. Add \`tsc --noEmit -p ${file}\` to "typecheck", declare it editor-only with \`"antelopejs": { "editorOnly": true }\`, or delete the file.`,
+        `${file}: no script or workflow typechecks this project. Add \`tsc --noEmit -p ./${file}\` to "typecheck", declare it editor-only with \`"antelopejs": { "editorOnly": true }\`, or delete the file.`,
     );
 }
