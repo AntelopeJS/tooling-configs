@@ -37,7 +37,11 @@ const CREDENTIALS = [
 
 const QUERY = `query($endCursor: String) { organization(login: "${ORG}") { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: "HEAD:package.json") { ... on Blob { text } } } } } }`;
 
-type Failure = "violations" | "checkout failed" | "install failed";
+type Failure =
+  | "violations"
+  | "checkout failed"
+  | "install failed"
+  | "prepare failed";
 
 /** What checking one consumer found: `output` is the failing step's combined stdout and stderr. */
 export type Verdict = { repo: string } & (
@@ -162,7 +166,7 @@ async function checkout(dir: string, name: string): Promise<CommandResult> {
   const steps = [
     [...CREDENTIALS, "fetch", "--depth", "1", "--quiet", "origin", "HEAD"],
     ["reset", "--hard", "--quiet", "FETCH_HEAD"],
-    ["clean", "-ffdxq", "-e", "node_modules"],
+    ["clean", "-ffdxq"],
   ];
   let result: CommandResult = { status: 0, stdout: "", output: "" };
   for (const args of steps) {
@@ -177,15 +181,16 @@ async function trackedFiles(dir: string): Promise<string[]> {
   return result.stdout.split("\0").filter(Boolean);
 }
 
-function lintScripts(dir: string): string[] {
+function scripts(dir: string): Record<string, JsonValue> {
   const manifest = parseManifest(
     readFileSync(join(dir, "package.json"), "utf8"),
   );
-  return Object.entries(optChild(manifest, "scripts") ?? {}).flatMap(
-    ([key, text]) =>
-      (key === "lint" || key.startsWith("lint:")) && isString(text)
-        ? [text]
-        : [],
+  return optChild(manifest, "scripts") ?? {};
+}
+
+function lintScripts(dir: string): string[] {
+  return Object.entries(scripts(dir)).flatMap(([key, text]) =>
+    (key === "lint" || key.startsWith("lint:")) && isString(text) ? [text] : [],
   );
 }
 
@@ -233,7 +238,7 @@ async function swapPackage(
   return result;
 }
 
-/** Checks one consumer in `dir`: checkout, install, the packed build swapped in, then its `lint` script. */
+/** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, its `checks:prepare` script when it has one, then its `lint` script. */
 async function checkConsumer(
   repo: string,
   dir: string,
@@ -248,6 +253,15 @@ async function checkConsumer(
   const swapped = await swapPackage(dir, tarball);
   if (swapped.status !== 0)
     return { repo, kind: "install failed", output: swapped.output };
+  if (Object.hasOwn(scripts(dir), "checks:prepare")) {
+    const prepared = await run(
+      "pnpm",
+      ["run", "--silent", "checks:prepare"],
+      dir,
+    );
+    if (prepared.status !== 0)
+      return { repo, kind: "prepare failed", output: prepared.output };
+  }
   const linted = await run("pnpm", ["run", "--silent", "lint"], dir);
   return linted.status === 0
     ? { repo, kind: "clean" }
