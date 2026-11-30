@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { basename, delimiter, dirname, join } from "node:path";
 import test from "node:test";
 
@@ -11,7 +11,12 @@ import {
   toolingVersions,
 } from "./package.ts";
 import { syncRepository } from "./sync.ts";
-import { onPath, runScript } from "./helpers/shell.ts";
+import {
+  onPath,
+  runScript,
+  SCRIPT_SHELLS,
+  writeTool,
+} from "./helpers/shell.ts";
 import { bin, put, read, testRepo } from "./helpers/test-repo.ts";
 
 const LEGACY =
@@ -27,52 +32,69 @@ function readyRepo(t: Parameters<typeof testRepo>[0]): string {
   return root;
 }
 
-test("prepare is a silent POSIX no-op without git metadata, git, or lefthook, and installs only in a work tree", (t) => {
-  const root = readyRepo(t);
-  const manifest = parseManifest(
-    managedPackage(read(root, "package.json"), toolingVersions()),
-  );
-  const prepare = manifest.scripts?.prepare;
-  assert.ok(prepare);
-  const detached = join(root, "detached");
-  mkdirSync(detached);
-  const invoke = (cwd: string, path: string) =>
-    runScript(prepare, cwd, [], { PATH: path, GIT_CEILING_DIRECTORIES: root });
-  const git = onPath("git");
-  const empty = invoke(detached, "/nonexistent");
-  assert.equal(empty.status, 0, empty.stderr);
-  assert.equal(empty.stdout + empty.stderr, "");
-  const scripts = join(root, "stub-bin");
-  mkdirSync(scripts);
-  put(
-    root,
-    "stub-bin/lefthook",
-    '#!/bin/sh\nprintf "%s\\n" "$*" > installed\n',
-  );
-  chmodSync(join(scripts, "lefthook"), 0o755);
-  const noGit = invoke(root, scripts);
-  assert.equal(noGit.status, 0, noGit.stderr);
-  assert.equal(existsSync(join(root, "installed")), false);
-  const noRepo = invoke(detached, [scripts, dirname(git)].join(delimiter));
-  assert.equal(noRepo.status, 0, noRepo.stderr);
-  assert.equal(existsSync(join(detached, "installed")), false);
-  const gitOnly = join(root, "git-only");
-  mkdirSync(gitOnly);
-  symlinkSync(git, join(gitOnly, basename(git)));
-  assert.equal(invoke(root, gitOnly).status, 0);
-  const installed = invoke(root, [scripts, dirname(git)].join(delimiter));
-  assert.equal(installed.status, 0, installed.stderr);
-  assert.equal(read(root, "installed"), "install\n");
-  put(
-    root,
-    "package.json",
-    JSON.stringify({ scripts: { prepare: "printf existing" } }),
-  );
-  const existing = parseManifest(
-    managedPackage(read(root, "package.json"), toolingVersions()),
-  );
-  assert.match(existing.scripts?.prepare ?? "", /^printf existing && /);
-});
+for (const shell of SCRIPT_SHELLS) {
+  test(`${shell}: prepare is a silent no-op without git metadata, git, or lefthook, and installs only in a work tree`, (t) => {
+    const root = readyRepo(t);
+    const manifest = parseManifest(
+      managedPackage(read(root, "package.json"), toolingVersions()),
+    );
+    const prepare = manifest.scripts?.prepare;
+    assert.ok(prepare);
+    const detached = join(root, "detached");
+    mkdirSync(detached);
+    const nodeOnly = join(root, "node-only");
+    mkdirSync(nodeOnly);
+    symlinkSync(process.execPath, join(nodeOnly, basename(process.execPath)));
+    const invoke = (cwd: string, ...directories: string[]) =>
+      runScript(
+        prepare,
+        cwd,
+        [],
+        {
+          PATH: [...directories, nodeOnly].join(delimiter),
+          GIT_CEILING_DIRECTORIES: root,
+        },
+        shell,
+      );
+    const git = onPath("git");
+    const empty = invoke(detached);
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.equal(empty.stdout + empty.stderr, "");
+    const scripts = join(root, "stub-bin");
+    mkdirSync(scripts);
+    writeTool(
+      scripts,
+      "lefthook",
+      'if (process.argv[2] !== "version") process.getBuiltinModule("node:fs").appendFileSync("installed", `${process.argv.slice(2).join(" ")}\\n`);',
+    );
+    const noGit = invoke(root, scripts);
+    assert.equal(noGit.status, 0, noGit.stderr);
+    assert.equal(noGit.stdout + noGit.stderr, "");
+    assert.equal(existsSync(join(root, "installed")), false);
+    const noRepo = invoke(detached, scripts, dirname(git));
+    assert.equal(noRepo.status, 0, noRepo.stderr);
+    assert.equal(noRepo.stdout + noRepo.stderr, "");
+    assert.equal(existsSync(join(detached, "installed")), false);
+    const gitOnly = join(root, "git-only");
+    mkdirSync(gitOnly);
+    symlinkSync(git, join(gitOnly, basename(git)));
+    const noLefthook = invoke(root, gitOnly);
+    assert.equal(noLefthook.status, 0, noLefthook.stderr);
+    assert.equal(noLefthook.stdout + noLefthook.stderr, "");
+    const installed = invoke(root, scripts, dirname(git));
+    assert.equal(installed.status, 0, installed.stderr);
+    assert.equal(read(root, "installed"), "install\n");
+    put(
+      root,
+      "package.json",
+      JSON.stringify({ scripts: { prepare: "printf existing" } }),
+    );
+    const existing = parseManifest(
+      managedPackage(read(root, "package.json"), toolingVersions()),
+    );
+    assert.match(existing.scripts?.prepare ?? "", /^printf existing && /);
+  });
+}
 
 test("prepare preserves a command mentioning lefthook and upgrades the previous managed install", (t) => {
   const root = readyRepo(t);
