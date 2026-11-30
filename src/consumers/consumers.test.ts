@@ -61,7 +61,7 @@ test("reportLines is empty when every consumer is clean, which a summary line wo
   );
 });
 
-test("reportLines lists each failing repo with its indented output and counts failures out of the total, leaving clean repos out", () => {
+test("reportLines lists each failing repo with its indented output and counts failures out of all repos, which printing clean repos or counting only failures as the total would not", () => {
   assert.deepEqual(
     reportLines([
       { repo: "a", kind: "clean" },

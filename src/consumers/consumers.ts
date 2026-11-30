@@ -12,6 +12,7 @@ import { basename, dirname, join } from "node:path";
 
 import { CHECK_STEPS, CHECKS_SKIP_ENV } from "../guardrails/checks.ts";
 import { type CommandResult, runCommand } from "../guardrails/run-command.ts";
+import { pnpmLockfiles } from "../guardrails/singleton-packages.ts";
 import {
   child,
   children,
@@ -29,6 +30,7 @@ import {
 const PACKAGE = "@antelopejs/tooling-configs";
 const ORG = "AntelopeJS";
 const CONCURRENCY = 4;
+const CHECKED_SCRIPTS = new Set(["checks:prepare", "typecheck", "lint"]);
 const CREDENTIALS = [
   "-c",
   "credential.helper=",
@@ -36,7 +38,8 @@ const CREDENTIALS = [
   "credential.helper=!gh auth git-credential",
 ];
 
-const QUERY = `query($endCursor: String) { organization(login: "${ORG}") { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: "HEAD:package.json") { ... on Blob { text } } } } } }`;
+const QUERY =
+  "query($endCursor: String, $org: String!, $manifest: String!) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) { ... on Blob { text } } } } } }";
 
 type Failure = "violations" | "checkout failed" | "install failed";
 
@@ -125,7 +128,18 @@ function run(
 export async function discoverConsumers(): Promise<string[]> {
   const result = await run(
     "gh",
-    ["api", "graphql", "--paginate", "--slurp", "-f", `query=${QUERY}`],
+    [
+      "api",
+      "graphql",
+      "--paginate",
+      "--slurp",
+      "-f",
+      `query=${QUERY}`,
+      "-f",
+      `org=${ORG}`,
+      "-f",
+      "manifest=HEAD:package.json",
+    ],
     process.cwd(),
   );
   if (result.status !== 0)
@@ -179,13 +193,14 @@ async function trackedFiles(dir: string): Promise<string[]> {
   return result.stdout.split("\0").filter(Boolean);
 }
 
-function lintScripts(dir: string): string[] {
+/** The scripts `antelopejs-checks` runs for `typecheck` and `lint`: `checks:prepare`, `typecheck`, `lint` and `lint:*`. */
+function checkScripts(dir: string): string[] {
   const manifest = parseManifest(
     readFileSync(join(dir, "package.json"), "utf8"),
   );
   return Object.entries(optChild(manifest, "scripts") ?? {}).flatMap(
     ([key, text]) =>
-      (key === "lint" || key.startsWith("lint:")) && isString(text)
+      (CHECKED_SCRIPTS.has(key) || key.startsWith("lint:")) && isString(text)
         ? [text]
         : [],
   );
@@ -194,9 +209,8 @@ function lintScripts(dir: string): string[] {
 async function install(dir: string): Promise<CommandResult> {
   const root = await run("pnpm", ["install", "--frozen-lockfile"], dir);
   if (root.status !== 0) return root;
-  const scripts = lintScripts(dir);
-  const nested = (await trackedFiles(dir))
-    .filter((file) => basename(file) === "pnpm-lock.yaml")
+  const scripts = checkScripts(dir);
+  const nested = pnpmLockfiles(dir)
     .map((file) => dirname(file))
     .filter((sub) => sub !== "." && !existsSync(join(dir, sub, "node_modules")))
     .filter((sub) => scripts.some((script) => script.includes(sub)));

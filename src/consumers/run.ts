@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
@@ -32,8 +33,24 @@ async function lintConsumers(): Promise<number> {
     ? discovered.filter((name) => values.repo.includes(name))
     : discovered;
   const root = fileURLToPath(new URL("../..", import.meta.url));
-  const tarball = await packTarball(root);
-  const verdicts = await checkConsumers(consumers, values.dir, tarball);
+  const dir = resolve(values.dir);
+  const lock = join(dir, ".lock");
+  mkdirSync(dir, { recursive: true });
+  try {
+    mkdirSync(lock);
+  } catch {
+    throw new Error(
+      `${lock} exists: another consumers:lint run is using ${dir}. Pass another --dir, or remove ${lock} if no run is left.`,
+    );
+  }
+  let verdicts;
+  try {
+    const tarball = await packTarball(root);
+    verdicts = await checkConsumers(consumers, dir, tarball);
+    rmSync(dirname(tarball), { recursive: true, force: true });
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
   const lines = reportLines(verdicts);
   if (lines.length) process.stdout.write(`${lines.join("\n")}\n`);
   return lines.length ? 1 : 0;
