@@ -31,6 +31,11 @@ tester.run("antelopejs/refusal-message-is-key", refusalMessageIsKeyRule, {
       code: "assert(ok, 404, `$database.${kind}_not_found`);",
       filename,
     },
+    {
+      name: "a const key prefix in a template substitution",
+      code: 'const PREFIX = "cloud.errors.registries."; assert(ok, 404, `${PREFIX}${reason}`);',
+      filename,
+    },
     { code: 'assert(ok, 500, "Something broke");', filename },
     { code: 'assert(ok, 400, "$api.errors.requestIdRequired");', filename },
     { code: 'assert(user, 401, "$dms.errors.unauthenticated");', filename },
@@ -92,6 +97,18 @@ tester.run("antelopejs/refusal-message-is-key", refusalMessageIsKeyRule, {
     {
       name: "dms-database#190: HTTPResult with a message object",
       code: 'throw new HTTPResult(422, { message: "The connection string is not valid" });',
+      filename,
+      errors: [error],
+    },
+    {
+      name: "a const prefix that is a sentence in a template substitution",
+      code: 'const PREFIX = "Cannot reach "; assert(ok, 404, `${PREFIX}${host}`);',
+      filename,
+      errors: [error],
+    },
+    {
+      name: "a non-const prefix in a template substitution",
+      code: 'let prefix = "cloud.errors.registries."; assert(ok, 404, `${prefix}${reason}`);',
       filename,
       errors: [error],
     },

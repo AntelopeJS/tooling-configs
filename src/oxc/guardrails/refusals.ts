@@ -35,17 +35,30 @@ function literalValue(literal: {
     : null;
 }
 
-function templateValue(template: ESTree.TemplateLiteral): Static {
+function templateValue(
+  template: ESTree.TemplateLiteral,
+  source: SourceCode,
+  seen: Set<string>,
+): Static {
+  const substitutions = template.expressions.map((expression) => {
+    const value = staticValue(expression, source, new Set(seen));
+    return value?.kind === "text"
+      ? value
+      : { text: SUBSTITUTION_PLACEHOLDER, exact: false };
+  });
   return {
     kind: "text",
     text: template.quasis
-      .map((quasi) => quasi.value.cooked ?? "")
-      .join(SUBSTITUTION_PLACEHOLDER),
-    exact: template.expressions.length === 0,
+      .map(
+        (quasi, index) =>
+          (quasi.value.cooked ?? "") + (substitutions[index]?.text ?? ""),
+      )
+      .join(""),
+    exact: substitutions.every((substitution) => substitution.exact),
   };
 }
 
-/** The value of a literal, a template literal or a `const` initialised with one, or null when it is not static. */
+/** The value of a literal, a template literal (a `const` string in a substitution resolves to its text) or a `const` initialised with one, or null when it is not static. */
 function staticValue(
   node: ESTree.Node,
   source: SourceCode,
@@ -60,7 +73,8 @@ function staticValue(
     return staticValue(node.expression, source, seen);
   const expression = node;
   if (expression.type === "Literal") return literalValue(expression);
-  if (expression.type === "TemplateLiteral") return templateValue(expression);
+  if (expression.type === "TemplateLiteral")
+    return templateValue(expression, source, seen);
   if (expression.type !== "Identifier" || seen.has(expression.name))
     return null;
   const [definition] = resolveVariable(source, expression)?.defs ?? [];
