@@ -1,0 +1,292 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+
+import { CHECK_STEPS, CHECKS_SKIP_ENV } from "../guardrails/checks.ts";
+import { type CommandResult, runCommand } from "../guardrails/run-command.ts";
+import { pnpmLockfiles } from "../guardrails/singleton-packages.ts";
+import {
+  child,
+  children,
+  isObject,
+  isString,
+  type JsonValue,
+  list,
+  object,
+  optChild,
+  optStr,
+  parseJson,
+  str,
+} from "../garden/json.ts";
+
+const PACKAGE = "@antelopejs/tooling-configs";
+const ORG = "AntelopeJS";
+const CONCURRENCY = 4;
+const CHECKED_SCRIPTS = new Set(["checks:prepare", "typecheck", "lint"]);
+const CREDENTIALS = [
+  "-c",
+  "credential.helper=",
+  "-c",
+  "credential.helper=!gh auth git-credential",
+];
+
+const QUERY =
+  "query($endCursor: String, $org: String!, $manifest: String!) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) { ... on Blob { text } } } } } }";
+
+type Failure = "violations" | "checkout failed" | "install failed";
+
+/** What checking one consumer found: `output` is the failing step's combined stdout and stderr. */
+export type Verdict = { repo: string } & (
+  | { kind: "clean" }
+  | { kind: Failure; output: string }
+);
+
+function dependsOnPackage(manifest: Record<string, JsonValue>): boolean {
+  return ["dependencies", "devDependencies", "peerDependencies"].some((key) => {
+    const group = optChild(manifest, key);
+    return group !== undefined && Object.hasOwn(group, PACKAGE);
+  });
+}
+
+function parseManifest(text: string | undefined): Record<string, JsonValue> {
+  if (text === undefined) return {};
+  try {
+    const value = parseJson(text);
+    return isObject(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The repos in the pages of the org query that depend on the package and have a `lint` script, sorted by name. The
+ * package's own repo is left out. Throws when none is left, so a run that checked nothing never looks clean.
+ */
+export function parseConsumers(pages: JsonValue): string[] {
+  const consumers = list(pages, "pages").flatMap((page) => {
+    const repositories = child(
+      child(child(object(page, "page"), "data"), "organization"),
+      "repositories",
+    );
+    return children(repositories, "nodes").flatMap((node) => {
+      const manifest = parseManifest(
+        optStr(optChild(node, "packageJson") ?? {}, "text"),
+      );
+      const lint = optStr(optChild(manifest, "scripts") ?? {}, "lint");
+      if (lint === undefined || !dependsOnPackage(manifest)) return [];
+      if (optStr(manifest, "name") === PACKAGE) return [];
+      return [str(node, "name")];
+    });
+  });
+  if (!consumers.length)
+    throw new Error(
+      `No repo of ${ORG} depends on ${PACKAGE} and has a lint script.`,
+    );
+  return consumers.toSorted((a, b) => a.localeCompare(b));
+}
+
+/** The report for the verdicts: a header and the indented output per failing repo, then a summary line. Empty when all are clean. */
+export function reportLines(verdicts: Verdict[]): string[] {
+  const names: string[] = [];
+  const lines = verdicts.flatMap((verdict) => {
+    if (verdict.kind === "clean") return [];
+    names.push(verdict.repo);
+    const output = verdict.output.trimEnd().split("\n");
+    return [
+      `${verdict.repo}: ${verdict.kind}`,
+      ...output.map((line) => `  ${line}`),
+    ];
+  });
+  if (!names.length) return [];
+  lines.push(
+    `${names.length} of ${verdicts.length} consumers need a fix before release: ${names.join(", ")}.`,
+  );
+  return lines;
+}
+
+function run(
+  command: string,
+  args: string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv = {},
+): Promise<CommandResult> {
+  return runCommand(command, args, {
+    cwd,
+    env: { ...process.env, CI: "true", NODE_NO_WARNINGS: "1", ...env },
+  });
+}
+
+/** Every consumer of the org, found with one paginated GraphQL query through `gh`. */
+export async function discoverConsumers(): Promise<string[]> {
+  const result = await run(
+    "gh",
+    [
+      "api",
+      "graphql",
+      "--paginate",
+      "--slurp",
+      "-f",
+      `query=${QUERY}`,
+      "-f",
+      `org=${ORG}`,
+      "-f",
+      "manifest=HEAD:package.json",
+    ],
+    process.cwd(),
+  );
+  if (result.status !== 0)
+    throw new Error(`gh api graphql failed:\n${result.output}`);
+  return parseConsumers(parseJson(result.stdout));
+}
+
+/** Packs the package in `root` into a fresh temporary directory and returns the tarball's path. */
+export async function packTarball(root: string): Promise<string> {
+  const destination = mkdtempSync(join(tmpdir(), "antelopejs-consumers-pack-"));
+  const result = await run(
+    "pnpm",
+    ["pack", "--pack-destination", destination],
+    root,
+  );
+  if (result.status !== 0)
+    throw new Error(`pnpm pack failed:\n${result.output}`);
+  const [tarball] = readdirSync(destination).filter((file) =>
+    file.endsWith(".tgz"),
+  );
+  if (tarball === undefined)
+    throw new Error(`pnpm pack wrote no tarball:\n${result.output}`);
+  return join(destination, tarball);
+}
+
+async function checkout(dir: string, name: string): Promise<CommandResult> {
+  const url = `https://github.com/${ORG}/${name}.git`;
+  if (!existsSync(join(dir, ".git"))) {
+    mkdirSync(dirname(dir), { recursive: true });
+    return run(
+      "git",
+      [...CREDENTIALS, "clone", "--depth", "1", "--quiet", url, dir],
+      dirname(dir),
+    );
+  }
+  const steps = [
+    [...CREDENTIALS, "fetch", "--depth", "1", "--quiet", "origin", "HEAD"],
+    ["reset", "--hard", "--quiet", "FETCH_HEAD"],
+    ["clean", "-ffdxq"],
+  ];
+  let result: CommandResult = { status: 0, stdout: "", output: "" };
+  for (const args of steps) {
+    result = await run("git", args, dir);
+    if (result.status !== 0) break;
+  }
+  return result;
+}
+
+async function trackedFiles(dir: string): Promise<string[]> {
+  const result = await run("git", ["ls-files", "-z"], dir);
+  return result.stdout.split("\0").filter(Boolean);
+}
+
+/** The scripts `antelopejs-checks` runs for `typecheck` and `lint`: `checks:prepare`, `typecheck`, `lint` and `lint:*`. */
+function checkScripts(dir: string): string[] {
+  const manifest = parseManifest(
+    readFileSync(join(dir, "package.json"), "utf8"),
+  );
+  return Object.entries(optChild(manifest, "scripts") ?? {}).flatMap(
+    ([key, text]) =>
+      (CHECKED_SCRIPTS.has(key) || key.startsWith("lint:")) && isString(text)
+        ? [text]
+        : [],
+  );
+}
+
+async function install(dir: string): Promise<CommandResult> {
+  const root = await run("pnpm", ["install", "--frozen-lockfile"], dir);
+  if (root.status !== 0) return root;
+  const scripts = checkScripts(dir);
+  const nested = pnpmLockfiles(dir)
+    .map((file) => dirname(file))
+    .filter((sub) => sub !== "." && !existsSync(join(dir, sub, "node_modules")))
+    .filter((sub) => scripts.some((script) => script.includes(sub)));
+  for (const sub of nested) {
+    const result = await run(
+      "pnpm",
+      ["install", "--frozen-lockfile"],
+      join(dir, sub),
+    );
+    if (result.status !== 0) return result;
+  }
+  return root;
+}
+
+async function swapPackage(
+  dir: string,
+  tarball: string,
+): Promise<CommandResult> {
+  const installed = new Set<string>();
+  for (const file of await trackedFiles(dir)) {
+    if (basename(file) !== "package.json") continue;
+    const copy = join(dir, dirname(file), "node_modules", PACKAGE);
+    if (existsSync(copy)) installed.add(realpathSync(copy));
+  }
+  let result: CommandResult = { status: 0, stdout: "", output: "" };
+  for (const target of installed) {
+    rmSync(target, { recursive: true, force: true });
+    mkdirSync(target, { recursive: true });
+    result = await run(
+      "tar",
+      ["-xzf", tarball, "--strip-components=1", "-C", target],
+      dir,
+    );
+    if (result.status !== 0) break;
+  }
+  return result;
+}
+
+/** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, then the build's own `antelopejs-checks` limited to `typecheck` and `lint`, which runs `checks:prepare` and a `typecheck` that builds what `lint` reads first. */
+async function checkConsumer(
+  repo: string,
+  dir: string,
+  tarball: string,
+): Promise<Verdict> {
+  const cloned = await checkout(dir, repo);
+  if (cloned.status !== 0)
+    return { repo, kind: "checkout failed", output: cloned.output };
+  const installed = await install(dir);
+  if (installed.status !== 0)
+    return { repo, kind: "install failed", output: installed.output };
+  const swapped = await swapPackage(dir, tarball);
+  if (swapped.status !== 0)
+    return { repo, kind: "install failed", output: swapped.output };
+  const checked = await run("pnpm", ["exec", "antelopejs-checks"], dir, {
+    [CHECKS_SKIP_ENV]: CHECK_STEPS.filter(
+      (step) => step !== "typecheck" && step !== "lint",
+    ).join(","),
+  });
+  return checked.status === 0
+    ? { repo, kind: "clean" }
+    : { repo, kind: "violations", output: checked.output };
+}
+
+/** Checks every consumer against the tarball, `CONCURRENCY` at a time, with each checkout under `dir` named for its repo. */
+export async function checkConsumers(
+  consumers: string[],
+  dir: string,
+  tarball: string,
+): Promise<Verdict[]> {
+  const verdicts: Verdict[] = [];
+  const queue = [...consumers];
+  const worker = async () => {
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+      verdicts.push(await checkConsumer(next, join(dir, next), tarball));
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  return verdicts.toSorted((a, b) => a.repo.localeCompare(b.repo));
+}

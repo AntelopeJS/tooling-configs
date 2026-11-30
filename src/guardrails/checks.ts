@@ -24,7 +24,8 @@ import {
 import { checkSingletonPackages, pnpmLockfiles } from "./singleton-packages.ts";
 import { typecheckWrites } from "./typecheck-writes.ts";
 
-const CHECK_STEPS = [
+/** Every step `antelopejs-checks` knows, in the order it reports them. */
+export const CHECK_STEPS = [
   "typecheck",
   "lint",
   "format:check",
