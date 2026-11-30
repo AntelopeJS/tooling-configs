@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.10.18
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.17...v0.10.18)
+
+### 🩹 Fixes
+
+- **guardrails:** Read nuxt typecheck as vue-tsc -b and let a tsconfig declare itself editor-only ([#557](https://github.com/AntelopeJS/tooling-configs/pull/557))
+- **guardrails:** Print typecheck hint with a ./-prefixed path ([#560](https://github.com/AntelopeJS/tooling-configs/pull/560))
+- **knip:** Return KnipConfiguration from antelopeKnipConfig ([#561](https://github.com/AntelopeJS/tooling-configs/pull/561))
+- **guardrails:** Resolve a const string in a refusal template substitution ([#562](https://github.com/AntelopeJS/tooling-configs/pull/562))
+
+### 🏡 Chore
+
+- **deps:** Update dependency @types/node to ^24.19.4 ([#558](https://github.com/AntelopeJS/tooling-configs/pull/558))
+- **deps:** Update non-major dependencies ([#559](https://github.com/AntelopeJS/tooling-configs/pull/559))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.10.17
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.16...v0.10.17)
