@@ -7,7 +7,7 @@ const ROOT = '{ "include": ["src"] }';
 const TYPECHECK = { typecheck: "tsc --noEmit" };
 
 function orphan(file: string): string {
-  return `${file}: no script or workflow typechecks this project. Add \`tsc --noEmit -p ${file}\` to "typecheck", or delete the file.`;
+  return `${file}: no script or workflow typechecks this project. Add \`tsc --noEmit -p ${file}\` to "typecheck", declare it editor-only with \`"antelopejs": { "editorOnly": true }\`, or delete the file.`;
 }
 
 function orphans(errors: readonly string[]): string[] {
@@ -272,5 +272,58 @@ test("a run step of a composite action counts, and a launcher path ending in .mj
       ),
     ),
     [],
+  );
+});
+
+test("nuxt and nuxi typecheck read the tsconfig.json of --cwd, of their root directory argument, or of where they run, and its references, through pnpm, pnpm exec and npx; a check that knows only tsc runs reports each site, one without -b reports sites/a/tsconfig.config.json, and one that ignores the directory reports sites/c and sites/d", (t) => {
+  const nuxtSite = (typecheck: string) =>
+    JSON.stringify({ name: "site", scripts: { typecheck } });
+  assert.deepEqual(
+    orphans(
+      findingsFor(
+        t,
+        {
+          typecheck: 'pnpm --filter "site*" typecheck',
+          "typecheck:c": "npx nuxi typecheck --logLevel silent sites/c",
+          "typecheck:d": "pnpm nuxt typecheck --cwd=sites/d",
+        },
+        {
+          "pnpm-workspace.yaml": "packages:\n  - sites/*\n",
+          ".gitignore": ".nuxt\n",
+          "tsconfig.json": ROOT,
+          "sites/a/package.json": nuxtSite("nuxt typecheck"),
+          "sites/a/tsconfig.json":
+            '{ "files": [], "references": [{ "path": "./.nuxt/tsconfig.json" }, { "path": "./tsconfig.config.json" }] }',
+          "sites/a/tsconfig.config.json": ROOT,
+          "sites/b/package.json": nuxtSite("pnpm exec nuxi typecheck ."),
+          "sites/b/tsconfig.json": ROOT,
+          "sites/c/tsconfig.json": ROOT,
+          "sites/d/tsconfig.json": ROOT,
+        },
+      ),
+    ),
+    [orphan("tsconfig.json")],
+  );
+});
+
+test('a tsconfig that sets "antelopejs": { "editorOnly": true } itself is left alone, and one that only extends such a file is still reported; a check without the declaration reports both, and one that follows extends passes the second', (t) => {
+  assert.deepEqual(
+    orphans(
+      findingsFor(
+        t,
+        { lint: "oxlint" },
+        {
+          "tsconfig.json":
+            '{ // editor support for the layers\n "antelopejs": { "editorOnly": true }, "include": ["layers"] }',
+          "tools/tsconfig.json":
+            '{ "antelopejs": { "editorOnly": true }, "include": ["."] }',
+          "tests/tsconfig.json":
+            '{ "extends": "../tsconfig.json", "include": ["."] }',
+          "lib/tsconfig.json":
+            '{ "antelopejs": { "editorOnly": false }, "include": ["."] }',
+        },
+      ),
+    ),
+    [orphan("lib/tsconfig.json"), orphan("tests/tsconfig.json")],
   );
 });

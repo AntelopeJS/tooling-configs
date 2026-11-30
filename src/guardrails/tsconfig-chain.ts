@@ -20,6 +20,8 @@ interface TsconfigFacts {
   references: string[];
   /** Whether the file itself sets `include`, `files` or `references`. */
   definesProgram: boolean;
+  /** Whether the file itself sets `antelopejs.editorOnly: true`. */
+  editorOnly: boolean;
 }
 
 const PROGRAM_KEYS = ["include", "files", "references"] as const;
@@ -100,6 +102,9 @@ function readFacts(
     definesProgram: PROGRAM_KEYS.some(
       (key) => propertyNamed(object, key) !== undefined,
     ),
+    editorOnly:
+      propertyNamed(propertyNamed(object, "antelopejs"), "editorOnly")?.kind ===
+      ts.SyntaxKind.TrueKeyword,
   };
 }
 
@@ -165,6 +170,14 @@ export function withExtends(
 /** Whether `file` sets `include`, `files` or `references` itself, so it is a project tsc can check and not only a base to extend. */
 export function definesProgram(files: CoverageFiles, file: string): boolean {
   return factsOf(files, file)?.definesProgram ?? false;
+}
+
+/** Whether `file` declares itself, not through `extends`, a project only the editor and type-aware lint read, with `"antelopejs": { "editorOnly": true }`, so no script needs to typecheck it. */
+export function declaredEditorOnly(
+  files: CoverageFiles,
+  file: string,
+): boolean {
+  return factsOf(files, file)?.editorOnly ?? false;
 }
 
 /** The file that sets a `true` setting, when git tracks it. Nothing when git ignores it (a generated file such as Nuxt's `.nuxt/tsconfig.json` or the `.dms-types` tree of `ajs dms prepare-types`): the repository cannot edit it, and a tsconfig that only extends it is not refused. */

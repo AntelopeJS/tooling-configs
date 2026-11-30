@@ -35,6 +35,10 @@ test("a tsc whose extended tsconfig sets noEmit writes nothing, so the tsconfig 
   assert.equal(typecheckWrites(root), false);
 });
 
+test("nuxi typecheck writes, since it regenerates the .nuxt types lint reads before its vue-tsc -b; a walk that skips commands other than tsc keeps lint beside it", (t) => {
+  assert.equal(typecheckWrites(workspace(t, "nuxi typecheck")), true);
+});
+
 test("a plain tsc writes its output", (t) => {
   const root = workspace(t, "tsc");
   put(root, "tsconfig.json", '{"compilerOptions":{"outDir":"dist"}}');
