@@ -7,7 +7,7 @@ const ROOT = '{ "include": ["src"] }';
 const TYPECHECK = { typecheck: "tsc --noEmit" };
 
 function orphan(file: string): string {
-  return `${file}: no script or workflow typechecks this project. Add \`tsc --noEmit -p ${file}\` to "typecheck", declare it editor-only with \`"antelopejs": { "editorOnly": true }\`, or delete the file.`;
+  return `${file}: no script or workflow typechecks this project. Add \`tsc --noEmit -p ./${file}\` to "typecheck", declare it editor-only with \`"antelopejs": { "editorOnly": true }\`, or delete the file.`;
 }
 
 function orphans(errors: readonly string[]): string[] {
@@ -325,5 +325,29 @@ test('a tsconfig that sets "antelopejs": { "editorOnly": true } itself is left a
       ),
     ),
     [orphan("lib/tsconfig.json"), orphan("tests/tsconfig.json")],
+  );
+});
+
+test("the command the finding suggests, run verbatim from the typecheck script, clears the finding; a hint printing a path knip reads as a package fails the ./ check", (t) => {
+  const [message] = orphans(
+    findingsFor(t, TYPECHECK, {
+      "tsconfig.json": ROOT,
+      "playground/tsconfig.json": '{ "include": ["."] }',
+    }),
+  );
+  const command = /Add `([^`]+)`/.exec(message ?? "")?.[1];
+  assert.match(command ?? "", / -p \.\/playground\/tsconfig\.json$/);
+  assert.deepEqual(
+    orphans(
+      findingsFor(
+        t,
+        { typecheck: `tsc --noEmit && ${command}` },
+        {
+          "tsconfig.json": ROOT,
+          "playground/tsconfig.json": '{ "include": ["."] }',
+        },
+      ),
+    ),
+    [],
   );
 });
