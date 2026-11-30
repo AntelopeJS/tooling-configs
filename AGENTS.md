@@ -29,6 +29,6 @@ No tool checks these:
 
 ## Before a release
 
-Run `pnpm run consumers:lint` before every release. It packs the unreleased package, finds each AntelopeJS repo whose `package.json` depends on it, clones or updates the repo under `~/.cache/antelopejs-consumers` (`--dir` moves it), installs it, swaps the packed build in, then runs the repo's `checks:prepare` script when it has one and its `lint` script, as its CI does. It prints the output of each repo that is not clean and exits non-zero when one remains. `--repo <name>` rechecks only the repos you name.
+Run `pnpm run consumers:lint` before every release. It packs the unreleased package, finds each AntelopeJS repo whose `package.json` depends on it, clones or updates the repo under `~/.cache/antelopejs-consumers` (`--dir` moves it), installs it, swaps the packed build in, then runs the build's `antelopejs-checks` limited to `typecheck` and `lint`, as the repo's CI does. It prints the failing output of each repo that is not clean and exits non-zero when one remains. `--repo <name>` rechecks only the repos you name.
 
 A rule may land as an error, but publish only when every consumer is clean. Fix each violation in its consumer, with code that passes both the new rule and the released one, and merge those fixes before you publish.

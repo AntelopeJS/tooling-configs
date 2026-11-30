@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
+import { CHECK_STEPS, CHECKS_SKIP_ENV } from "../guardrails/checks.ts";
 import { type CommandResult, runCommand } from "../guardrails/run-command.ts";
 import {
   child,
@@ -37,11 +38,7 @@ const CREDENTIALS = [
 
 const QUERY = `query($endCursor: String) { organization(login: "${ORG}") { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: "HEAD:package.json") { ... on Blob { text } } } } } }`;
 
-type Failure =
-  | "violations"
-  | "checkout failed"
-  | "install failed"
-  | "prepare failed";
+type Failure = "violations" | "checkout failed" | "install failed";
 
 /** What checking one consumer found: `output` is the failing step's combined stdout and stderr. */
 export type Verdict = { repo: string } & (
@@ -116,10 +113,11 @@ function run(
   command: string,
   args: string[],
   cwd: string,
+  env: NodeJS.ProcessEnv = {},
 ): Promise<CommandResult> {
   return runCommand(command, args, {
     cwd,
-    env: { ...process.env, CI: "true", NODE_NO_WARNINGS: "1" },
+    env: { ...process.env, CI: "true", NODE_NO_WARNINGS: "1", ...env },
   });
 }
 
@@ -181,16 +179,15 @@ async function trackedFiles(dir: string): Promise<string[]> {
   return result.stdout.split("\0").filter(Boolean);
 }
 
-function scripts(dir: string): Record<string, JsonValue> {
+function lintScripts(dir: string): string[] {
   const manifest = parseManifest(
     readFileSync(join(dir, "package.json"), "utf8"),
   );
-  return optChild(manifest, "scripts") ?? {};
-}
-
-function lintScripts(dir: string): string[] {
-  return Object.entries(scripts(dir)).flatMap(([key, text]) =>
-    (key === "lint" || key.startsWith("lint:")) && isString(text) ? [text] : [],
+  return Object.entries(optChild(manifest, "scripts") ?? {}).flatMap(
+    ([key, text]) =>
+      (key === "lint" || key.startsWith("lint:")) && isString(text)
+        ? [text]
+        : [],
   );
 }
 
@@ -238,7 +235,7 @@ async function swapPackage(
   return result;
 }
 
-/** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, its `checks:prepare` script when it has one, then its `lint` script. */
+/** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, then the build's own `antelopejs-checks` limited to `typecheck` and `lint`, which runs `checks:prepare` and a `typecheck` that builds what `lint` reads first. */
 async function checkConsumer(
   repo: string,
   dir: string,
@@ -253,19 +250,14 @@ async function checkConsumer(
   const swapped = await swapPackage(dir, tarball);
   if (swapped.status !== 0)
     return { repo, kind: "install failed", output: swapped.output };
-  if (Object.hasOwn(scripts(dir), "checks:prepare")) {
-    const prepared = await run(
-      "pnpm",
-      ["run", "--silent", "checks:prepare"],
-      dir,
-    );
-    if (prepared.status !== 0)
-      return { repo, kind: "prepare failed", output: prepared.output };
-  }
-  const linted = await run("pnpm", ["run", "--silent", "lint"], dir);
-  return linted.status === 0
+  const checked = await run("pnpm", ["exec", "antelopejs-checks"], dir, {
+    [CHECKS_SKIP_ENV]: CHECK_STEPS.filter(
+      (step) => step !== "typecheck" && step !== "lint",
+    ).join(","),
+  });
+  return checked.status === 0
     ? { repo, kind: "clean" }
-    : { repo, kind: "violations", output: linted.output };
+    : { repo, kind: "violations", output: checked.output };
 }
 
 /** Checks every consumer against the tarball, `CONCURRENCY` at a time, with each checkout under `dir` named for its repo. */
