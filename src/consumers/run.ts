@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
-import { mkdirSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, realpathSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +8,7 @@ import { runCliAsync } from "../guardrails/cli.ts";
 import {
   checkConsumers,
   discoverConsumers,
+  enclosingNodeModules,
   packTarball,
   reportLines,
 } from "./consumers.ts";
@@ -26,6 +27,13 @@ async function lintConsumers(): Promise<number> {
       repo: { type: "string", multiple: true, default: [] },
     },
   });
+  mkdirSync(values.dir, { recursive: true });
+  const dir = realpathSync(values.dir);
+  const stray = enclosingNodeModules(dir);
+  if (stray !== undefined)
+    throw new Error(
+      `${stray} would leak its packages into every consumer's typecheck and lint, which their CI checkouts do not have. Pass a --dir with no node_modules in it or above it.`,
+    );
   const discovered = await discoverConsumers();
   const unknown = values.repo.filter((name) => !discovered.includes(name));
   if (unknown.length) throw new Error(`Not a consumer: ${unknown.join(", ")}.`);
@@ -33,9 +41,7 @@ async function lintConsumers(): Promise<number> {
     ? discovered.filter((name) => values.repo.includes(name))
     : discovered;
   const root = fileURLToPath(new URL("../..", import.meta.url));
-  const dir = resolve(values.dir);
   const lock = join(dir, ".lock");
-  mkdirSync(dir, { recursive: true });
   try {
     mkdirSync(lock);
   } catch {

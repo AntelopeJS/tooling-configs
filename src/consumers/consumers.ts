@@ -8,7 +8,7 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { CHECK_STEPS, CHECKS_SKIP_ENV } from "../guardrails/checks.ts";
 import { type CommandResult, runCommand } from "../guardrails/run-command.ts";
@@ -110,6 +110,16 @@ export function reportLines(verdicts: Verdict[]): string[] {
     `${names.length} of ${verdicts.length} consumers need a fix before release: ${names.join(", ")}.`,
   );
   return lines;
+}
+
+/** The nearest `node_modules` in `dir` or a directory above it. TypeScript and Node resolve its packages in every checkout under `dir`, though no CI checkout has one. */
+export function enclosingNodeModules(dir: string): string | undefined {
+  let current = resolve(dir);
+  while (!existsSync(join(current, "node_modules"))) {
+    if (dirname(current) === current) return undefined;
+    current = dirname(current);
+  }
+  return join(current, "node_modules");
 }
 
 function run(
