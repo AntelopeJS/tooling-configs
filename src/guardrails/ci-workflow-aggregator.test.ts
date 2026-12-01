@@ -51,8 +51,6 @@ jobs:
       github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/') && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
-      actions: write
-      statuses: write
     uses: ${CI_RENOVATE_SYNC_REF}
 ${RENOVATE_SYNC_SECRETS_YAML}`;
 

@@ -43,11 +43,7 @@ export const REQUIRED_CONTEXTS = [VERDICT_JOB_ID, CI_CONTEXT] as const;
 /** {@link REQUIRED_CONTEXTS} as prose, for findings and messages. */
 export const REQUIRED_CONTEXTS_TEXT = REQUIRED_CONTEXTS.join(" or ");
 const RENOVATE_SYNC_JOB_ID = "renovate-sync";
-const RENOVATE_SYNC_GRANTS = {
-  contents: "write",
-  actions: "write",
-  statuses: "write",
-};
+const RENOVATE_SYNC_GRANTS = { contents: "write" };
 export const CI_NODE_REF = sharedWorkflow("ci-node.yml");
 export const CI_RENOVATE_SYNC_REF = sharedWorkflow("ci-renovate-sync.yml");
 /** The secrets the `renovate-sync` job forwards, so ci-renovate-sync.yml pushes with the release app's token and the push starts the pull request's checks. */
@@ -118,8 +114,6 @@ jobs:
       && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
-      actions: write
-      statuses: write
     uses: ${CI_RENOVATE_SYNC_REF}
 ${RENOVATE_SYNC_SECRETS_YAML}${verdictJob([CI_JOB_ID, RENOVATE_SYNC_JOB_ID])}`;
 

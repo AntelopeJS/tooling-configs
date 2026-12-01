@@ -159,7 +159,7 @@ test("renaming the caller to ci also rewrites needs.<old-id> in if, env and run 
 });
 
 test("a conformant caller is returned byte for byte, comments and extra jobs included", () => {
-  const text = `# keep me\nname: ci\n${ciTriggers}jobs:\n  ci:\n    permissions:\n      contents: read\n    uses: ${CI_NODE_REF}\n    with:\n      renovate-sync: false\n      test-job: true\n      docs-files: README.md # docs\n      nightly: ${NIGHTLY_INPUT}\n  renovate-sync:\n    permissions:\n      contents: write\n      actions: write\n      statuses: write\n    uses: ${CI_RENOVATE_SYNC_REF}\n${RENOVATE_SYNC_SECRETS_YAML}  deploy:\n    needs: ci\n    runs-on: ${RUNS_ON.linux}\n    steps: []\n${verdictJob(["ci", "renovate-sync", "deploy"])}`;
+  const text = `# keep me\nname: ci\n${ciTriggers}jobs:\n  ci:\n    permissions:\n      contents: read\n    uses: ${CI_NODE_REF}\n    with:\n      renovate-sync: false\n      test-job: true\n      docs-files: README.md # docs\n      nightly: ${NIGHTLY_INPUT}\n  renovate-sync:\n    permissions:\n      contents: write\n    uses: ${CI_RENOVATE_SYNC_REF}\n${RENOVATE_SYNC_SECRETS_YAML}  deploy:\n    needs: ci\n    runs-on: ${RUNS_ON.linux}\n    steps: []\n${verdictJob(["ci", "renovate-sync", "deploy"])}`;
   assert.equal(rewrite(text), text);
   assert.equal(rewrite(CI_CALLER), CI_CALLER);
 });
@@ -174,8 +174,6 @@ test("the canonical caller keeps the job ci read-only and gives only the renovat
   });
   assert.deepEqual(parsed["renovate-sync"].permissions, {
     contents: "write",
-    actions: "write",
-    statuses: "write",
   });
   assert.equal(parsed["renovate-sync"].uses, CI_RENOVATE_SYNC_REF);
   assert.deepEqual(ciRenovateSyncCallers(CI_CALLER), [
@@ -183,14 +181,16 @@ test("the canonical caller keeps the job ci read-only and gives only the renovat
   ]);
 });
 
-test("a renovate-sync job granted only contents and actions gains statuses write, so a Renovate pull request can set ci / checks", () => {
-  const withoutStatuses = CI_CALLER.replace("      statuses: write\n", "");
-  assert.notEqual(withoutStatuses, CI_CALLER);
-  const rewritten = rewrite(withoutStatuses);
+test("a renovate-sync job still granting actions and statuses write is cut back to contents write", () => {
+  const overGranted = CI_CALLER.replace(
+    "      contents: write\n    uses: " + CI_RENOVATE_SYNC_REF,
+    "      contents: write\n      actions: write\n      statuses: write\n    uses: " +
+      CI_RENOVATE_SYNC_REF,
+  );
+  assert.notEqual(overGranted, CI_CALLER);
+  const rewritten = rewrite(overGranted);
   assert.deepEqual(jobs(rewritten)["renovate-sync"].permissions, {
     contents: "write",
-    actions: "write",
-    statuses: "write",
   });
   assert.equal(rewrite(rewritten), rewritten);
 });
@@ -244,7 +244,7 @@ test("a caller without the test-job input gets test-job: true, with or without a
 });
 
 test("a caller that sets test-job itself keeps its value, so a repository can opt out", () => {
-  const optOut = `${ciTriggers}jobs:\n  ci:\n    permissions:\n      contents: read\n    uses: ${CI_NODE_REF}\n    with:\n      renovate-sync: false\n      test-job: false\n      nightly: ${NIGHTLY_INPUT}\n  renovate-sync:\n    permissions:\n      contents: write\n      actions: write\n      statuses: write\n    uses: ${CI_RENOVATE_SYNC_REF}\n${RENOVATE_SYNC_SECRETS_YAML}${verdictJob(["ci", "renovate-sync"])}`;
+  const optOut = `${ciTriggers}jobs:\n  ci:\n    permissions:\n      contents: read\n    uses: ${CI_NODE_REF}\n    with:\n      renovate-sync: false\n      test-job: false\n      nightly: ${NIGHTLY_INPUT}\n  renovate-sync:\n    permissions:\n      contents: write\n    uses: ${CI_RENOVATE_SYNC_REF}\n${RENOVATE_SYNC_SECRETS_YAML}${verdictJob(["ci", "renovate-sync"])}`;
   assert.equal(rewrite(optOut), optOut);
 });
 
@@ -258,14 +258,12 @@ test("an existing renovate-sync caller keeps its id and condition, moves to the 
   assert.equal(parsed.sync.if, "github.event_name == 'pull_request'");
   assert.deepEqual(parsed.sync.permissions, {
     contents: "write",
-    actions: "write",
-    statuses: "write",
   });
 });
 
 test("a renovate-sync caller forwards RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY, keeps a secret of its own and secrets: inherit, and a second run changes nothing, so a sync that leaves the push on GITHUB_TOKEN, which starts no checks on the Renovate pull request, or overwrites the caller's secrets fails", () => {
   const caller = (secrets: string) =>
-    `name: ci\non: [workflow_dispatch]\njobs:\n  ci:\n    permissions:\n      contents: read\n    uses: ${CI_NODE_REF}\n    with:\n      renovate-sync: false\n  sync:\n    permissions:\n      contents: write\n      actions: write\n      statuses: write\n    uses: ${CI_RENOVATE_SYNC_REF}\n${secrets}`;
+    `name: ci\non: [workflow_dispatch]\njobs:\n  ci:\n    permissions:\n      contents: read\n    uses: ${CI_NODE_REF}\n    with:\n      renovate-sync: false\n  sync:\n    permissions:\n      contents: write\n    uses: ${CI_RENOVATE_SYNC_REF}\n${secrets}`;
   const forwarded = {
     RELEASE_APP_ID: "${{ secrets.RELEASE_APP_ID }}",
     RELEASE_APP_PRIVATE_KEY: "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
@@ -397,8 +395,6 @@ test("sync --check reports an old-shape ci.yml with write grants as drift, sync 
   assert.deepEqual(jobs(synced).ci.permissions, { contents: "read" });
   assert.deepEqual(jobs(synced)["renovate-sync"].permissions, {
     contents: "write",
-    actions: "write",
-    statuses: "write",
   });
   assert.equal(bin(root, "sync", ["--check"]).status, 0);
   put(
