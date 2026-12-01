@@ -5,19 +5,11 @@ import test from "node:test";
 import { DOC_NAMES } from "./names.ts";
 import { valeFiles } from "./vale-style.ts";
 import { UNSLOP_RULES } from "./unslop-rules.ts";
-import { UNSLOP_SKILL } from "./unslop-skill.ts";
-import { readText, readTree } from "./helpers/files.ts";
+import { readTree } from "./helpers/files.ts";
 
-const UPSTREAM = fileURLToPath(
-  new URL("./fixtures/unslop-upstream.md", import.meta.url),
-);
 const COMMITTED = fileURLToPath(
   new URL("../../actions/docs/vale", import.meta.url),
 );
-
-test("the unslop skill, with its rule section rendered from the table, is the upstream text", () => {
-  assert.equal(UNSLOP_SKILL, readText(UPSTREAM));
-});
 
 test("the table holds each rule id once, in ascending order", () => {
   const ids = UNSLOP_RULES.map(({ id }) => id);

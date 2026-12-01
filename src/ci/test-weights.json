@@ -118,6 +118,7 @@
   "src/guardrails/readme-strip.test.ts": 1.3,
   "src/guardrails/setup-script.test.ts": 0.1,
   "src/guardrails/size.test.ts": 5.1,
+  "src/guardrails/skill-rules.test.ts": 0,
   "src/guardrails/suppression-base.test.ts": 6.4,
   "src/guardrails/suppression-budget.test.ts": 15.6,
   "src/guardrails/suppression-safety-room.test.ts": 4.2,

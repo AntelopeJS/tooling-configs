@@ -379,8 +379,8 @@ Each failure names the file and, where it has one, the line.
 
 `src/docs/unslop-rules.ts` holds the numbered rules of the `unslop` skill as data: the id other skills cite, the section, the skill's own wording, and, for the rules a machine can check, the check. Two outputs come from it.
 
-- The rule section of the vendored `unslop` skill. `src/docs/vale-style.test.ts` fails unless the skill, with that section rendered from the table, equals the upstream copy in `src/docs/fixtures/unslop-upstream.md`.
-- The Vale style in `actions/docs/vale/`. Run `pnpm run docs:generate` after you change the table. The same test fails when the committed style differs from what the table generates.
+- The rule section of the `unslop` skill. `pnpm run sync:check` fails unless `.agents/skills/unslop/SKILL.md` equals the skill text with that section rendered from the table.
+- The Vale style in `actions/docs/vale/`. Run `pnpm run docs:generate` after you change the table. `src/docs/vale-style.test.ts` fails when the committed style differs from what the table generates.
 
 The style has one Vale rule per checked unslop rule (`Unslop07.yml` for rule 7), plus two rules that belong to the AntelopeJS standard and not to the skill: `Names.yml` requires `AntelopeJS` and `DMS` spelled that way, and `Procedure.yml` bans "simply", "easy", "easily", "quickly" and "please". Every rule is a warning, and `vale.ini` reports warnings and above. Vale skips code spans and fences. `vale.ini` also skips the YAML props block under an MDC component such as `::block-playground{...}`, from the component line to the closing `---`; the component's body prose is still checked.
 
