@@ -52,6 +52,10 @@ const MODULES: readonly DmsModule[] = [
     row: "Traffic, conversion funnels with A/B splits and click heatmaps, without cookies",
   },
   {
+    repo: "dms-antelope-cloud",
+    row: "Publishes a project to Antelope Cloud",
+  },
+  {
     repo: "dms-frontend",
     row: "The `ajs dms` CLI, the Vue renderer and the SDK every frontend module builds on",
   },
