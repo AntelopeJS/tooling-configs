@@ -34,6 +34,12 @@ describe("checkDependencyRanges", () => {
     assert.equal(expected(">=1.21.0 <1.22.0", "@antelopejs/core"), undefined);
   });
 
+  it("refuses the range Renovate writes when it moves a capped core range to 1.25.0, where a check that accepts any range within one major passes a range admitting 1.24.x and the breaking 1.25.0", () => {
+    assert.equal(expected("~1.25.0", "@antelopejs/core"), undefined);
+    assert.equal(expected(">=1.24.6 <1.26.0", "@antelopejs/core"), "~1.24.6");
+    assert.equal(expected(">=1.24.6 <2.1.0", "@antelopejs/core"), "~1.24.6");
+  });
+
   it("refuses an exact pin or a 0.0.x caret, where a check that only caps from above lets a pin break module startup at the next patch", () => {
     assert.equal(expected("0.1.7"), ">=0.1.7 <0.2.0");
     assert.equal(expected("1.10.1", "@antelopejs/core"), "~1.10.1");
