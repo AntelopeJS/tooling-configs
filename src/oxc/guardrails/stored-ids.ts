@@ -4,6 +4,7 @@ import ts from "../../typescript6.ts";
 import { isFresh } from "./fresh-arguments.ts";
 import { keyMember } from "./insert-arguments.ts";
 import { nodeAt, typedFile, type TypedFile } from "./type-checker.ts";
+import { lintedSource } from "./vue-script.ts";
 import { isTestFile, workspaceRoot } from "./workspace-calls.ts";
 
 /** A property as its declarations name it, whichever symbol an access resolves to: a union, an instantiated generic or a mapped type gives each access a symbol of its own over the same declarations. */
@@ -12,7 +13,18 @@ interface Property {
   declarations: ReadonlySet<ts.Declaration>;
 }
 
-const verdicts = new WeakMap<ts.Program, Map<ts.Declaration, boolean>>();
+/** Each program's verdicts, keyed by the whole set of declarations a key resolves to. */
+const verdicts = new WeakMap<ts.Program, Map<string, boolean>>();
+
+function declarationsKey(declarations: readonly ts.Declaration[]): string {
+  return declarations
+    .map(
+      (declaration) =>
+        `${declaration.getSourceFile().fileName}:${declaration.pos}`,
+    )
+    .toSorted()
+    .join("\0");
+}
 
 function sharesDeclaration(
   property: Property,
@@ -40,10 +52,39 @@ function isOwnField(program: ts.Program, declaration: ts.Declaration): boolean {
   );
 }
 
+/** A property name that spells `text`: an identifier, a string literal, or a computed string literal such as `["tenantId"]`. */
 function isNamed(name: ts.PropertyName, text: string): boolean {
+  const spelled = ts.isComputedPropertyName(name) ? name.expression : name;
   return (
-    (ts.isIdentifier(name) || ts.isStringLiteral(name)) && name.text === text
+    (ts.isIdentifier(spelled) || ts.isStringLiteralLike(spelled)) &&
+    spelled.text === text
   );
+}
+
+/** Whether a value of `type` holds the property: one of its fields shares a declaration with it. */
+function typeHolds(
+  checker: ts.TypeChecker,
+  type: ts.Type,
+  property: Property,
+): boolean {
+  return sharesDeclaration(
+    property,
+    checker.getPropertyOfType(checker.getNonNullableType(type), property.name),
+  );
+}
+
+/** The target an assignment writes the property of: `x` in `x.name = …` or `x["name"] = …`. */
+function assignedTarget(
+  left: ts.Expression,
+  property: Property,
+): ts.Expression | undefined {
+  if (ts.isPropertyAccessExpression(left))
+    return left.name.text === property.name ? left.expression : undefined;
+  return ts.isElementAccessExpression(left) &&
+    ts.isStringLiteralLike(left.argumentExpression) &&
+    left.argumentExpression.text === property.name
+    ? left.expression
+    : undefined;
 }
 
 /** The assignments that leave the property holding its old value or the right side, as `=` and `??=` do, and not one derived from both, as `+=` does. */
@@ -61,22 +102,23 @@ function isAssignmentToken(kind: ts.SyntaxKind): boolean {
   );
 }
 
-/** Whether the object literal is typed by a type that declares the property: as an argument, a return value or the value of an annotated name. */
+/** Whether the object literal writes into a type that declares the property: typed by it as an argument, a return value or the value of an annotated name, or copied by `Object.assign` onto a target of it. */
 function isTypedByProperty(
   checker: ts.TypeChecker,
   literal: ts.ObjectLiteralExpression,
   property: Property,
 ): boolean {
   const contextual = checker.getContextualType(literal);
+  if (contextual !== undefined && typeHolds(checker, contextual, property))
+    return true;
+  const call = literal.parent;
+  const [target] = ts.isCallExpression(call) ? call.arguments : [];
   return (
-    contextual !== undefined &&
-    sharesDeclaration(
-      property,
-      checker.getPropertyOfType(
-        checker.getNonNullableType(contextual),
-        property.name,
-      ),
-    )
+    ts.isCallExpression(call) &&
+    target !== undefined &&
+    target !== literal &&
+    call.expression.getText() === "Object.assign" &&
+    typeHolds(checker, checker.getTypeAtLocation(target), property)
   );
 }
 
@@ -86,12 +128,14 @@ function writtenBy(
   node: ts.Node,
   property: Property,
 ): ts.Expression | undefined {
+  const target =
+    ts.isBinaryExpression(node) && isAssignmentToken(node.operatorToken.kind)
+      ? assignedTarget(node.left, property)
+      : undefined;
   if (
     ts.isBinaryExpression(node) &&
-    isAssignmentToken(node.operatorToken.kind) &&
-    ts.isPropertyAccessExpression(node.left) &&
-    node.left.name.text === property.name &&
-    sharesDeclaration(property, checker.getSymbolAtLocation(node.left.name))
+    target !== undefined &&
+    typeHolds(checker, checker.getTypeAtLocation(target), property)
   )
     return STORING_ASSIGNMENTS.has(node.operatorToken.kind) ? node.right : node;
   if (
@@ -144,12 +188,14 @@ function onlyStoresFresh(typed: TypedFile, property: Property): boolean {
 
 /**
  * Whether a key is a member, such as `handles.tenantId`, or a name bound once
- * to one, that only ever holds a fresh `randomUUID()`: the type checker
- * resolves it to a field of this workspace, and every write of that field
- * outside the tests is an assignment, a field initializer or a property of an
- * object literal typed by it that stores one. No other writer can hold such a
- * key, however far from its insert the id was minted. False when no tsconfig
- * lists the file.
+ * to one, whose field the program of the file's tsconfig writes only with a
+ * fresh `randomUUID()`: the type checker resolves it to a field of this
+ * workspace, and every write of that field in that program outside the tests
+ * stores one. The writes read are assignments, by name or string element,
+ * field initializers, and properties of object literals typed by the field's
+ * type or copied onto it by `Object.assign`. A value that reaches the field
+ * through another type, `any`, or a file the tsconfig does not list is not
+ * seen. False when no tsconfig lists the file.
  */
 export function isStoredFresh(
   source: SourceCode,
@@ -157,33 +203,38 @@ export function isStoredFresh(
   key: ESTree.Expression,
 ): boolean {
   const member = keyMember(source, key);
-  const typed = member === null ? undefined : typedFile(filename, source.text);
+  const linted =
+    member === null ? undefined : lintedSource(filename, source.text);
+  const typed = linted && typedFile(filename, linted.text);
+  const [start, end] = member?.range ?? [0, 0];
   const access =
-    member === null || typed === undefined
+    member === null || linted === undefined || typed === undefined
       ? undefined
-      : nodeAt(typed.sourceFile, member, ts.isPropertyAccessExpression);
+      : nodeAt(
+          typed.sourceFile,
+          { range: [start + linted.offset, end + linted.offset] },
+          ts.isPropertyAccessExpression,
+        );
   const declarations = access
     ? typed?.checker.getSymbolAtLocation(access.name)?.declarations
     : undefined;
-  const [first] = declarations ?? [];
   if (
     typed === undefined ||
     access === undefined ||
-    first === undefined ||
-    !declarations?.every((declaration) =>
-      isOwnField(typed.program, declaration),
-    )
+    declarations === undefined ||
+    declarations.length === 0 ||
+    !declarations.every((declaration) => isOwnField(typed.program, declaration))
   )
     return false;
-  const known =
-    verdicts.get(typed.program) ?? new Map<ts.Declaration, boolean>();
+  const known = verdicts.get(typed.program) ?? new Map<string, boolean>();
   verdicts.set(typed.program, known);
+  const cacheKey = declarationsKey(declarations);
   const verdict =
-    known.get(first) ??
+    known.get(cacheKey) ??
     onlyStoresFresh(typed, {
       name: access.name.text,
       declarations: new Set(declarations),
     });
-  known.set(first, verdict);
+  known.set(cacheKey, verdict);
   return verdict;
 }

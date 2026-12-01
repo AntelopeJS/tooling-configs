@@ -8,6 +8,7 @@ import { renamedPaths } from "./renames.ts";
 import { stagedAdditions } from "./staged-additions.ts";
 import {
   configKey,
+  countOf,
   countSuppressions,
   revisionSuppressions,
   sortedKeys,
@@ -63,9 +64,7 @@ export function safetyCeiling(
 
 function limitOf(budget: SuppressionCounts, suppression: Suppression): number {
   if (suppression.kind === "rule")
-    return Object.hasOwn(budget.rules, suppression.rule)
-      ? (budget.rules[suppression.rule] ?? 0)
-      : 0;
+    return countOf(budget.rules, suppression.rule);
   if (suppression.kind === "config")
     return budget.config?.[configKey(suppression.rule, suppression.scope)] ?? 0;
   return budget[suppression.kind];

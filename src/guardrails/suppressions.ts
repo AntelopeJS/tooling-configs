@@ -49,6 +49,14 @@ export interface SuppressionCounts {
   agentFiles?: true;
 }
 
+/** The count `counts` records for `key`, or 0: a key named like an `Object.prototype` member, such as `constructor`, never reads the prototype. */
+export function countOf(
+  counts: Readonly<Record<string, number>>,
+  key: string,
+): number {
+  return Object.hasOwn(counts, key) ? (counts[key] ?? 0) : 0;
+}
+
 /** A comment without its delimiters, whether it is a line comment, and its offset in the file. */
 interface CommentText {
   value: string;
