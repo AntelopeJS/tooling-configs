@@ -37,7 +37,7 @@ test("a README example range that no longer admits the package.json version fail
   assert.equal(result.status, 1, result.stdout);
   assert.equal(
     result.stdout,
-    '[readme:version]\nREADME.md:10 gives @antelopejs/brevo the version range "^0.0.6", which does not stop below the next minor of 0.0.9, the version in package.json. Use ">=0.0.9 <0.1.0".\nChecks: 0 passed, 1 failed, 10 skipped.\n',
+    '[readme:version]\nREADME.md:10 gives @antelopejs/brevo the version range "^0.0.6", which does not stop below the next minor of 0.0.9, the version in package.json. Use "~0.0.9".\nChecks: 0 passed, 1 failed, 10 skipped.\n',
   );
 });
 
@@ -94,7 +94,7 @@ test("a workspace package whose README range no longer admits its version fails 
   assert.equal(result.status, 1, result.stdout);
   assert.equal(
     result.stdout,
-    '[readme:version]\nREADME.md:10 gives @antelopejs/brevo the version range "^0.9.0", which does not stop below the next minor of 0.10.0, the version in packages/dms-saas/package.json. Use ">=0.10.0 <0.11.0".\npackages/dms-saas/README.md:10 gives @antelopejs/brevo the version range "^0.9.0", which does not stop below the next minor of 0.10.0, the version in packages/dms-saas/package.json. Use ">=0.10.0 <0.11.0".\nChecks: 0 passed, 1 failed, 10 skipped.\n',
+    '[readme:version]\nREADME.md:10 gives @antelopejs/brevo the version range "^0.9.0", which does not stop below the next minor of 0.10.0, the version in packages/dms-saas/package.json. Use "~0.10.0".\npackages/dms-saas/README.md:10 gives @antelopejs/brevo the version range "^0.9.0", which does not stop below the next minor of 0.10.0, the version in packages/dms-saas/package.json. Use "~0.10.0".\nChecks: 0 passed, 1 failed, 10 skipped.\n',
   );
 });
 
@@ -148,7 +148,7 @@ test("an example of another 0.x @antelopejs package with a caret open past its n
   );
   const result = await checksWith(root, await registry(t, "0.4.1"));
   assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stdout, /Use ">=0\.4\.1 <0\.5\.0"\./);
+  assert.match(result.stdout, /Use "~0\.4\.1"\./);
 });
 
 test("an example of another @antelopejs package with a tilde on its newest minor passes, caught by an implementation that demands the newest release as the floor", async (t) => {

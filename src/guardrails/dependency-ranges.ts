@@ -2,13 +2,15 @@
  * An `@antelopejs/*` package ships breaking changes in minor releases, on 0.x
  * and from 1.0 alike, so a range open past the next minor of its floor lets an
  * install resolve a breaking release its dependent was never built against.
- * Every range on one stops below that minor: `>=0.4.0 <0.5.0` on 0.x,
- * `~1.2.0` from 1.0. A narrower range, such as an exact pin on a release,
- * fails too: `@antelopejs/core` keeps one copy of each interface and refuses
- * to start a module whose range that copy falls outside, so a pin breaks
- * startup at the next patch release. An exact pin on a preview `next`
- * publishes, `X.Y.Z-next.<count>.g<sha>`, passes: the release train turns it
- * into the capped range on `X.Y.Z` at release.
+ * Every range on one is a tilde, `~0.4.0` on 0.x and `~1.2.0` from 1.0, which
+ * stops below that minor. Renovate bumps a tilde to the next minor but can
+ * only widen a compound range such as `>=0.4.0 <0.5.0`, so the compound form
+ * and a caret fail even where they admit the same releases. A narrower range,
+ * such as an exact pin on a release, fails too: `@antelopejs/core` keeps one
+ * copy of each interface and refuses to start a module whose range that copy
+ * falls outside, so a pin breaks startup at the next patch release. An exact
+ * pin on a preview `next` publishes, `X.Y.Z-next.<count>.g<sha>`, passes: the
+ * release train turns it into the tilde on `X.Y.Z` at release.
  *
  * @packageDocumentation
  */
@@ -23,8 +25,8 @@ const LINK_SPEC_PREFIXES = ["file:", "link:"];
 /** pnpm replaces a `workspace:` spec with a range on the sibling's version when it publishes the package. */
 const WORKSPACE_PREFIX = "workspace:";
 
-/** The `workspace:` spec that publishes as a range stopping below the next minor, on 0.x and from 1.0 alike. */
-const CAPPED_WORKSPACE_SPEC = "workspace:~";
+/** The `workspace:` spec that publishes as a tilde, on 0.x and from 1.0 alike. */
+const TILDE_WORKSPACE_SPEC = "workspace:~";
 
 const CHECKED_FIELDS = [
   "dependencies",
@@ -57,6 +59,8 @@ export interface RangeViolation {
   local?: string;
   /** The spec to use instead, when a floor can be read from `spec` or `local`. */
   expected?: string;
+  /** Set when `spec` admits exactly the releases `expected` does, so the rewrite narrows nothing. */
+  sameReleases?: true;
 }
 
 const VERSION = String.raw`v?(\d+)\.(\d+)\.(\d+)`;
@@ -64,6 +68,8 @@ const VERSION = String.raw`v?(\d+)\.(\d+)\.(\d+)`;
 const LEADING_VERSION = new RegExp(String.raw`^(?:>=|[~^=])?\s*${VERSION}`);
 
 const nextMinor = ([major, minor]: Version): Version => [major, minor + 1, 0];
+
+const TILDE = new RegExp(String.raw`^~${VERSION}$`);
 
 /** The first release a caret excludes: the next major from 1.0, the next minor on 0.x, the next patch on 0.0.x. */
 function caretCeiling([major, minor, patch]: Version): Version {
@@ -86,7 +92,7 @@ const RANGE_SYNTAXES: readonly {
       Number(match[6] ?? 0),
     ],
   },
-  { pattern: new RegExp(String.raw`^~${VERSION}$`), ceiling: nextMinor },
+  { pattern: TILDE, ceiling: nextMinor },
   { pattern: new RegExp(String.raw`^\^${VERSION}$`), ceiling: caretCeiling },
   {
     pattern: new RegExp(String.raw`^=?${VERSION}$`),
@@ -123,11 +129,9 @@ function compareVersions(a: Version, b: Version): number {
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 }
 
-/** The range to declare for releases from `floor`: a bounded range on 0.x, a tilde from 1.0. */
-function cappedRange(floor: Version): string {
-  return floor[0] === 0
-    ? `>=${formatVersion(floor)} <${formatVersion(nextMinor(floor))}`
-    : `~${formatVersion(floor)}`;
+/** The range to declare for releases from `floor`: a tilde, on 0.x and from 1.0 alike. */
+function tildeRange(floor: Version): string {
+  return `~${formatVersion(floor)}`;
 }
 
 /** A preview `next` publishes ahead of release `X.Y.Z`: `X.Y.Z-next.<commit count>.g<short sha>`. */
@@ -136,7 +140,7 @@ const PREVIEW = /^(\d+)\.(\d+)\.(\d+)-next\.\d+\.g[0-9a-f]+$/u;
 /**
  * The release `version` previews, as `[major, minor, patch]`, when it is a preview `next` publishes; `undefined` for
  * any other version or range. A repository tests another one's unreleased change by pinning its preview exactly, and the
- * release train turns that pin into the capped range on the release at release time.
+ * release train turns that pin into the tilde on the release at release time.
  */
 function previewRelease(version: string): Version | undefined {
   const match = PREVIEW.exec(version.trim());
@@ -148,12 +152,13 @@ export function isPreview(version: string): boolean {
   return previewRelease(version) !== undefined;
 }
 
-/** `spec` as the release train publishes it: the capped range on the release an exact preview pin previews, else `spec`. */
+/** `spec` as the release train publishes it: the tilde on the release an exact preview pin previews, else `spec`. */
 export function releasedSpec(spec: string): string {
   const release = previewRelease(spec);
-  return release ? cappedRange(release) : spec;
+  return release ? tildeRange(release) : spec;
 }
 
+/** Whether `bounds` stop at the next minor of their floor and admit `local`, when one is given. */
 function isCapped(
   bounds: Bounds | undefined,
   local: Version | undefined,
@@ -178,7 +183,7 @@ export function cappedReplacement(
   const version = readFloor(newest);
   if (version === undefined || isCapped(readBounds(spec.trim()), version))
     return undefined;
-  return cappedRange(version);
+  return tildeRange(version);
 }
 
 function isLinkSpec(spec: string): boolean {
@@ -199,7 +204,9 @@ function publishedSpec(spec: string, local: Version): string {
  * judged as pnpm publishes it, and skipped in a private manifest, which is
  * never published, or when the sibling's version is not known. An exact pin
  * on a preview of a package outside the repository passes: the release train
- * publishes it as a capped range.
+ * publishes it as a tilde. Only a tilde on the minor of its floor passes, so
+ * `sameReleases` marks a compound range or a caret that `expected` replaces
+ * without changing which releases it admits.
  */
 function checkEntry(
   manifest: PackageManifest,
@@ -217,17 +224,23 @@ function checkEntry(
     published = publishedSpec(spec, localVersion);
   }
   const bounds = readBounds(published.trim());
-  if (isCapped(bounds, localVersion)) return undefined;
-  const floor = localVersion ?? bounds?.floor ?? readFloor(published);
+  const capped = isCapped(bounds, localVersion);
+  if (capped && TILDE.test(published.trim())) return undefined;
+  const floor =
+    (capped ? bounds?.floor : localVersion) ??
+    bounds?.floor ??
+    readFloor(published);
   const expected = workspace
-    ? CAPPED_WORKSPACE_SPEC
-    : floor && cappedRange(floor);
+    ? TILDE_WORKSPACE_SPEC
+    : floor && tildeRange(floor);
+  const sameReleases = !workspace && capped;
   return {
     field,
     name,
     spec,
     ...(local !== undefined && { local }),
     ...(expected && { expected }),
+    ...(sameReleases && { sameReleases }),
   };
 }
 
@@ -262,8 +275,8 @@ export function localVersions(
 }
 
 /**
- * The `@antelopejs/*` ranges of `manifest` that do not stop at the next minor
- * of their floor. `localVersions` holds the versions of the packages that sit
+ * The `@antelopejs/*` ranges of `manifest` that are not a tilde on the minor of
+ * their floor. `localVersions` holds the versions of the packages that sit
  * in the same repository: a range on one of them must also admit that
  * version, which then decides the minor to stop below.
  */
@@ -318,8 +331,6 @@ export function describeViolation(violation: RangeViolation): string {
     local === undefined
       ? ""
       : ` and admit ${local}, the version in this repository`;
-  const fix = expected
-    ? `use "${expected}"`
-    : "declare it as >=<floor> <next minor> on 0.x or ~<floor> from 1.0";
-  return `${field}["${name}"] is "${spec}": AntelopeJS packages ship breaking changes in minor releases, so it must stop below the next minor${holds} or pin a preview exactly, such as "0.5.2-next.926.gdaa3203"; ${fix}`;
+  const fix = expected ? `use "${expected}"` : "declare it as ~<floor>";
+  return `${field}["${name}"] is "${spec}": AntelopeJS packages ship breaking changes in minor releases and Renovate bumps only a tilde, so it must be a tilde on the minor of its floor${holds} or pin a preview exactly, such as "0.5.2-next.926.gdaa3203"; ${fix}`;
 }
