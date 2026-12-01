@@ -89,8 +89,6 @@ jobs:
   renovate-sync:
     permissions:
       contents: write
-      actions: write
-      statuses: write
     uses: ${CI_RENOVATE_SYNC_REF}
 ${RENOVATE_SYNC_SECRETS_YAML}  formal:
     runs-on: ${RUNS_ON.linux}
