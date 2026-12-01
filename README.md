@@ -89,7 +89,7 @@ It prints nothing and exits 0 when oxlint reports nothing. It exits 1 when any f
 
 ## Writing skills
 
-`antelopejs-sync` also installs the `technical-writing` and `unslop` skills in every full-profile repository and in a template source. Each is `.agents/skills/<name>/SKILL.md` with a `.claude/skills/<name>` link. The text is vendored from Upd4ting/agent-config `claude/skills/<name>/SKILL.md` at commit 4e0a848, minus the `technical-writing` paragraph that links the unsynced `docs/harness/claude-code.md`, and `--check` reports an edited file as drift. Write documentation with them: `technical-writing` picks the page's mode and sets the sentence rules, and `unslop` lists the patterns to cut.
+`antelopejs-sync` also installs the `technical-writing` and `unslop` skills in every full-profile repository and in a template source. Each is `.agents/skills/<name>/SKILL.md` with a `.claude/skills/<name>` link. The text comes from `src/docs/technical-writing-skill.ts` and `src/docs/unslop-skill.ts`, and `--check` reports an edited file as drift. Write documentation with them: `technical-writing` picks the page's mode and sets the sentence rules, and `unslop` lists the patterns to cut.
 
 ## Verification skill
 

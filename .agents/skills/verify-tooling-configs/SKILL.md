@@ -1,6 +1,6 @@
 ---
 name: verify-tooling-configs
-description: How to check a change in AntelopeJS/tooling-configs before you push it, scoped to what you touched. The command for each kind of change (sync source, presets, lint rules, CLIs, the docs action, ci.yml, skills), the tools and services a test needs, the 4-worker cap, and what ci.yml and the merge queue run instead of you. Use after you edit code, tests, configs or docs here, before you commit or push.
+description: How to check a change in AntelopeJS/tooling-configs before pushing it, scoped to the files it touches. The command for each kind of change (sync source, presets, lint rules, CLIs, the docs action, ci.yml, skills), the tools and services a test needs, the 4-worker cap, and what ci.yml and the merge queue run instead. Use after editing code, tests, configs or docs here, before a commit or push.
 ---
 
 # Verify tooling-configs
@@ -26,6 +26,7 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 | Behaviour under `src` | The one test file beside it: `node --test --test-concurrency=4 src/<path>.test.ts`. |
 | A test file added, removed or renamed | `pnpm run --silent ci:weights:check`. A new file fails it until `src/ci/test-weights.json` has its weight: the error names the `ci:weights` command that regenerates it from CI artifacts. |
 | What `antelopejs-sync` writes (`src/guardrails/sync*.ts`, `ci-*.ts`, `templates.ts`, `agents-block.ts`, `*-skill.ts`, `docs-skills.ts`) | Its test file, then `pnpm run sync:check`. When it reports drift in this repo's own files, run `pnpm run sync` and commit what it wrote. |
+| A `SKILL.md` or a `*-skill.ts` | `node --test --test-concurrency=4 src/guardrails/skill-rules.test.ts`. It checks every skill the repo ships or syncs against Anthropic's skill rules. |
 | A file the sync writes here (`AGENTS.md` Guardrails block, `lefthook.yml`, `.agents/skills/technical-writing`, `.agents/skills/unslop`) | Nothing by hand. Change the source under `src/guardrails`, then `pnpm run sync`. |
 | `.github/workflows/ci.yml` | `pnpm exec oxfmt --check .github/workflows/ci.yml` and `pnpm run sync:check`. Its jobs run only in CI. |
 | The docs action (`actions/docs/`) | `npm ci --prefix actions/docs --ignore-scripts --no-audit --no-fund` once, then `node --test --test-concurrency=4 actions/docs/<file>.test.mjs`. |

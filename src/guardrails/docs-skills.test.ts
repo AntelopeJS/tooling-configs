@@ -41,7 +41,7 @@ function fullRepo(t: Parameters<typeof testRepo>[0]): string {
 for (const profile of PROFILES) {
   const label = profile.length ? "template" : "full";
 
-  test(`sync installs the vendored writing skills and a Claude link for each, ${label} profile`, (t) => {
+  test(`sync installs the writing skills and a Claude link for each, ${label} profile`, (t) => {
     const root = profile.length ? testRepo(t) : fullRepo(t);
     if (profile.length) markTemplateSource(root);
     const result = bin(root, "sync", [...profile]);
@@ -93,11 +93,11 @@ test("--check names each missing skill file and link as drift and writes nothing
     );
 });
 
-test("an edited skill is drift under --check, and sync restores the vendored text", (t) => {
+test("an edited skill is drift under --check, and sync restores the synced text", (t) => {
   const root = testRepo(t);
   markTemplateSource(root);
   assert.equal(bin(root, "sync", TEMPLATE_SOURCE).status, 0);
-  const vendored = read(root, skillPath("unslop"));
+  const synced = read(root, skillPath("unslop"));
   put(root, skillPath("unslop"), "edited\n");
   const check = bin(root, "sync", [...TEMPLATE_SOURCE, "--check"]);
   assert.equal(check.status, 1);
@@ -106,7 +106,7 @@ test("an edited skill is drift under --check, and sync restores the vendored tex
     `Drift: ${skillPath("unslop")}; run antelopejs-sync\n`,
   );
   assert.equal(bin(root, "sync", TEMPLATE_SOURCE).status, 0);
-  assert.equal(read(root, skillPath("unslop")), vendored);
+  assert.equal(read(root, skillPath("unslop")), synced);
 });
 
 test("a deleted link is drift under --check, and a real folder in its place is refused", (t) => {

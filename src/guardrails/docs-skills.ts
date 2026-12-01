@@ -116,7 +116,7 @@ function retiredVerifySkill(root: string): DocsSkillAction[] {
 }
 
 /**
- * The changes that bring the vendored skills and their Claude links in line with this pack. The full profile also gets
+ * The changes that bring the synced skills and their Claude links in line with this pack. The full profile also gets
  * `verify-changes`, unless the repository has a `verify-*` skill of its own, which retires a synced `verify-changes`.
  */
 export function planDocsSkills(

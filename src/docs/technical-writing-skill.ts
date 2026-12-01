@@ -1,4 +1,4 @@
-/** The technical-writing skill, vendored from Upd4ting/agent-config `claude/skills/technical-writing/SKILL.md` at 4e0a848 without its Claude Code adapter paragraph (the adapter file is not synced). */
+/** The technical-writing skill `antelopejs-sync` installs. */
 export const TECHNICAL_WRITING_SKILL: string =
   [
     "---",
