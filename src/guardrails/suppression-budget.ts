@@ -62,7 +62,10 @@ export function safetyCeiling(
 }
 
 function limitOf(budget: SuppressionCounts, suppression: Suppression): number {
-  if (suppression.kind === "rule") return budget.rules[suppression.rule] ?? 0;
+  if (suppression.kind === "rule")
+    return Object.hasOwn(budget.rules, suppression.rule)
+      ? (budget.rules[suppression.rule] ?? 0)
+      : 0;
   if (suppression.kind === "config")
     return budget.config?.[configKey(suppression.rule, suppression.scope)] ?? 0;
   return budget[suppression.kind];
