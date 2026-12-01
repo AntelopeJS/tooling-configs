@@ -111,7 +111,7 @@ jobs:
       # Remote docs sources (AntelopeJS/dms, AntelopeJS/antelopejs and the interface-* repos)
       # are public, so the check needs no credentials.
       - name: Check the documentation sources
-        if: steps.reach.outputs.build == 'true' && contains(fromJSON('["framework", "dms", "interfaces"]'), matrix.site)
+        if: steps.reach.outputs.build == 'true' && contains(fromJSON('["framework", "dms", "cloud", "interfaces"]'), matrix.site)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: pnpm docs:sources "${{ matrix.site }}"
