@@ -5,6 +5,7 @@
       "html_url": "https://github.com/AntelopeJS/mongodb/actions/runs/40633245946/job/122634256568",
       "id": 122634256568,
       "name": "stale / stale",
+      "node_id": "CR_122634256568",
       "output": {
         "summary": ""
       }
@@ -14,6 +15,7 @@
       "html_url": "https://github.com/AntelopeJS/mongodb/actions/runs/40451336425/job/122014514224",
       "id": 122014514224,
       "name": "stale / stale",
+      "node_id": "CR_122014514224",
       "output": {
         "summary": ""
       }
@@ -23,6 +25,7 @@
       "html_url": "https://github.com/AntelopeJS/mongodb/actions/runs/40270880829/job/121403216569",
       "id": 121403216569,
       "name": "stale / stale",
+      "node_id": "CR_121403216569",
       "output": {
         "summary": ""
       }
@@ -32,6 +35,7 @@
       "html_url": "https://github.com/AntelopeJS/mongodb/actions/runs/40248471836/job/121335155706",
       "id": 121335155706,
       "name": "checks",
+      "node_id": "CR_121335155706",
       "output": {
         "summary": ""
       }
@@ -41,6 +45,7 @@
       "html_url": "https://github.com/AntelopeJS/mongodb/actions/runs/40248471836/job/121335132208",
       "id": 121335132208,
       "name": "ci / checks",
+      "node_id": "CR_121335132208",
       "output": {
         "summary": ""
       }
@@ -50,6 +55,7 @@
       "html_url": "https://github.com/AntelopeJS/mongodb/actions/runs/40248471836/job/121334982484",
       "id": 121334982484,
       "name": "ci / Node .nvmrc",
+      "node_id": "CR_121334982484",
       "output": {
         "summary": ""
       }

@@ -46,6 +46,8 @@ export interface WorkflowRun {
 
 export interface CheckRun {
   id: number;
+  /** The GraphQL node id, which reads the check run's annotations. */
+  nodeId: string;
   name: string;
   conclusion: string | undefined;
   url: string;
@@ -147,6 +149,7 @@ export function checkRun(value: JsonValue): CheckRun {
   const output = child(source, "output");
   return {
     id: num(source, "id"),
+    nodeId: str(source, "node_id"),
     name: str(source, "name"),
     conclusion: optStr(source, "conclusion"),
     url: optStr(source, "html_url") ?? "",
@@ -159,10 +162,11 @@ export function checkRuns(value: JsonValue): CheckRun[] {
   return children(object(value, "check runs"), "check_runs").map(checkRun);
 }
 
+/** A check run annotation as GitHub's GraphQL API lists it, its level lowercased as REST spells it. */
 export function annotation(value: JsonValue): Annotation {
   const source = object(value, "annotation");
   return {
-    level: optStr(source, "annotation_level") ?? "",
+    level: (optStr(source, "annotationLevel") ?? "").toLowerCase(),
     title: optStr(source, "title") ?? "",
     message: optStr(source, "message") ?? "",
   };

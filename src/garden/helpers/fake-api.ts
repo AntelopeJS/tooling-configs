@@ -8,7 +8,14 @@ import {
   type WriteMethod,
 } from "../api.ts";
 import { GardenContext } from "../context.ts";
-import { isObject, parseJson, type JsonValue } from "../json.ts";
+import {
+  isObject,
+  optStr,
+  parseJson,
+  str,
+  type JsonObject,
+  type JsonValue,
+} from "../json.ts";
 
 export const NOW = new Date("2026-10-28T20:00:00Z");
 
@@ -46,6 +53,8 @@ function withoutQuery(path: string): string {
 export class FakeApi implements GardenApi {
   readonly writes: WriteCall[] = [];
   readonly requests: string[] = [];
+  /** The variables of each GraphQL query, in order. */
+  readonly queries: JsonObject[] = [];
   registryDrift = false;
   private readonly routes = new Map<string, JsonValue | ApiError>();
   private readonly texts = new Map<string, string>();
@@ -53,6 +62,7 @@ export class FakeApi implements GardenApi {
   private readonly packages = new Map<string, JsonValue>();
   private readonly lengths = new Map<string, number>();
   private readonly refusals = new Map<string, number>();
+  private readonly checkRunAnnotations = new Map<string, JsonValue[]>();
 
   route(path: string, body: JsonValue | ApiError): this {
     this.routes.set(path, body);
@@ -138,7 +148,8 @@ export class FakeApi implements GardenApi {
 
   /**
    * Completed merge-queue runs of ci.yml, then for each check suite its check runs and for each check run its
-   * annotations. A check run's `annotations_count` is the length of its annotations. The listing shares its route with
+   * annotations, served by {@link FakeApi.graphql} under the node id `CR_<id>`. A check run's `annotations_count` is
+   * the length of its annotations. The listing shares its route with
    * {@link FakeApi.ci}, which the later call replaces.
    */
   mergeQueue(
@@ -153,16 +164,14 @@ export class FakeApi implements GardenApi {
       this.route(`/repos/AntelopeJS/${name}/check-suites/${suite}/check-runs`, {
         check_runs: checks.map((check) => ({
           id: check.id,
+          node_id: `CR_${check.id}`,
           name: `check ${check.id}`,
           conclusion: "success",
           output: { annotations_count: check.annotations.length },
         })),
       });
       for (const check of checks)
-        this.route(
-          `/repos/AntelopeJS/${name}/check-runs/${check.id}/annotations`,
-          check.annotations,
-        );
+        this.checkRunAnnotations.set(`CR_${check.id}`, check.annotations);
     }
     return this;
   }
@@ -252,6 +261,23 @@ export class FakeApi implements GardenApi {
     this.writes.push(
       body === undefined ? { method, path } : { method, path, body },
     );
+  }
+
+  /** Answers a check run's annotations query 100 annotations a page, its cursor the index of the next one. */
+  async graphql(_query: string, variables: JsonObject): Promise<JsonValue> {
+    this.queries.push(variables);
+    const notes = this.checkRunAnnotations.get(str(variables, "id"));
+    if (notes === undefined) return { node: null };
+    const start = Number(optStr(variables, "after") ?? 0);
+    const end = start + 100;
+    return {
+      node: {
+        annotations: {
+          nodes: notes.slice(start, end),
+          pageInfo: { hasNextPage: end < notes.length, endCursor: String(end) },
+        },
+      },
+    };
   }
 
   async npm(name: string): Promise<JsonValue | undefined> {

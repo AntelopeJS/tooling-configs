@@ -28,6 +28,18 @@ export class ApiError extends Error {
   }
 }
 
+/** Below this many core REST calls left in the hour, the client sends none, so the rest of the host keeps a share of the quota. */
+const REST_FLOOR = 1000;
+
+/** A REST call refused before it was sent, because an earlier answer left fewer than {@link REST_FLOOR} core calls. */
+export class RestBudgetSpent extends Error {
+  constructor(remaining: number) {
+    super(
+      `REST budget spent: X-RateLimit-Remaining is ${remaining}, under ${REST_FLOOR}`,
+    );
+  }
+}
+
 export interface RegistryFile {
   path: string;
   content: string;
@@ -37,6 +49,7 @@ export type WriteMethod = "DELETE" | "PATCH" | "POST" | "PUT";
 
 /** Everything the Gardener touches outside its own process. Tests replace it with recorded answers. */
 export interface GardenApi {
+  graphql: Graphql;
   json(path: string): Promise<JsonValue>;
   pages(path: string, key?: string): Promise<JsonValue[]>;
   text(path: string): Promise<string>;
@@ -184,13 +197,30 @@ export function createGraphql(token: string): Graphql {
   };
 }
 
-/** Authenticates with the token `gh` is logged in with and with no other credential. */
+/**
+ * Authenticates with the token `gh` is logged in with and with no other credential. Once a REST answer reports fewer
+ * than {@link REST_FLOOR} calls left in the `core` bucket, every later REST call throws {@link RestBudgetSpent} without
+ * being sent. Other buckets, such as `search` with its 30 calls a minute, keep their own count and never stop it.
+ */
 export function createApi(token: string): GardenApi {
   const headers = githubHeaders(token);
+  let remaining = Number.POSITIVE_INFINITY;
+
+  async function rest(url: string, init: RequestInit): Promise<Response> {
+    if (remaining < REST_FLOOR) throw new RestBudgetSpent(remaining);
+    const response = await request(headers, url, init);
+    const left = response.headers.get("x-ratelimit-remaining");
+    if (
+      left !== null &&
+      response.headers.get("x-ratelimit-resource") === "core"
+    )
+      remaining = Math.min(remaining, Number(left));
+    return response;
+  }
 
   async function get(path: string, accept?: string): Promise<Response> {
     const url = path.startsWith("http") ? path : `${GITHUB}${path}`;
-    const response = await request(headers, url, {
+    const response = await rest(url, {
       headers: accept ? { Accept: accept } : {},
     });
     if (!response.ok) {
@@ -207,6 +237,7 @@ export function createApi(token: string): GardenApi {
   }
 
   return {
+    graphql: createGraphql(token),
     async json(path) {
       return parseJson(await (await get(path)).text());
     },
@@ -228,8 +259,7 @@ export function createApi(token: string): GardenApi {
       return new Uint8Array(await (await get(path)).arrayBuffer());
     },
     async send(method, path, body) {
-      const response = await request(
-        headers,
+      const response = await rest(
         `${GITHUB}${path}`,
         body === undefined
           ? { method }

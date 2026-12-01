@@ -1,3 +1,4 @@
+import { RestBudgetSpent } from "./api.ts";
 import { GardenContext, mapLimit, type GardenRepo } from "./context.ts";
 import type { CheckResult, Finding } from "./types.ts";
 import { found } from "./types.ts";
@@ -19,23 +20,34 @@ export class PartialFailure extends Error {
 
 const CONCURRENCY = 6;
 
-/** Runs a scan on each repository, in repository order; a failing repository is listed once in `failures`, not allowed to hide the rest. */
+/**
+ * Runs a scan on each repository, in repository order; a failing repository is listed once in `failures`, not allowed
+ * to hide the rest. A spent REST budget fails every later repository the same way, so it is listed once, unprefixed.
+ */
 export async function scanEach<T>(
   repos: readonly GardenRepo[],
   scan: (repo: GardenRepo) => Promise<T[]>,
 ): Promise<{ results: T[]; failures: string[] }> {
   const failures: string[] = [];
+  let spent: RestBudgetSpent | undefined;
   const results = await mapLimit(repos, CONCURRENCY, async (repo) => {
     try {
       return await scan(repo);
     } catch (error) {
+      if (error instanceof RestBudgetSpent) {
+        spent ??= error;
+        return [];
+      }
       failures.push(
         `${repo.name}: ${error instanceof Error ? error.message : String(error)}`,
       );
       return [];
     }
   });
-  return { results: results.flat(), failures: failures.sort() };
+  return {
+    results: results.flat(),
+    failures: [...failures.sort(), ...(spent ? [spent.message] : [])],
+  };
 }
 
 /** Runs a scan on each repository; a failing repository is reported once, not allowed to hide the rest. */
