@@ -257,3 +257,55 @@ test("sync leaves a range on a package no workspace member holds that admits mor
     assert.deepEqual(pnpm.calls(), []);
   }
 });
+
+test("sync leaves a sibling's compound range that spans more than its minor and still reports it, where a sync that moves it to the tilde of the local version narrows >=0.3.0 <0.5.0 to ~0.3.5", async (t) => {
+  const root = workspace(t, "0.3.5");
+  put(
+    root,
+    "packages/playground/package.json",
+    `${JSON.stringify({ name: "playground", private: true, devDependencies: { [INTERFACE]: ">=0.3.0 <0.5.0" } }, null, 2)}\n`,
+  );
+  put(
+    root,
+    MODULE_MANIFEST,
+    `${JSON.stringify({ name: "@antelopejs/dms-marketing", version: "0.9.2", dependencies: { [INTERFACE]: "~0.3.0" }, antelopeJs: { implements: [INTERFACE] } }, null, 2)}\n`,
+  );
+  commit(root);
+  const pnpm = recordingPnpm(t);
+  const result = bin(root, "sync", [], pnpm.env);
+  assert.equal(
+    parseManifest(read(root, "packages/playground/package.json"))
+      .devDependencies?.[INTERFACE],
+    ">=0.3.0 <0.5.0",
+  );
+  assert.deepEqual(pnpm.calls(), []);
+  useRegistry(t, await stubRegistry(t, PUBLISHED));
+  assert.match(
+    await checkRepositoryRanges(root),
+    />=0\.3\.0 <0\.5\.0/,
+    result.stderr + result.stdout,
+  );
+});
+
+test("sync rewrites a sibling's compound range on its own minor to the tilde of its floor, where a sync that leaves it keeps the form Renovate can only widen", (t) => {
+  const root = workspace(t, "0.5.2");
+  put(
+    root,
+    "packages/playground/package.json",
+    `${JSON.stringify({ name: "playground", private: true, devDependencies: { [INTERFACE]: ">=0.5.0 <0.6.0" } }, null, 2)}\n`,
+  );
+  put(
+    root,
+    MODULE_MANIFEST,
+    `${JSON.stringify({ name: "@antelopejs/dms-marketing", version: "0.9.2", dependencies: { [INTERFACE]: "~0.5.0" }, antelopeJs: { implements: [INTERFACE] } }, null, 2)}\n`,
+  );
+  commit(root);
+  const pnpm = recordingPnpm(t);
+  const result = bin(root, "sync", [], pnpm.env);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.equal(
+    parseManifest(read(root, "packages/playground/package.json"))
+      .devDependencies?.[INTERFACE],
+    "~0.5.0",
+  );
+});
