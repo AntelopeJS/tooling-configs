@@ -246,12 +246,19 @@ export function importedInserts(
 }
 
 /** The pnpm workspace or git checkout around `file`, else its own directory. */
-function workspaceRoot(file: string): string {
+export function workspaceRoot(file: string): string {
   for (let directory = dirname(file); ; directory = dirname(directory)) {
     if (WORKSPACE_MARKERS.some((marker) => existsSync(join(directory, marker))))
       return directory;
     if (dirname(directory) === directory) return dirname(file);
   }
+}
+
+/** Whether `path` is a test file by its place under the workspace `root`. */
+export function isTestFile(root: string, path: string): boolean {
+  return TEST_FILE_GLOBS.some((glob) =>
+    minimatch(relative(root, path).replaceAll("\\", "/"), glob),
+  );
 }
 
 function sourceFiles(root: string): readonly string[] {
@@ -273,9 +280,7 @@ function sourceFiles(root: string): readonly string[] {
       else if (
         SOURCE_FILE.test(entry.name) &&
         !entry.name.endsWith(".d.ts") &&
-        !TEST_FILE_GLOBS.some((glob) =>
-          minimatch(relative(root, path).replaceAll("\\", "/"), glob),
-        )
+        !isTestFile(root, path)
       )
         files.push(path);
     }

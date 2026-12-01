@@ -352,6 +352,12 @@ export interface Mixed {
 export interface Literal {
   tenantId?: string;
 }
+export interface Defaulted {
+  tenantId?: string;
+}
+export interface Appended {
+  tenantId?: string;
+}
 export interface Silent {
   tenantId?: string;
 }
@@ -362,7 +368,7 @@ export interface Delivery {
   tenantId: string;
 }`,
     "provisioning-state.ts": `import { randomUUID } from "node:crypto";
-import type { Delivery, Literal, Mixed, Tested, WorkspaceInput } from "./provisioning-types";
+import type { Appended, Defaulted, Delivery, Literal, Mixed, Tested, WorkspaceInput } from "./provisioning-types";
 export function beginAttempt(input: WorkspaceInput): void {
   const tenantId = randomUUID();
   input.handles.tenantId = tenantId;
@@ -375,6 +381,13 @@ export function beginLiteral(literal: Literal, requestId: string): Literal {
   literal.tenantId = randomUUID();
   const replaced: Literal = { tenantId: requestId };
   return replaced;
+}
+export function beginDefaulted(defaulted: Defaulted): void {
+  defaulted.tenantId ??= randomUUID();
+}
+export function beginAppended(appended: Appended): void {
+  appended.tenantId = randomUUID();
+  appended.tenantId += randomUUID();
 }
 export function beginTested(tested: Tested): void {
   tested.tenantId = randomUUID();
@@ -421,6 +434,13 @@ export async function create(model, input: WorkspaceInput) {
 }`,
       },
       {
+        name: "fails on a rule that reads only plain assignments: a ??= default stores a randomUUID too",
+        code: `import type { Defaulted } from "./provisioning-types";
+export async function create(model, defaulted: Defaulted) {
+  await model.insert({ _id: defaulted.tenantId });
+}`,
+      },
+      {
         name: "fails on a rule that counts a test's write: the only write outside the tests stores a randomUUID",
         code: `import type { Tested } from "./provisioning-types";
 export async function create(model, tested: Tested) {
@@ -436,6 +456,14 @@ export async function create(model, mixed: Mixed) {
   await model.insert({ _id: mixed.tenantId });
 }`,
         errors: [keyed("mixed.tenantId")],
+      },
+      {
+        name: "fails on a rule that takes every assignment operator for a store of its right side: += appends to what the property holds",
+        code: `import type { Appended } from "./provisioning-types";
+export async function create(model, appended: Appended) {
+  await model.insert({ _id: appended.tenantId });
+}`,
+        errors: [keyed("appended.tenantId")],
       },
       {
         name: "fails on a rule that reads only assignments: an object literal of the same type stores a request's id",

@@ -7,6 +7,7 @@ import { isTsx, scriptView } from "./vue-script.ts";
 /** A linted file as the TypeScript program of its tsconfig types it. */
 export interface TypedFile {
   checker: ts.TypeChecker;
+  program: ts.Program;
   options: ts.CompilerOptions;
   sourceFile: ts.SourceFile;
 }
@@ -133,6 +134,7 @@ export function typedFile(file: string, text: string): TypedFile | undefined {
   return program && sourceFile
     ? {
         checker: program.getTypeChecker(),
+        program,
         options: program.getCompilerOptions(),
         sourceFile,
       }

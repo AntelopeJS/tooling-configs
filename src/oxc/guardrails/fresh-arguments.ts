@@ -140,7 +140,8 @@ function valueAt(
   return value;
 }
 
-function isFresh(
+/** Whether `value` is a `randomUUID()` call, or a name whose nearest binding is a `const` holding one. */
+export function isFresh(
   value: ts.Expression | undefined,
   file: ts.SourceFile,
 ): boolean {
