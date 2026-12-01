@@ -4,7 +4,11 @@ import { typedCwd } from "../../helpers/typed-cwd.ts";
 import { noInheritedKeyLookupRule } from "./no-inherited-key-lookup.ts";
 
 const tester = new RuleTester({
-  cwd: typedCwd({ "modes.ts": "export type Mode = 'a' | 'b';\n" }),
+  cwd: typedCwd({
+    "modes.ts": "export type Mode = 'a' | 'b';\n",
+    "modules.ts":
+      "export type ModuleEntry = [string, { source: string }];\nexport interface Unresolved { moduleId: string; interfacePackage: string; mode: 'a' | 'b'; label?: string }\n",
+  }),
   languageOptions: { parserOptions: { lang: "ts" } },
 });
 const lookup = { messageId: "lookup" };
@@ -58,8 +62,26 @@ tester.run(
         name: "a closed type parameter in a union, caught by an implementation that resolves the constraint of a bare type parameter only",
         code: "type Closed = 'a' | 'b'; const T = { a: 1, b: 2 }; function f<K extends Closed>(k: K | 'a') { return T[k]; }",
       },
+      {
+        name: "a string key destructured from an unannotated loop entry, caught by an implementation that reports every destructured string key",
+        code: "import { table } from './table'; function f(entries: [string, number][]) { for (const [name] of entries) use(table[name]); }",
+      },
+      {
+        name: "a member key of a closed union, a member key narrowed by a call, and an own-key guarded member key, caught by an implementation that reports every member key",
+        code: "import type { Unresolved } from './modules.ts'; import { table, isName } from './table'; function f(u: Unresolved) { return [table[u.mode], isName(u.moduleId) ? table[u.moduleId] : 0, Object.hasOwn(table, u.moduleId) ? table[u.moduleId] : 0]; }",
+      },
     ],
     invalid: [
+      {
+        name: "antelopejs#568: a key bound by an annotated tuple parameter, caught by an implementation that reads only the annotation of a plain identifier",
+        code: "import type { ModuleEntry } from './modules.ts'; import type { Context } from './context'; function f(context: Context, [moduleName, moduleConfig]: ModuleEntry) { return [context.existingModules[moduleName], moduleConfig]; }",
+        errors: [lookup],
+      },
+      {
+        name: "antelopejs#575: a member key declared string or string | undefined, caught by an implementation that reads identifier keys only",
+        code: "import type { Unresolved } from './modules.ts'; function f(requiredVersions: Map<string, Record<string, string>>, u: Unresolved) { return [requiredVersions.get(u.moduleId)?.[u.interfacePackage], requiredVersions.get(u.moduleId)?.[u.label]]; }",
+        errors: [lookup, lookup],
+      },
       {
         name: "antelopejs#568: a string-declared key into a table typed in another file, caught by an implementation that reads only tables typed in this file",
         code: "import type { Config } from './config'; import { envModules } from './modules'; function f(config: Config, environment: string, module: string) { return [config.environments?.[environment], envModules[module]]; }",

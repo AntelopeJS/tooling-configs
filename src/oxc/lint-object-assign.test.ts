@@ -258,6 +258,17 @@ test("Object.assign adding new fields, writing assignable values or copying into
   assert.deepEqual(findings({ "proxy.ts": proxy, "checked.ts": checked }), []);
 });
 
+test("a shorthand property narrowed by a guard passes as its long form does (fails if the shorthand is typed by its declaration instead of where it is written)", () => {
+  const source = `
+export function retry(job: { attempts: number }, attempts: unknown): void {
+  if (typeof attempts !== "number") throw new Error("attempts");
+  Object.assign(job, { attempts: attempts });
+  Object.assign(job, { attempts });
+}
+`;
+  assert.deepEqual(findings({ "narrowed.ts": source }), []);
+});
+
 test("a component the tsconfig lists keeps its declarations to itself, so a .ts file's global type is unchanged (fails if a component without imports is read as a global script)", () => {
   assert.deepEqual(
     findings({
