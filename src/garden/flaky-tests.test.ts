@@ -133,7 +133,7 @@ test("only a warning titled exactly Flaky test is a finding, so a check that mat
   assert.deepEqual(findings(await flakyTests.run(api.context())), []);
 });
 
-test("annotations are read only of check runs that report some, so a check that reads every check run fails", async () => {
+test("annotations are read through GraphQL and only of check runs that report some, so a check that reads them over REST or reads every check run fails", async () => {
   const api = new FakeApi()
     .org([{ name: "mongodb" }])
     .mergeQueue("mongodb", [queueRun(1, 11, 5)], {
@@ -146,13 +146,24 @@ test("annotations are read only of check runs that report some, so a check that 
         { id: 103, annotations: [] },
       ],
     });
-  await flakyTests.run(api.context());
-  const annotations = api.requests.filter((path) =>
-    path.includes("/annotations"),
+  assert.equal(findings(await flakyTests.run(api.context())).length, 1);
+  assert.ok(api.requests.every((path) => !path.includes("/annotations")));
+  assert.deepEqual(
+    api.queries.map(({ id }) => id),
+    ["CR_102"],
   );
-  assert.deepEqual(annotations, [
-    "/repos/AntelopeJS/mongodb/check-runs/102/annotations",
-  ]);
+});
+
+test("a check run with more than 100 annotations is read page by page, so a check that reads only the first page fails", async () => {
+  const notes = Array.from({ length: 101 }, (_, index) =>
+    flakyAnnotation("mongodb", `src/${index}.test.ts`),
+  );
+  const api = new FakeApi()
+    .org([{ name: "mongodb" }])
+    .mergeQueue("mongodb", [queueRun(1, 11, 5)], {
+      11: [{ id: 101, annotations: notes }],
+    });
+  assert.equal(findings(await flakyTests.run(api.context())).length, 101);
 });
 
 test("a run without a check suite is not read for check runs, so a check that asks for check-suites/undefined fails", async () => {

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ApiError, createApi } from "./api.ts";
-import { PartialFailure, type Check } from "./check.ts";
+import { PartialFailure, perRepo, type Check } from "./check.ts";
+import type { GardenRepo } from "./context.ts";
 import { FakeApi, NOW } from "./helpers/fake-api.ts";
 import { failureLines, garden } from "./run.ts";
 import { finding, found, skip } from "./types.ts";
@@ -149,4 +150,66 @@ test("a GitHub read names no scope when the token holds an accepted one, lists n
   assert.deepEqual((await failureOf()).missingScopes, []);
   assert.deepEqual((await failureOf()).missingScopes, []);
   assert.deepEqual((await failureOf()).missingScopes, []);
+});
+
+test("once a REST answer leaves fewer than 1000 calls, the client sends no REST call and the report lists each check it skipped once, so a client that spends the quota to zero or a check that lists the stop per repository fails", async (context) => {
+  const remaining = ["1000", "999"];
+  const fetched: string[] = [];
+  context.mock.method(globalThis, "fetch", async (url: string) => {
+    fetched.push(url);
+    return new Response("{}", {
+      headers: { "X-RateLimit-Remaining": remaining.shift() ?? "0" },
+    });
+  });
+  const api = createApi("token");
+  const repo = (name: string): GardenRepo => ({
+    name,
+    archived: false,
+    isPrivate: false,
+    language: undefined,
+    defaultBranch: "main",
+    pack: "full",
+    tier: "N1",
+  });
+  const reads = (id: string): Check => ({
+    id,
+    run: async () => {
+      await api.json(`/${id}`);
+      return found([]);
+    },
+  });
+  const outcome = await garden(api, {
+    checks: [
+      reads("first"),
+      reads("second"),
+      {
+        id: "per-repo",
+        run: async () =>
+          perRepo([repo("a"), repo("b")], async ({ name }) => {
+            await api.json(`/repos/AntelopeJS/${name}`);
+            return [];
+          }),
+      },
+      {
+        id: "write",
+        run: async () => {
+          await api.send("PATCH", "/repos/AntelopeJS/a", {});
+          return found([]);
+        },
+      },
+    ],
+  });
+  assert.deepEqual(fetched, [
+    "https://api.github.com/first",
+    "https://api.github.com/second",
+  ]);
+  assert.deepEqual(failureLines(outcome), [
+    "per-repo could not run: REST budget spent: X-RateLimit-Remaining is 999, under 1000",
+    "write could not run: REST budget spent: X-RateLimit-Remaining is 999, under 1000",
+    "plan-prunes could not run: organization listing: REST budget spent: X-RateLimit-Remaining is 999, under 1000",
+  ]);
+  assert.deepEqual(
+    outcome.report.skipped.map(({ check: id }) => id),
+    ["per-repo", "plan-prunes", "write"],
+  );
 });

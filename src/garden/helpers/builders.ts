@@ -50,13 +50,13 @@ export function queueRun(
   };
 }
 
-/** A check run annotation as GitHub lists it. */
+/** A check run annotation as GitHub's GraphQL API lists it. */
 export function annotation(
   level: string,
   title: string,
   message: string,
 ): JsonObject {
-  return { annotation_level: level, title, message };
+  return { annotationLevel: level.toUpperCase(), title, message };
 }
 
 /** The warning ci-node.yml v2 writes for a test that passed only on its merge-queue retry. */
