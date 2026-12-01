@@ -343,6 +343,10 @@ test("a repository whose collaborators cannot be read fails the check and keeps 
   ]);
 });
 
+const ORG_EXCLUDED = ["k8s-gitops-infra", "dms-mockup-testing"].concat(
+  "antelopejs-cloud-analyse",
+);
+
 function protection(overrides: JsonObject = {}): JsonObject {
   return {
     id: 12697152,
@@ -351,7 +355,7 @@ function protection(overrides: JsonObject = {}): JsonObject {
     enforcement: "active",
     conditions: {
       ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] },
-      repository_name: { include: ["~ALL"], exclude: ["k8s-gitops-infra"] },
+      repository_name: { include: ["~ALL"], exclude: ORG_EXCLUDED },
     },
     rules: [],
     ...overrides,
@@ -431,18 +435,14 @@ test("Default branch protection that no longer covers every repository is urgent
 });
 
 test("Default branch protection that excludes another repository or a ref is urgent", async () => {
+  const on = (exclude: string[], refs: string[] = []) => ({
+    ref_name: { include: ["~DEFAULT_BRANCH"], exclude: refs },
+    repository_name: { include: ["~ALL"], exclude },
+  });
   for (const conditions of [
-    {
-      ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] },
-      repository_name: {
-        include: ["~ALL"],
-        exclude: ["k8s-gitops-infra", "dms-api"],
-      },
-    },
-    {
-      ref_name: { include: ["~DEFAULT_BRANCH"], exclude: ["refs/heads/main"] },
-      repository_name: { include: ["~ALL"], exclude: ["k8s-gitops-infra"] },
-    },
+    on([...ORG_EXCLUDED, "dms-api"]),
+    on(["k8s-gitops-infra", "dms-mockup-testing"]),
+    on(ORG_EXCLUDED, ["refs/heads/main"]),
   ])
     assert.deepEqual(
       subjects(
@@ -458,7 +458,7 @@ test("a ruleset on every branch covers the default branch", async () => {
   const everyBranch = protection({
     conditions: {
       ref_name: { include: ["~ALL"], exclude: [] },
-      repository_name: { include: ["~ALL"], exclude: ["k8s-gitops-infra"] },
+      repository_name: { include: ["~ALL"], exclude: ORG_EXCLUDED },
     },
   });
   assert.deepEqual(
