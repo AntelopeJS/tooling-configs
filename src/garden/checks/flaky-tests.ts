@@ -31,7 +31,7 @@ async function flaky(
     if (run.checkSuiteId === undefined || run.createdAt < since) continue;
     for (const check of await context.suiteCheckRuns(repo, run.checkSuiteId)) {
       if (check.annotations === 0) continue;
-      for (const note of await context.annotations(repo, check.id)) {
+      for (const note of await context.annotations(check)) {
         if (note.level !== "warning" || note.title !== TITLE) continue;
         const name = testOf(repo, note.message);
         const seen = urls.get(name) ?? new Set<string>();

@@ -36,6 +36,17 @@ import {
 } from "./json.ts";
 
 export const ORG = "AntelopeJS";
+
+const ANNOTATIONS = `query ($id: ID!, $after: String) {
+  node(id: $id) {
+    ... on CheckRun {
+      annotations(first: 100, after: $after) {
+        nodes { annotationLevel title message }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}`;
 const PACKS = ["full", "template", "none"] as const;
 const TIERS = ["N1", "N2", "N3", "N4"] as const;
 
@@ -307,15 +318,27 @@ export class GardenContext {
     );
   }
 
-  /** Every annotation of a check run. */
-  annotations(repo: GardenRepo, checkRunId: number): Promise<Annotation[]> {
-    return this.annotationLists.get(`${repo.name}:${checkRunId}`, async () =>
-      (
-        await this.api.pages(
-          `/repos/${ORG}/${repo.name}/check-runs/${checkRunId}/annotations`,
-        )
-      ).map(annotation),
-    );
+  /** Every annotation of a check run, read through GraphQL so the REST budget is left to the other checks. */
+  annotations(check: CheckRun): Promise<Annotation[]> {
+    return this.annotationLists.get(check.nodeId, async () => {
+      const notes: Annotation[] = [];
+      for (let after: string | null = null; ;) {
+        const page = child(
+          child(
+            object(
+              await this.api.graphql(ANNOTATIONS, { id: check.nodeId, after }),
+              "annotations query",
+            ),
+            "node",
+          ),
+          "annotations",
+        );
+        notes.push(...children(page, "nodes").map(annotation));
+        const info = child(page, "pageInfo");
+        if (!flag(info, "hasNextPage")) return notes;
+        after = str(info, "endCursor");
+      }
+    });
   }
 
   checkRuns(repo: GardenRepo, branch: string): Promise<CheckRun[]> {
