@@ -43,6 +43,24 @@ const OWN_POLICY: ReadonlyMap<
   readonly (typeof REQUIRED_RULES)[number][]
 > = new Map([["k8s-gitops-infra", ["required_linear_history"]]]);
 
+/** Private scratch repositories the organization rulesets may exclude on purpose, each with the reason. */
+const SCRATCH_EXCLUSIONS: ReadonlyMap<string, string> = new Map([
+  [
+    "antelopejs-cloud-analyse",
+    "a private scratch repository that mwesto excluded on purpose",
+  ],
+  [
+    "dms-mockup-testing",
+    "a private scratch repository that mwesto excluded on purpose",
+  ],
+]);
+
+/** Repositories the "Default branch protection" ruleset excludes: those under their own ruleset and the scratch repositories. */
+const EXCLUDED_FROM_ORG_RULESET: readonly string[] = [
+  ...OWN_POLICY.keys(),
+  ...SCRATCH_EXCLUSIONS.keys(),
+];
+
 /** Repositories whose default branch has no merge queue (cloud queues on develop), each with the reason. */
 const WITHOUT_MERGE_QUEUE: ReadonlyMap<string, string> = new Map([
   ["cloud", "its merge queue is on develop, not on the default branch"],
@@ -381,12 +399,13 @@ const ORG_RULESETS: readonly {
       ON_BRANCHES,
       ON_DEFAULT_BRANCH,
       {
-        what: `repository_name include ~ALL, exclude only ${[...OWN_POLICY.keys()].join(", ")}`,
+        what: `repository_name include ~ALL, exclude only ${EXCLUDED_FROM_ORG_RULESET.join(", ")}`,
         holds: (set) =>
           condition(set, "repository_name", "include").includes("~ALL") &&
-          sameNames(condition(set, "repository_name", "exclude"), [
-            ...OWN_POLICY.keys(),
-          ]),
+          sameNames(
+            condition(set, "repository_name", "exclude"),
+            EXCLUDED_FROM_ORG_RULESET,
+          ),
       },
     ],
   },

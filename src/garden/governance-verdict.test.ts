@@ -63,7 +63,14 @@ function orgWorld(checks: JsonObject): FakeApi {
       enforcement: "active",
       conditions: {
         ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] },
-        repository_name: { include: ["~ALL"], exclude: ["k8s-gitops-infra"] },
+        repository_name: {
+          include: ["~ALL"],
+          exclude: [
+            "k8s-gitops-infra",
+            "antelopejs-cloud-analyse",
+            "dms-mockup-testing",
+          ],
+        },
       },
       rules: [],
     },
