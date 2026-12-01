@@ -46,7 +46,7 @@ export function matrixRunsOn(label: string, os: Os): string {
 }
 
 const WHOLE_EXPRESSION = /^\$\{\{([\s\S]*)\}\}$/;
-const CHOICE = String.raw`vars\.\w+\s*\|\|\s*\(\s*github\.event\.repository\.visibility\s*==\s*'public'\s*&&\s*'[^']*'\s*\|\|\s*(?:vars\.\w+\s*\|\|\s*)?'[^']*'\s*\)`;
+const CHOICE = String.raw`vars\.\w+\s*\|\|\s*\(\s*github\.event\.repository\.visibility\s*==\s*'public'\s*&&\s*'[^']*'\s*\|\|\s*(?:vars\.${RUNNERS.linux.privateVariable}\s*\|\|\s*)?'[^']*'\s*\)`;
 const WHOLE_CHOICE = new RegExp(String.raw`^\s*${CHOICE}\s*$`);
 /** A `runs-on` ternary on `matrix.os` whose two branches are each a label, a variable or a visibility choice, captured in order. */
 export const SIMPLE_TERNARY = new RegExp(

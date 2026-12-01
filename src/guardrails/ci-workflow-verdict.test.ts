@@ -3,7 +3,8 @@ import test from "node:test";
 import { parseDocument } from "yaml";
 
 import { CI_CALLER, CI_NODE_REF, ciWorkflow } from "./ci-workflow.ts";
-import { verdictNotes } from "./ci-verdict.ts";
+import { callsVerdictWorkflow, verdictNotes } from "./ci-verdict.ts";
+import { fixture } from "./helpers/ci-text.ts";
 import {
   PACKAGE_ROOT,
   bin,
@@ -234,4 +235,15 @@ test("tooling-configs' own ci.yml has a verdict job needing every job with if: $
     uncovered(read(PACKAGE_ROOT, ".github/workflows/ci.yml")),
     [],
   );
+});
+
+test("a caller whose verdict is the call to ci-verdict.yml is read as calling it, and an inline verdict or a call at another ref is not, so sync checks the ruleset for the bare verdict on a file that never reports verdict / verdict, or skips it on one that does, fails", () => {
+  assert.equal(callsVerdictWorkflow(CI_CALLER), true);
+  assert.equal(
+    callsVerdictWorkflow(
+      CI_CALLER.replace("ci-verdict.yml@v2", "ci-verdict.yml@main"),
+    ),
+    false,
+  );
+  assert.equal(callsVerdictWorkflow(fixture("dms-lang-ci.yml")), false);
 });

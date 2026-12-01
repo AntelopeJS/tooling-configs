@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dropRequiredGates } from "./ci-gate-ruleset.ts";
+import {
+  dropRequiredGates,
+  legacyVerdictAdvisories,
+} from "./ci-gate-ruleset.ts";
 
 const GATE =
   "Gate: .github/workflows/ci.yml job e2e runs beside the ci caller, so ci / checks passes when it fails. verdict needs it with ci, so require verdict in the ruleset.";
@@ -31,4 +34,19 @@ test("a Gate note naming verdict / verdict is dropped when that check is require
   assert.deepEqual(dropRequiredGates([VERDICT_GATE], new Set(["verdict"])), [
     VERDICT_GATE,
   ]);
+});
+
+test("a ruleset that still requires the bare verdict gets one advisory to require verdict / verdict in its place, and one that requires only verdict / verdict gets none, so a sync that lets every pull request wait on a check the call never reports fails", () => {
+  const [advisory, ...rest] = legacyVerdictAdvisories(
+    new Set(["verdict", "ci / checks"]),
+  );
+  assert.deepEqual(rest, []);
+  assert.match(
+    advisory,
+    /requires verdict, .* Require verdict \/ verdict in place of verdict/,
+  );
+  assert.deepEqual(
+    legacyVerdictAdvisories(new Set(["verdict / verdict", "ci / checks"])),
+    [],
+  );
 });

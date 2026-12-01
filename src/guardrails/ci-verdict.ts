@@ -41,6 +41,14 @@ export function verdictJob(needs: readonly string[]): string {
 `;
 }
 
+/** Whether the `verdict` job of the workflow `text` is the call {@link verdictJob} writes, which reports {@link VERDICT_CONTEXT} and never the bare `verdict`. */
+export function callsVerdictWorkflow(text: string): boolean {
+  return (
+    parseDocument(text).getIn(["jobs", VERDICT_JOB_ID, "uses"]) ===
+    sharedWorkflow("ci-verdict.yml")
+  );
+}
+
 /**
  * Gives `jobs` a `verdict` job that is a call to ci-verdict.yml needing every other job. A missing verdict gets the
  * canonical job; an existing one is replaced in place by the canonical job when it differs, whatever it ran before,

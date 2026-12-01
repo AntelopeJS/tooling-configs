@@ -96,6 +96,14 @@ test("the Linux expression of an earlier sync, without the private variable, map
   assert.equal(runnerOf(once ?? ""), LINUX);
 });
 
+test("a visibility choice with another variable before its private label stays unresolved, on either OS, so a pattern that accepts any variable in that slot drops the repository's own variable", () => {
+  for (const runsOn of [
+    LINUX.replace("RUNNER_CI_PRIVATE", "OWN_POOL"),
+    WINDOWS.replace("'blacksmith", "vars.OWN_POOL || 'blacksmith"),
+  ])
+    assert.equal(runsOnFor(runsOn), undefined);
+});
+
 test("a matrix ternary an earlier sync wrote with the old Linux choice migrates to the current one and a second run changes nothing, so a SIMPLE_TERNARY that accepts only the new Linux choice leaves the job on the old expression with a Runner advisory", () => {
   const text = syncCi(
     workflowWith(
