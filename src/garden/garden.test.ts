@@ -223,6 +223,7 @@ test("once a core REST answer leaves fewer than 1000 calls, the client sends no 
     "https://api.github.com/second",
   ]);
   assert.deepEqual(failureLines(outcome), [
+    "a per-repo s: e",
     "per-repo could not run: REST budget spent: X-RateLimit-Remaining is 999, under 1000",
     "write could not run: REST budget spent: X-RateLimit-Remaining is 999, under 1000",
     "plan-prunes could not run: organization listing: REST budget spent: X-RateLimit-Remaining is 999, under 1000",
