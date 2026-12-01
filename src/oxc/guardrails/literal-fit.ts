@@ -3,19 +3,25 @@ import ts from "../../typescript6.ts";
 const MAX_DEPTH = 8;
 const INDEX = /^\d+$/u;
 
-/** The type a written value has: a shorthand property reads its variable, as a direct assignment would. */
-export function valueType(
+/**
+ * The types a written value has, each holding every value it can be. A
+ * shorthand property has two: its variable's declared type, which keeps a
+ * `const` literal as a direct assignment would, and the property's type,
+ * which keeps a guard's narrowing but widens literals.
+ */
+export function valueTypes(
   checker: ts.TypeChecker,
   value: ts.Expression,
-): ts.Type {
+): ts.Type[] {
   const shorthand =
     ts.isShorthandPropertyAssignment(value.parent) &&
     value.parent.name === value
       ? checker.getShorthandAssignmentValueSymbol(value.parent)
       : undefined;
+  const written = checker.getTypeAtLocation(value);
   return shorthand === undefined
-    ? checker.getTypeAtLocation(value)
-    : checker.getTypeOfSymbolAtLocation(shorthand, value);
+    ? [written]
+    : [checker.getTypeOfSymbolAtLocation(shorthand, value), written];
 }
 
 function propertyName(
@@ -127,7 +133,12 @@ export function literalFits(
 ): boolean {
   let value = expression;
   while (ts.isParenthesizedExpression(value)) value = value.expression;
-  if (checker.isTypeAssignableTo(valueType(checker, value), type)) return true;
+  if (
+    valueTypes(checker, value).some((written) =>
+      checker.isTypeAssignableTo(written, type),
+    )
+  )
+    return true;
   if (
     !ts.isObjectLiteralExpression(value) &&
     !ts.isArrayLiteralExpression(value)

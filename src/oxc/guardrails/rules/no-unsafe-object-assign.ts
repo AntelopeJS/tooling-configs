@@ -2,7 +2,7 @@ import { defineRule } from "@oxlint/plugins";
 import ts from "../../../typescript6.ts";
 
 import { callName } from "../shared.ts";
-import { literalFits, valueType } from "../literal-fit.ts";
+import { literalFits, valueTypes } from "../literal-fit.ts";
 import { nodeAt, typedFile } from "../type-checker.ts";
 import { lintedSource } from "../vue-script.ts";
 
@@ -126,15 +126,20 @@ function fieldWrite(
         ? declaration.initializer
         : declaration.name
       : undefined;
-  const kind =
+  const verdicts =
     written === undefined
-      ? typeVerdict(
-          check,
-          checker.getTypeOfSymbolAtLocation(property, source),
-          accepted,
-          (property.flags & ts.SymbolFlags.Optional) !== 0,
-        )
-      : typeVerdict(check, valueType(checker, written), accepted, false);
+      ? [
+          typeVerdict(
+            check,
+            checker.getTypeOfSymbolAtLocation(property, source),
+            accepted,
+            (property.flags & ts.SymbolFlags.Optional) !== 0,
+          ),
+        ]
+      : valueTypes(checker, written).map((type) =>
+          typeVerdict(check, type, accepted, false),
+        );
+  const kind = verdicts.includes(undefined) ? undefined : verdicts[0];
   if (
     kind === undefined ||
     (kind === "mistypedField" &&
