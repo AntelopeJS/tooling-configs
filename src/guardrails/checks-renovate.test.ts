@@ -32,6 +32,11 @@ test("a Renovate pull request runs dependency:ranges on the draft, fast and full
     "pnpm-workspace.yaml",
     'minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - "@antelopejs/*"\n',
   );
+  put(
+    root,
+    "README.md",
+    '```ts\nsource: { type: "package", package: "@antelopejs/brevo", version: "^0.0.6" }\n```\n',
+  );
   commit(root);
   for (const tier of ["draft", "fast", "full"]) {
     const env = { ANTELOPEJS_CI_TIER: tier };
@@ -44,11 +49,12 @@ test("a Renovate pull request runs dependency:ranges on the draft, fast and full
       renovate.stdout,
       /\[dependency:ranges\]\npackage\.json: dependencies\["@antelopejs\/dms-frontend"\] is "1\.24\.9"/,
     );
+    assert.match(renovate.stdout, /, 1 failed, 1 skipped\./);
     const other = bin(root, "checks", [], {
       ...env,
       GITHUB_HEAD_REF: "feat/frontend",
     });
     assert.equal(other.status, 0, `${tier}: ${other.stdout}`);
-    assert.match(other.stdout, /, 1 skipped\./);
+    assert.match(other.stdout, /, 0 failed, 2 skipped\./);
   }
 });
