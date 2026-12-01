@@ -63,7 +63,13 @@ export function tracked(root: string): TrackedManifest[] {
 }
 
 function movedNote(path: string, violation: RangeViolation): string {
-  return `${path}: moved ${violation.field}["${violation.name}"] from "${violation.spec}" to "${violation.expected}", the range of the version this repository holds.`;
+  const { field, name, spec, expected, local } = violation;
+  const why =
+    local === undefined
+      ? "the same releases in the form Renovate bumps"
+      : "the range of the version this repository holds";
+  const verb = local === undefined ? "rewrote" : "moved";
+  return `${path}: ${verb} ${field}["${name}"] from "${spec}" to "${expected}", ${why}.`;
 }
 
 /** The relock failure, after which the moved manifests are back as they were so the next sync moves them again. */
@@ -86,10 +92,13 @@ function writeAndRelock(
 
 /**
  * Moves each tracked manifest's range on a package that sits in this
- * repository to the range `checkDependencyRanges` expects, then relocks, or
- * leaves every manifest as it was when the relock fails. A minor release of
- * that package otherwise leaves its dependents' ranges below the new version
- * and fails the `dependency:ranges` check on the release commit. It runs
+ * repository to the range `checkDependencyRanges` expects, and rewrites a
+ * range on any package that admits exactly the releases of its tilde, such as
+ * `>=0.4.0 <0.5.0`, to that tilde, since Renovate can only widen the compound
+ * form. It then relocks, or leaves every manifest as it was when the relock
+ * fails. A minor release of a package in this repository otherwise leaves its
+ * dependents' ranges below the new version and fails the
+ * `dependency:ranges` check on the release commit. It runs
  * before the rest of sync, which then plans the docs-compat READMEs from the
  * moved ranges and the new lockfile. `check` reports the moves without
  * writing.
@@ -102,7 +111,8 @@ export function moveDependencyRanges(root: string, check: boolean): RangeMoves {
   for (const { path, text, manifest } of manifests) {
     const fixes = checkDependencyRanges(manifest, versions).filter(
       (violation) =>
-        violation.local !== undefined && violation.expected !== undefined,
+        violation.expected !== undefined &&
+        (violation.local !== undefined || violation.sameReleases === true),
     );
     if (!fixes.length) continue;
     for (const { field, name, expected } of fixes) {

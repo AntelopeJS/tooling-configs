@@ -61,8 +61,8 @@ function workspace(
         name: "@antelopejs/dms-marketing",
         version: "0.9.2",
         dependencies: {
-          "@antelopejs/interface-dms": ">=0.12.0 <0.13.0",
-          [INTERFACE]: ">=0.6.0 <0.7.0",
+          "@antelopejs/interface-dms": "~0.12.0",
+          [INTERFACE]: "~0.6.0",
         },
         antelopeJs: { implements: [INTERFACE] },
       },
@@ -83,12 +83,12 @@ test("sync moves a module's range to the next minor of the interface released be
   const pnpm = recordingPnpm(t);
   const result = bin(root, "sync", [], pnpm.env);
   assert.equal(result.status, 0, result.stderr + result.stdout);
-  assert.equal(moduleRange(root), ">=0.7.0 <0.8.0");
+  assert.equal(moduleRange(root), "~0.7.0");
   assert.equal(
     parseManifest(read(root, MODULE_MANIFEST)).dependencies?.[
       "@antelopejs/interface-dms"
     ],
-    ">=0.12.0 <0.13.0",
+    "~0.12.0",
   );
   assert.match(
     result.stdout,
@@ -115,7 +115,7 @@ test("sync moves a sibling's devDependency range on the released package too, wh
   assert.equal(
     parseManifest(read(root, "packages/playground/package.json"))
       .devDependencies?.[INTERFACE],
-    ">=0.7.0 <0.8.0",
+    "~0.7.0",
   );
   useRegistry(t, await stubRegistry(t, PUBLISHED));
   assert.equal(await checkRepositoryRanges(root), "");
@@ -128,7 +128,7 @@ test("sync writes the module's docs-compat table from the moved range, where a s
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.match(
     read(root, "packages/dms-marketing/README.md"),
-    /`@antelopejs\/interface-dms-marketing` \| `>=0\.7\.0 <0\.8\.0`/,
+    /`@antelopejs\/interface-dms-marketing` \| `~0\.7\.0`/,
   );
   const check = bin(root, "sync", ["--check"], pnpm.env);
   assert.equal(check.status, 0, check.stdout + check.stderr);
@@ -139,7 +139,7 @@ test("sync leaves a module's range and lockfile alone after a patch release of i
   const pnpm = recordingPnpm(t);
   const result = bin(root, "sync", [], pnpm.env);
   assert.equal(result.status, 0, result.stderr + result.stdout);
-  assert.equal(moduleRange(root), ">=0.6.0 <0.7.0");
+  assert.equal(moduleRange(root), "~0.6.0");
   assert.deepEqual(pnpm.calls(), []);
 });
 
@@ -149,7 +149,7 @@ test("sync --check reports the stale range as drift without writing or installin
   const result = bin(root, "sync", ["--check"], pnpm.env);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /Drift: packages\/dms-marketing\/package\.json/);
-  assert.equal(moduleRange(root), ">=0.6.0 <0.7.0");
+  assert.equal(moduleRange(root), "~0.6.0");
   assert.deepEqual(pnpm.calls(), []);
 });
 
@@ -162,7 +162,7 @@ test("sync fails, names the manifest and leaves its range unmoved when the reloc
     result.stderr,
     /Left the dependency ranges in packages\/dms-marketing\/package\.json unmoved: the lockfile could not follow them\. pnpm install --lockfile-only failed \(exit 1\)/,
   );
-  assert.equal(moduleRange(root), ">=0.6.0 <0.7.0");
+  assert.equal(moduleRange(root), "~0.6.0");
   const pnpm = recordingPnpm(t);
   const retry = bin(root, "sync", [], pnpm.env);
   assert.equal(retry.status, 0, retry.stderr + retry.stdout);
@@ -178,7 +178,7 @@ test("sync leaves a range it does not own or need to move: an open range on a pa
     version: "0.1.0",
     dependencies: {
       "@antelopejs/interface-database": ">=0.3.0 <1.0.0",
-      [INTERFACE]: "^0.6.0",
+      [INTERFACE]: "~0.6.0",
     },
     antelopeJs: { implements: ["@antelopejs/interface-database"] },
   };
@@ -198,6 +198,62 @@ test("sync refuses to move a range in a repository it cannot relock with pnpm an
   const result = bin(root, "sync", [], pnpm.env);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /npm is not pnpm, so sync cannot relock them/);
-  assert.equal(moduleRange(root), ">=0.6.0 <0.7.0");
+  assert.equal(moduleRange(root), "~0.6.0");
   assert.deepEqual(pnpm.calls(), []);
+});
+
+/** A workspace whose module also depends on `@antelopejs/interface-database`, which no package here holds, on `range`. */
+function withOutsideRange(t: TestContext, range: string): string {
+  const root = workspace(t, "0.6.2");
+  const manifest = parseManifest(read(root, MODULE_MANIFEST));
+  put(
+    root,
+    MODULE_MANIFEST,
+    `${JSON.stringify(
+      {
+        ...manifest,
+        dependencies: {
+          ...manifest.dependencies,
+          "@antelopejs/interface-database": range,
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  commit(root);
+  return root;
+}
+
+function outsideRange(root: string): string | undefined {
+  return parseManifest(read(root, MODULE_MANIFEST)).dependencies?.[
+    "@antelopejs/interface-database"
+  ];
+}
+
+test("sync rewrites a compound or caret range on a package no workspace member holds to its tilde and relocks, where a sync that moves only the ranges on a local package leaves them for a Renovate that can only widen them", (t) => {
+  const root = withOutsideRange(t, ">=0.4.0 <0.5.0");
+  const pnpm = recordingPnpm(t);
+  const result = bin(root, "sync", [], pnpm.env);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.equal(outsideRange(root), "~0.4.0");
+  assert.match(
+    result.stdout,
+    /packages\/dms-marketing\/package\.json: rewrote dependencies\["@antelopejs\/interface-database"\] from ">=0\.4\.0 <0\.5\.0" to "~0\.4\.0", the same releases in the form Renovate bumps\./,
+  );
+  assert.deepEqual(pnpm.calls(), [
+    `${realpathSync.native(root)} install --lockfile-only`,
+  ]);
+  assert.equal(moduleRange(root), "~0.6.0");
+});
+
+test("sync leaves a range on a package no workspace member holds that admits more than its tilde, where a sync that rewrites every violation silently narrows a range that crosses the next minor", (t) => {
+  for (const range of [">=0.4.0 <1.0.0", "^0.4.0 || ^0.5.0"]) {
+    const root = withOutsideRange(t, range);
+    const pnpm = recordingPnpm(t);
+    const result = bin(root, "sync", [], pnpm.env);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.equal(outsideRange(root), range);
+    assert.deepEqual(pnpm.calls(), []);
+  }
 });
