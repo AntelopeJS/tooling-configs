@@ -46,7 +46,6 @@ export function queueRun(
   return {
     ...run(id, "success", hoursAgo),
     event: "merge_group",
-    check_suite_id: checkSuiteId,
     check_suite_node_id: `CS_${checkSuiteId}`,
   };
 }
@@ -72,7 +71,6 @@ export function flakyAnnotation(repo: string, test: string): JsonObject {
 export function checkRun(name: string, conclusion: string): JsonValue {
   return {
     id: 1,
-    node_id: "CR_1",
     name,
     conclusion,
     html_url: `https://github.com/AntelopeJS/x/runs/${name}`,

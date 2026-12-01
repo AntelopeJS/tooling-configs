@@ -6,7 +6,6 @@ import {
   list,
   num,
   object,
-  optNum,
   optStr,
   optTime,
   str,
@@ -40,20 +39,16 @@ export interface WorkflowRun {
   event: string;
   /** Empty when the run called no reusable workflow or the payload predates the field. */
   referencedWorkflows: ReferencedWorkflow[];
-  /** The check suite the run belongs to; undefined when the payload lacks it. */
-  checkSuiteId: number | undefined;
+  /** The GraphQL node id of the check suite the run belongs to; undefined when the payload lacks it. */
+  checkSuiteNodeId: string | undefined;
 }
 
 export interface CheckRun {
   id: number;
-  /** The GraphQL node id, which reads the check run's annotations. */
-  nodeId: string;
   name: string;
   conclusion: string | undefined;
   url: string;
   summary: string;
-  /** How many annotations the check run carries; 0 when the payload lacks the count. */
-  annotations: number;
 }
 
 export interface Annotation {
@@ -140,21 +135,19 @@ export function workflowRun(value: JsonValue): WorkflowRun {
       path: str(workflow, "path"),
       sha: optStr(workflow, "sha") ?? "",
     })),
-    checkSuiteId: optNum(source, "check_suite_id"),
+    checkSuiteNodeId: optStr(source, "check_suite_node_id"),
   };
 }
 
-export function checkRun(value: JsonValue): CheckRun {
+function checkRun(value: JsonValue): CheckRun {
   const source = object(value, "check run");
   const output = child(source, "output");
   return {
     id: num(source, "id"),
-    nodeId: str(source, "node_id"),
     name: str(source, "name"),
     conclusion: optStr(source, "conclusion"),
     url: optStr(source, "html_url") ?? "",
     summary: optStr(output, "summary") ?? "",
-    annotations: optNum(output, "annotations_count") ?? 0,
   };
 }
 
