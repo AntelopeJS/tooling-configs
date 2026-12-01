@@ -26,20 +26,21 @@ async function flaky(
   const since = context.api.now().getTime() - WINDOW_DAYS * DAY;
   const runs = await context.mergeQueueRuns(repo, WORKFLOW, since);
   if (runs === undefined) return [];
+  const recent = runs.flatMap(({ checkSuiteNodeId: suite, createdAt, url }) =>
+    suite === undefined || createdAt < since ? [] : [{ suite, url }],
+  );
+  const notes = await context.suiteAnnotations(
+    recent.map(({ suite }) => suite),
+  );
   const urls = new Map<string, Set<string>>();
-  for (const run of runs) {
-    if (run.checkSuiteId === undefined || run.createdAt < since) continue;
-    for (const check of await context.suiteCheckRuns(repo, run.checkSuiteId)) {
-      if (check.annotations === 0) continue;
-      for (const note of await context.annotations(check)) {
-        if (note.level !== "warning" || note.title !== TITLE) continue;
-        const name = testOf(repo, note.message);
-        const seen = urls.get(name) ?? new Set<string>();
-        seen.add(run.url);
-        urls.set(name, seen);
-      }
+  for (const { suite, url } of recent)
+    for (const note of notes.get(suite) ?? []) {
+      if (note.level !== "warning" || note.title !== TITLE) continue;
+      const name = testOf(repo, note.message);
+      const seen = urls.get(name) ?? new Set<string>();
+      seen.add(url);
+      urls.set(name, seen);
     }
-  }
   return [...urls.keys()].sort().map((name) => {
     const seen = [...(urls.get(name) ?? [])];
     return finding(

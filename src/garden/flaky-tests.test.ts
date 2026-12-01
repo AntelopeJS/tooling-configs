@@ -9,6 +9,7 @@ import {
   run,
 } from "./helpers/builders.ts";
 import { FakeApi } from "./helpers/fake-api.ts";
+import { strings } from "./json.ts";
 import type { CheckResult, Finding } from "./types.ts";
 
 const RUNS = "/repos/AntelopeJS/mongodb/actions/workflows/ci.yml/runs";
@@ -133,24 +134,48 @@ test("only a warning titled exactly Flaky test is a finding, so a check that mat
   assert.deepEqual(findings(await flakyTests.run(api.context())), []);
 });
 
-test("annotations are read through GraphQL and only of check runs that report some, so a check that reads them over REST or reads every check run fails", async () => {
+test("check runs and annotations of 12 merge-queue runs cost the one REST listing and two GraphQL queries of at most 10 check suites, so a check that reads a check suite over REST or sends a query per suite fails", async () => {
+  const runs = Array.from({ length: 12 }, (_, index) =>
+    queueRun(index + 1, 100 + index, 5),
+  );
+  const suites = Object.fromEntries(
+    runs.map((_, index) => [
+      100 + index,
+      [
+        { id: 1000 + index, annotations: [] },
+        {
+          id: 2000 + index,
+          annotations: [flakyAnnotation("mongodb", `src/${index}.test.ts`)],
+        },
+      ],
+    ]),
+  );
   const api = new FakeApi()
     .org([{ name: "mongodb" }])
-    .mergeQueue("mongodb", [queueRun(1, 11, 5)], {
-      11: [
-        { id: 101, annotations: [] },
-        {
-          id: 102,
-          annotations: [flakyAnnotation("mongodb", "src/a.test.ts")],
-        },
-        { id: 103, annotations: [] },
-      ],
-    });
-  assert.equal(findings(await flakyTests.run(api.context())).length, 1);
-  assert.ok(api.requests.every((path) => !path.includes("/annotations")));
+    .mergeQueue("mongodb", runs, suites);
+  assert.equal(findings(await flakyTests.run(api.context())).length, 12);
   assert.deepEqual(
-    api.queries.map(({ id }) => id),
-    ["CR_102"],
+    api.requests.filter((path) => path.startsWith("/repos/")),
+    [`${RUNS}?event=merge_group&status=completed&created=%3E%3D2026-10-14`],
+  );
+  assert.deepEqual(
+    api.queries.map(({ variables }) => strings(variables, "ids").length),
+    [10, 2],
+  );
+});
+
+test("a check suite with more than 50 check runs is read page by page, so a check that reads only its first 50 check runs fails", async () => {
+  const checks = Array.from({ length: 51 }, (_, index) => ({
+    id: 100 + index,
+    annotations:
+      index === 50 ? [flakyAnnotation("mongodb", "src/a.test.ts")] : [],
+  }));
+  const api = new FakeApi()
+    .org([{ name: "mongodb" }])
+    .mergeQueue("mongodb", [queueRun(1, 11, 5)], { 11: checks });
+  assert.deepEqual(
+    findings(await flakyTests.run(api.context())).map(({ subject }) => subject),
+    ["src/a.test.ts"],
   );
 });
 
@@ -166,13 +191,13 @@ test("a check run with more than 100 annotations is read page by page, so a chec
   assert.equal(findings(await flakyTests.run(api.context())).length, 101);
 });
 
-test("a run without a check suite is not read for check runs, so a check that asks for check-suites/undefined fails", async () => {
+test("a run without a check suite is not read for check runs, so a check that queries an undefined suite fails", async () => {
   const bare = { ...run(1, "success", 5), event: "merge_group" };
   const api = new FakeApi()
     .org([{ name: "mongodb" }])
     .mergeQueue("mongodb", [bare], {});
   assert.deepEqual(findings(await flakyTests.run(api.context())), []);
-  assert.ok(api.requests.every((path) => !path.includes("check-suites")));
+  assert.deepEqual(api.queries, []);
 });
 
 test("the listing asks for completed merge_group runs created in the last 14 days, so a check that lists push runs or another window fails", async () => {
@@ -203,7 +228,7 @@ test("a run listed by the day-granular created filter but older than 14 days is 
       ],
     });
   assert.deepEqual(findings(await flakyTests.run(api.context())), []);
-  assert.ok(api.requests.every((path) => !path.includes("check-suites")));
+  assert.deepEqual(api.queries, []);
 });
 
 test("the evidence lists only the 10 newest runs beside the full count and reads every attempt of a run, so a check that lists every URL or reads only the latest attempt fails", async () => {
@@ -228,9 +253,5 @@ test("the evidence lists only the 10 newest runs beside the full count and reads
   assert.match(only.evidence, /in 12 ci\.yml run\(s\)/);
   assert.ok(only.evidence.includes(runUrl(10)));
   assert.ok(!only.evidence.includes(runUrl(11)));
-  assert.ok(
-    api.requests.some((path) =>
-      path.endsWith("/check-suites/100/check-runs?filter=all"),
-    ),
-  );
+  assert.ok(api.queries.every(({ query }) => query.includes("checkType: ALL")));
 });

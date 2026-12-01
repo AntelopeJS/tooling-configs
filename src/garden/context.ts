@@ -4,7 +4,6 @@ import {
   annotation,
   artifacts,
   branch,
-  checkRun,
   checkRuns,
   adminLogins,
   logins,
@@ -37,6 +36,25 @@ import {
 
 export const ORG = "AntelopeJS";
 
+/** Check suites a {@link SUITE_ANNOTATIONS} query reads: about 5 GraphQL points, and 25 suites of 46 check runs exceed GitHub's resource limits. */
+const SUITES_PER_QUERY = 10;
+const SUITE_ANNOTATIONS = `query ($ids: [ID!]!, $after: String) {
+  nodes(ids: $ids) {
+    ... on CheckSuite {
+      id
+      checkRuns(first: 50, after: $after, filterBy: { checkType: ALL }) {
+        nodes {
+          id
+          annotations(first: 100) {
+            nodes { annotationLevel title message }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}`;
 const ANNOTATIONS = `query ($id: ID!, $after: String) {
   node(id: $id) {
     ... on CheckRun {
@@ -136,8 +154,6 @@ export class GardenContext {
   private readonly runs = new Memo<WorkflowRun[] | undefined>();
   private readonly checks = new Memo<CheckRun[]>();
   private readonly queueRuns = new Memo<WorkflowRun[] | undefined>();
-  private readonly suites = new Memo<CheckRun[]>();
-  private readonly annotationLists = new Memo<Annotation[]>();
   private readonly pulls = new Memo<PullRequest[]>();
   private readonly alertLists = new Memo<Alert[] | undefined>();
   private readonly packuments = new Memo<JsonValue | undefined>();
@@ -306,39 +322,62 @@ export class GardenContext {
     });
   }
 
-  /** Every check run of a check suite, those of earlier attempts included. */
-  suiteCheckRuns(repo: GardenRepo, checkSuiteId: number): Promise<CheckRun[]> {
-    return this.suites.get(`${repo.name}:${checkSuiteId}`, async () =>
-      (
-        await this.api.pages(
-          `/repos/${ORG}/${repo.name}/check-suites/${checkSuiteId}/check-runs?filter=all`,
-          "check_runs",
-        )
-      ).map(checkRun),
-    );
+  /**
+   * The annotations of every check run of each check suite, those of earlier attempts included, keyed by the suite's
+   * node id. Read through GraphQL, {@link SUITES_PER_QUERY} suites a query, so the REST budget is left to the other
+   * checks.
+   */
+  async suiteAnnotations(
+    suiteIds: readonly string[],
+  ): Promise<Map<string, Annotation[]>> {
+    const notes = new Map<string, Annotation[]>();
+    const pending: { ids: string[]; after: string | null }[] = [];
+    for (let start = 0; start < suiteIds.length; start += SUITES_PER_QUERY)
+      pending.push({
+        ids: suiteIds.slice(start, start + SUITES_PER_QUERY),
+        after: null,
+      });
+    for (const { ids, after } of pending) {
+      const answer = object(
+        await this.api.graphql(SUITE_ANNOTATIONS, { ids, after }),
+        "check suites query",
+      );
+      for (const suite of children(answer, "nodes")) {
+        const id = str(suite, "id");
+        const runs = child(suite, "checkRuns");
+        const found = notes.get(id) ?? [];
+        for (const run of children(runs, "nodes"))
+          found.push(...(await this.annotations(run)));
+        notes.set(id, found);
+        const info = child(runs, "pageInfo");
+        if (flag(info, "hasNextPage"))
+          pending.push({ ids: [id], after: str(info, "endCursor") });
+      }
+    }
+    return notes;
   }
 
-  /** Every annotation of a check run, read through GraphQL so the REST budget is left to the other checks. */
-  annotations(check: CheckRun): Promise<Annotation[]> {
-    return this.annotationLists.get(check.nodeId, async () => {
-      const notes: Annotation[] = [];
-      for (let after: string | null = null; ;) {
-        const page = child(
-          child(
-            object(
-              await this.api.graphql(ANNOTATIONS, { id: check.nodeId, after }),
-              "annotations query",
-            ),
-            "node",
+  /** Every annotation of a check run whose first page a {@link SUITE_ANNOTATIONS} query read, the rest page by page. */
+  private async annotations(run: JsonObject): Promise<Annotation[]> {
+    const notes: Annotation[] = [];
+    for (let page = child(run, "annotations"); ;) {
+      notes.push(...children(page, "nodes").map(annotation));
+      const info = child(page, "pageInfo");
+      if (!flag(info, "hasNextPage")) return notes;
+      page = child(
+        child(
+          object(
+            await this.api.graphql(ANNOTATIONS, {
+              id: str(run, "id"),
+              after: str(info, "endCursor"),
+            }),
+            "annotations query",
           ),
-          "annotations",
-        );
-        notes.push(...children(page, "nodes").map(annotation));
-        const info = child(page, "pageInfo");
-        if (!flag(info, "hasNextPage")) return notes;
-        after = str(info, "endCursor");
-      }
-    });
+          "node",
+        ),
+        "annotations",
+      );
+    }
   }
 
   checkRuns(repo: GardenRepo, branch: string): Promise<CheckRun[]> {
