@@ -2,7 +2,8 @@
 import { parseArgs } from "node:util";
 
 import { runCli } from "../guardrails/cli.ts";
-import { CI_PATH, SYNCED_CONTEXTS } from "../guardrails/ci-workflow.ts";
+import { SYNCED_CONTEXTS } from "../guardrails/ci-contexts.ts";
+import { CI_PATH } from "../guardrails/ci-workflow.ts";
 import {
   dropRequiredGates,
   readRequiredContexts,

@@ -23,7 +23,6 @@ import {
   DISPATCH_TRIGGER,
   NIGHTLY_INPUT,
   setVerdict,
-  VERDICT_CONTEXT,
   VERDICT_JOB_ID,
   verdictJob,
 } from "./ci-verdict.ts";
@@ -36,19 +35,6 @@ export const CI_PATH = ".github/workflows/ci.yml";
 export const CI_JOB_ID = "ci";
 /** The status context GitHub derives from the caller job id and the shared workflow's `checks` job. */
 export const CI_CONTEXT = `${CI_JOB_ID} / checks`;
-/** The status contexts a synced repository reports: the verdict call, then the ci caller. */
-export const SYNCED_CONTEXTS = [VERDICT_CONTEXT, CI_CONTEXT] as const;
-/**
- * The status contexts a default branch may require, the check of a synced verdict first. The inline `verdict` job of a
- * repository that has not synced and `ci / checks` stay accepted while repositories migrate.
- */
-export const REQUIRED_CONTEXTS = [
-  VERDICT_CONTEXT,
-  VERDICT_JOB_ID,
-  CI_CONTEXT,
-] as const;
-/** {@link REQUIRED_CONTEXTS} as prose, for findings and messages. */
-export const REQUIRED_CONTEXTS_TEXT = `${REQUIRED_CONTEXTS.slice(0, -1).join(", ")} or ${REQUIRED_CONTEXTS.at(-1)}`;
 const RENOVATE_SYNC_JOB_ID = "renovate-sync";
 const RENOVATE_SYNC_GRANTS = { contents: "write" };
 export const CI_NODE_REF = sharedWorkflow("ci-node.yml");
