@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import {
   CHECKS_SKIP_ENV,
   CI_TIER_ENV,
+  HEAD_REF_ENV,
   runChecks,
 } from "../guardrails/checks.ts";
 import { runCliAsync } from "../guardrails/cli.ts";
@@ -30,6 +31,7 @@ runCliAsync(async () => {
   const result = await runChecks(repositoryRoot(), {
     skipSetting: process.env[CHECKS_SKIP_ENV],
     tier: process.env[CI_TIER_ENV],
+    headRef: process.env[HEAD_REF_ENV],
     services: !values["no-services"] && process.env.GITHUB_ACTIONS !== "true",
     signal: controller.signal,
   });

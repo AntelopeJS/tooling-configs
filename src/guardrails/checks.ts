@@ -204,8 +204,20 @@ const TIER_SKIPS = new Map([
   ["full", REGISTRY_STEPS],
 ]);
 
-function tierSkips(tier: string | undefined): string[] {
-  return TIER_SKIPS.get(tier ?? "") ?? [];
+/** The environment variable GitHub Actions sets to the head branch of a pull request. */
+export const HEAD_REF_ENV = "GITHUB_HEAD_REF";
+
+/** The registry step a pull request from a Renovate branch runs on every tier, since that pull request changes the ranges it reads. */
+const RENOVATE_STEP = "dependency:ranges";
+
+function tierSkips(
+  tier: string | undefined,
+  headRef: string | undefined,
+): string[] {
+  const skips = TIER_SKIPS.get(tier ?? "") ?? [];
+  return headRef?.startsWith("renovate/")
+    ? skips.filter((step) => step !== RENOVATE_STEP)
+    : skips;
 }
 
 function skippedNames(setting: string): string[] {
@@ -215,10 +227,11 @@ function skippedNames(setting: string): string[] {
     .filter(Boolean);
 }
 
-/** Options of `runChecks`: the `ANTELOPEJS_CHECKS_SKIP` value, the `ANTELOPEJS_CI_TIER` value, whether to manage the compose services, and an abort signal whose reason is the signal name that interrupted the run. */
+/** Options of `runChecks`: the `ANTELOPEJS_CHECKS_SKIP` value, the `ANTELOPEJS_CI_TIER` value, the `GITHUB_HEAD_REF` value, whether to manage the compose services, and an abort signal whose reason is the signal name that interrupted the run. */
 export interface ChecksOptions {
   skipSetting?: string;
   tier?: string;
+  headRef?: string;
   services?: boolean;
   signal?: AbortSignal;
 }
@@ -313,16 +326,16 @@ function summary(
  * output buffered and listed in step order whichever step finishes first. `skipSetting` is the comma-separated value of
  * `ANTELOPEJS_CHECKS_SKIP`: the steps it names are not run and are counted as skipped, never as passed, and a name that
  * is not a step fails the run before any step starts so a typo cannot skip nothing. On the `draft`, `fast` and `full` tiers of
- * `tier`, the steps that read the npm registry, `lockfile:module-peers`, `dependency:ranges`, `readme:version` and `published:types`, are skipped the same way;
- * the `queue` and `nightly` tiers, and no tier, run them. Unless `services` is false, the
+ * `tier`, the steps that read the npm registry, `lockfile:module-peers`, `dependency:ranges`, `readme:version` and `published:types`, are skipped the same way,
+ * except `dependency:ranges` when `headRef` is a `renovate/` branch; the `queue` and `nightly` tiers, and no tier, run them. Unless `services` is false, the
  * services of `.github/compose.yml` are started before the steps when `test` runs, and removed after them if the run created them, also when a step fails or
  * `signal` aborts the run; an aborted run stops every running step and reports `interrupted`.
  */
 export async function runChecks(root: string, options: ChecksOptions = {}) {
-  const { skipSetting = "", tier, services = true, signal } = options;
+  const { skipSetting = "", tier, headRef, services = true, signal } = options;
   const requested = skippedNames(skipSetting);
   const unknown = requested.filter((name) => !CHECK_STEPS.includes(name));
-  requested.push(...tierSkips(tier));
+  requested.push(...tierSkips(tier, headRef));
   if (unknown.length)
     return {
       failed: 1,
