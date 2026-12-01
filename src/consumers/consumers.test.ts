@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -86,8 +86,9 @@ test("reportLines lists each failing repo with its indented output and counts fa
   );
 });
 
-test("enclosingNodeModules finds the nearest node_modules in the checkout dir or above it, which looking only in the dir or only above it would not", () => {
+test("enclosingNodeModules finds the nearest node_modules in the checkout dir or above it, which looking only in the dir or only above it would not", (t) => {
   const root = mkdtempSync(join(tmpdir(), "consumers-test-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, "a", "b");
   mkdirSync(join(root, "node_modules"));
   mkdirSync(dir, { recursive: true });
