@@ -178,6 +178,10 @@ test("antelope-web: the ci an earlier sync wired to the site build matrix needs 
   assert.equal(jobs.ci.needs, undefined);
   assert.equal(jobs.ci.if, undefined);
   assert.equal(jobs.build["runs-on"], RUNS_ON.linux);
+  assert.match(
+    JSON.stringify(jobs.build.steps),
+    /\[\\"framework\\", \\"dms\\", \\"cloud\\", \\"interfaces\\"\]/,
+  );
   const concurrency = parseDocument(once.content).toJS().concurrency;
   assert.deepEqual(concurrency, {
     group: "ci-${{ github.ref }}",
