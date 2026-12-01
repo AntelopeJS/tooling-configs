@@ -106,6 +106,7 @@ export function usePreset(root: string, typeAware = false): void {
 function binEnv(env: Record<string, string | undefined>) {
   const {
     GITHUB_BASE_REF: _base,
+    GITHUB_HEAD_REF: _head,
     [CHECKS_SKIP_ENV]: _skip,
     [CI_TIER_ENV]: _tier,
     ...inherited
@@ -118,7 +119,7 @@ function binEnv(env: Record<string, string | undefined>) {
   };
 }
 
-/** Runs a bin from source as CI would, without the caller's pull request base, checks skip or CI tier, plus `env`, where an `undefined` value unsets the inherited variable. The pnpm the bin spawns runs as itself whatever version a fixture's `packageManager` pins, so it never fetches that version from the registry a test points it at. */
+/** Runs a bin from source as CI would, without the caller's pull request base and head, checks skip or CI tier, plus `env`, where an `undefined` value unsets the inherited variable. The pnpm the bin spawns runs as itself whatever version a fixture's `packageManager` pins, so it never fetches that version from the registry a test points it at. */
 export function bin(
   root: string,
   name: string,
