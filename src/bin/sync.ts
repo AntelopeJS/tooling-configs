@@ -3,6 +3,10 @@ import { parseArgs } from "node:util";
 
 import { runCli } from "../guardrails/cli.ts";
 import { CI_PATH, REQUIRED_CONTEXTS } from "../guardrails/ci-workflow.ts";
+import {
+  dropRequiredGates,
+  readRequiredContexts,
+} from "../guardrails/ci-gate-ruleset.ts";
 import { repositoryRoot } from "../guardrails/files.ts";
 import { ENABLE_BRANCH_CLEANUP, initRepository } from "../guardrails/init.ts";
 import {
@@ -45,7 +49,13 @@ function printSync(
     process.stdout.write(
       `Note: ${check || result.errors.length ? "Planned migration. " : ""}${note}\n`,
     );
-  for (const advisory of result.advisories)
+  const gated = result.advisories.some((advisory) =>
+    advisory.startsWith("Gate: "),
+  );
+  const required = gated ? readRequiredContexts(repositoryRoot()) : undefined;
+  for (const advisory of required
+    ? dropRequiredGates(result.advisories, required)
+    : result.advisories)
     process.stdout.write(`${advisory}\n`);
   for (const error of result.errors) process.stderr.write(`${error}\n`);
   if (result.errors.length) return 1;
