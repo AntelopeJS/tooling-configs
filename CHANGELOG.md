@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.10.19
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.18...v0.10.19)
+
+### 🚀 Enhancements
+
+- **consumers:** Lint every org consumer against the unreleased build ([#563](https://github.com/AntelopeJS/tooling-configs/pull/563))
+- **guardrails:** Expect a tilde on every @antelopejs range and let sync rewrite the compound form ([#571](https://github.com/AntelopeJS/tooling-configs/pull/571))
+
+### 🩹 Fixes
+
+- **guardrails:** Write a prepare script that runs under cmd.exe ([#564](https://github.com/AntelopeJS/tooling-configs/pull/564))
+- **consumers:** Refuse a checkout dir with a node_modules in or above it ([#568](https://github.com/AntelopeJS/tooling-configs/pull/568))
+- **sync:** Drop the Gate note when the ruleset already requires the named check ([#570](https://github.com/AntelopeJS/tooling-configs/pull/570))
+- **sync:** Leave a sibling's compound range that spans more than its minor ([#572](https://github.com/AntelopeJS/tooling-configs/pull/572))
+- **garden:** Stop REST calls under 1000 remaining and read annotations through GraphQL ([#573](https://github.com/AntelopeJS/tooling-configs/pull/573))
+
+### 📖 Documentation
+
+- **sync:** List dms-antelope-cloud in the DMS modules block ([#565](https://github.com/AntelopeJS/tooling-configs/pull/565))
+- Document allowBuilds false entries written by sync ([#566](https://github.com/AntelopeJS/tooling-configs/pull/566))
+- **worktrees:** Name the DMS test harness in place of the removed dms-control ([#574](https://github.com/AntelopeJS/tooling-configs/pull/574))
+
+### ✅ Tests
+
+- **guardrails:** Pin the dependency:ranges verdict on the range Renovate writes for a core minor ([#569](https://github.com/AntelopeJS/tooling-configs/pull/569))
+
+### 🤖 CI
+
+- **sync:** Run docs:sources for the cloud site ([#567](https://github.com/AntelopeJS/tooling-configs/pull/567))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.10.18
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.17...v0.10.18)
