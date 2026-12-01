@@ -334,3 +334,143 @@ export async function seed(t, row) {
     ],
   },
 );
+
+const stored = new RuleTester({
+  cwd: typedCwd({
+    "pnpm-workspace.yaml": "packages: []\n",
+    "provisioning-types.ts": `export interface Handles {
+  userId?: string;
+  tenantId?: string;
+}
+export interface WorkspaceInput {
+  handles: Handles;
+  workspaceName: string;
+}
+export interface Mixed {
+  tenantId?: string;
+}
+export interface Literal {
+  tenantId?: string;
+}
+export interface Silent {
+  tenantId?: string;
+}
+export interface Tested {
+  tenantId?: string;
+}
+export interface Delivery {
+  tenantId: string;
+}`,
+    "provisioning-state.ts": `import { randomUUID } from "node:crypto";
+import type { Delivery, Literal, Mixed, Tested, WorkspaceInput } from "./provisioning-types";
+export function beginAttempt(input: WorkspaceInput): void {
+  const tenantId = randomUUID();
+  input.handles.tenantId = tenantId;
+}
+export function beginMixed(mixed: Mixed, requestId: string): void {
+  mixed.tenantId = crypto.randomUUID();
+  mixed.tenantId = requestId;
+}
+export function beginLiteral(literal: Literal, requestId: string): Literal {
+  literal.tenantId = randomUUID();
+  const replaced: Literal = { tenantId: requestId };
+  return replaced;
+}
+export function beginTested(tested: Tested): void {
+  tested.tenantId = randomUUID();
+}
+export const delivery: Delivery = { tenantId: "from-the-request" };`,
+    "provisioning-state.test.ts": `import type { Tested } from "./provisioning-types";
+export function seedTested(tested: Tested): void {
+  tested.tenantId = "fixed";
+}`,
+  }),
+  languageOptions: { parserOptions: { lang: "ts" } },
+});
+
+stored.run(
+  "antelopejs/no-read-then-insert a key read from stored state",
+  noReadThenInsertRule,
+  {
+    valid: [
+      {
+        name: "dms-saas@ea30427:packages/dms-saas/src/workspaces/provisioning.ts, fails on a rule that keys on every name read from a member: the only write of handles.tenantId stores a randomUUID",
+        code: `import type { WorkspaceInput } from "./provisioning-types";
+export async function createOwnedTenant(model, input: WorkspaceInput) {
+  const { handles } = input;
+  const tenantId = handles.tenantId;
+  if (!tenantId) throw new Error("Provisioning intent must precede tenant creation");
+  return runTenantLifecycleOperation(tenantId, async () => {
+    await model.insert([{ _id: tenantId, name: input.workspaceName }]);
+    return tenantId;
+  });
+}`,
+      },
+      {
+        name: "fails on a rule that keys on every member read: a member whose only write stores a randomUUID cannot collide",
+        code: `import type { Handles } from "./provisioning-types";
+export async function create(model, handles: Handles) {
+  await model.insert({ _id: handles.tenantId });
+}`,
+      },
+      {
+        name: "fails on a rule that matches the property by name: a Delivery of another type stores a request's tenantId",
+        code: `import type { WorkspaceInput } from "./provisioning-types";
+export async function create(model, input: WorkspaceInput) {
+  await model.insert([{ _id: input.handles.tenantId }]);
+}`,
+      },
+      {
+        name: "fails on a rule that counts a test's write: the only write outside the tests stores a randomUUID",
+        code: `import type { Tested } from "./provisioning-types";
+export async function create(model, tested: Tested) {
+  await model.insert({ _id: tested.tenantId });
+}`,
+      },
+    ],
+    invalid: [
+      {
+        name: "fails on a rule that trusts one fresh write: another assignment stores a request's id",
+        code: `import type { Mixed } from "./provisioning-types";
+export async function create(model, mixed: Mixed) {
+  await model.insert({ _id: mixed.tenantId });
+}`,
+        errors: [keyed("mixed.tenantId")],
+      },
+      {
+        name: "fails on a rule that reads only assignments: an object literal of the same type stores a request's id",
+        code: `import type { Literal } from "./provisioning-types";
+export async function create(model, literal: Literal) {
+  await model.insert({ _id: literal.tenantId });
+}`,
+        errors: [keyed("literal.tenantId")],
+      },
+      {
+        name: "fails on a rule that passes a member nobody writes: no randomUUID ever reaches it",
+        code: `import type { Silent } from "./provisioning-types";
+export async function create(model, silent: Silent) {
+  await model.insert({ _id: silent.tenantId });
+}`,
+        errors: [keyed("silent.tenantId")],
+      },
+      {
+        name: "fails on a rule that passes a member of an untyped object: the checker resolves no property to trace",
+        code: `export async function create(model, request) {
+  const tenantId = request.tenantId;
+  await model.insert({ _id: tenantId });
+}`,
+        errors: [keyed("tenantId")],
+      },
+      {
+        name: "fails on a rule that passes a name bound to a member read after a write: the name is reassigned",
+        code: `import type { Handles } from "./provisioning-types";
+export async function create(model, handles: Handles, requestId: string) {
+  let tenantId = handles.tenantId;
+  tenantId = requestId;
+  await model.insert({ _id: tenantId });
+}`,
+        errors: [keyed("tenantId")],
+      },
+    ],
+  },
+);
