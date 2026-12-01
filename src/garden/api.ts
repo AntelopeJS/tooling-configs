@@ -28,10 +28,10 @@ export class ApiError extends Error {
   }
 }
 
-/** Below this many REST calls left in the hour, the client sends none, so the rest of the host keeps a share of the quota. */
+/** Below this many core REST calls left in the hour, the client sends none, so the rest of the host keeps a share of the quota. */
 const REST_FLOOR = 1000;
 
-/** A REST call refused before it was sent, because an earlier answer left fewer than {@link REST_FLOOR} calls. */
+/** A REST call refused before it was sent, because an earlier answer left fewer than {@link REST_FLOOR} core calls. */
 export class RestBudgetSpent extends Error {
   constructor(remaining: number) {
     super(
@@ -199,7 +199,8 @@ export function createGraphql(token: string): Graphql {
 
 /**
  * Authenticates with the token `gh` is logged in with and with no other credential. Once a REST answer reports fewer
- * than {@link REST_FLOOR} calls left, every later REST call throws {@link RestBudgetSpent} without being sent.
+ * than {@link REST_FLOOR} calls left in the `core` bucket, every later REST call throws {@link RestBudgetSpent} without
+ * being sent. Other buckets, such as `search` with its 30 calls a minute, keep their own count and never stop it.
  */
 export function createApi(token: string): GardenApi {
   const headers = githubHeaders(token);
@@ -209,7 +210,11 @@ export function createApi(token: string): GardenApi {
     if (remaining < REST_FLOOR) throw new RestBudgetSpent(remaining);
     const response = await request(headers, url, init);
     const left = response.headers.get("x-ratelimit-remaining");
-    if (left !== null) remaining = Math.min(remaining, Number(left));
+    if (
+      left !== null &&
+      response.headers.get("x-ratelimit-resource") === "core"
+    )
+      remaining = Math.min(remaining, Number(left));
     return response;
   }
 

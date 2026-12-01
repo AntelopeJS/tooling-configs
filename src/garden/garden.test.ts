@@ -152,13 +152,22 @@ test("a GitHub read names no scope when the token holds an accepted one, lists n
   assert.deepEqual((await failureOf()).missingScopes, []);
 });
 
-test("once a REST answer leaves fewer than 1000 calls, the client sends no REST call and the report lists each check it skipped once, so a client that spends the quota to zero or a check that lists the stop per repository fails", async (context) => {
-  const remaining = ["1000", "999"];
+test("once a core REST answer leaves fewer than 1000 calls, the client sends no REST call and the report lists each check it skipped once, so a client that spends the quota to zero, stops on the search bucket's own count, lists the stop per repository or drops what a check found before it fails", async (context) => {
+  const answers = [
+    { resource: "core", remaining: "1000" },
+    { resource: "search", remaining: "29" },
+    { resource: "core", remaining: "999" },
+  ];
   const fetched: string[] = [];
   context.mock.method(globalThis, "fetch", async (url: string) => {
     fetched.push(url);
+    const answer = answers.shift();
+    assert.ok(answer);
     return new Response("{}", {
-      headers: { "X-RateLimit-Remaining": remaining.shift() ?? "0" },
+      headers: {
+        "X-RateLimit-Resource": answer.resource,
+        "X-RateLimit-Remaining": answer.remaining,
+      },
     });
   });
   const api = createApi("token");
@@ -181,11 +190,20 @@ test("once a REST answer leaves fewer than 1000 calls, the client sends no REST 
   const outcome = await garden(api, {
     checks: [
       reads("first"),
+      reads("search/issues"),
       reads("second"),
       {
         id: "per-repo",
         run: async () =>
-          perRepo([repo("a"), repo("b")], async ({ name }) => {
+          perRepo([repo("a"), repo("b"), repo("c")], async ({ name }) => {
+            if (name === "a")
+              return [
+                finding(
+                  { repo: name, check: "per-repo", subject: "s" },
+                  "e",
+                  "d",
+                ),
+              ];
             await api.json(`/repos/AntelopeJS/${name}`);
             return [];
           }),
@@ -201,6 +219,7 @@ test("once a REST answer leaves fewer than 1000 calls, the client sends no REST 
   });
   assert.deepEqual(fetched, [
     "https://api.github.com/first",
+    "https://api.github.com/search/issues",
     "https://api.github.com/second",
   ]);
   assert.deepEqual(failureLines(outcome), [
@@ -211,5 +230,9 @@ test("once a REST answer leaves fewer than 1000 calls, the client sends no REST 
   assert.deepEqual(
     outcome.report.skipped.map(({ check: id }) => id),
     ["per-repo", "plan-prunes", "write"],
+  );
+  assert.deepEqual(
+    outcome.report.findings.map(({ key }) => key),
+    ["a|per-repo|s"],
   );
 });
