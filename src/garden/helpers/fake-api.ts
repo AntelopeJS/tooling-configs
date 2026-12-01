@@ -13,6 +13,7 @@ import {
   optStr,
   parseJson,
   str,
+  strings,
   type JsonObject,
   type JsonValue,
 } from "../json.ts";
@@ -45,6 +46,20 @@ export function fixture(name: string): JsonValue {
   );
 }
 
+/** A GraphQL connection page of `size` items from `start`, its cursor the index of the next item. */
+function page<T>(
+  items: readonly T[],
+  start: number,
+  size: number,
+  node: (item: T) => JsonValue,
+): JsonObject {
+  const end = start + size;
+  return {
+    nodes: items.slice(start, end).map(node),
+    pageInfo: { hasNextPage: end < items.length, endCursor: String(end) },
+  };
+}
+
 function withoutQuery(path: string): string {
   return path.split("?")[0];
 }
@@ -53,8 +68,8 @@ function withoutQuery(path: string): string {
 export class FakeApi implements GardenApi {
   readonly writes: WriteCall[] = [];
   readonly requests: string[] = [];
-  /** The variables of each GraphQL query, in order. */
-  readonly queries: JsonObject[] = [];
+  /** Each GraphQL query and its variables, in order. */
+  readonly queries: { query: string; variables: JsonObject }[] = [];
   registryDrift = false;
   private readonly routes = new Map<string, JsonValue | ApiError>();
   private readonly texts = new Map<string, string>();
@@ -63,6 +78,7 @@ export class FakeApi implements GardenApi {
   private readonly lengths = new Map<string, number>();
   private readonly refusals = new Map<string, number>();
   private readonly checkRunAnnotations = new Map<string, JsonValue[]>();
+  private readonly checkSuites = new Map<string, QueueCheck[]>();
 
   route(path: string, body: JsonValue | ApiError): this {
     this.routes.set(path, body);
@@ -147,9 +163,8 @@ export class FakeApi implements GardenApi {
   }
 
   /**
-   * Completed merge-queue runs of ci.yml, then for each check suite its check runs and for each check run its
-   * annotations, served by {@link FakeApi.graphql} under the node id `CR_<id>`. A check run's `annotations_count` is
-   * the length of its annotations. The listing shares its route with
+   * Completed merge-queue runs of ci.yml, then for each check suite its check runs and their annotations, served by
+   * {@link FakeApi.graphql} under the node ids `CS_<suite>` and `CR_<id>`. The listing shares its route with
    * {@link FakeApi.ci}, which the later call replaces.
    */
   mergeQueue(
@@ -161,15 +176,7 @@ export class FakeApi implements GardenApi {
       workflow_runs: runs,
     });
     for (const [suite, checks] of Object.entries(suites)) {
-      this.route(`/repos/AntelopeJS/${name}/check-suites/${suite}/check-runs`, {
-        check_runs: checks.map((check) => ({
-          id: check.id,
-          node_id: `CR_${check.id}`,
-          name: `check ${check.id}`,
-          conclusion: "success",
-          output: { annotations_count: check.annotations.length },
-        })),
-      });
+      this.checkSuites.set(`CS_${suite}`, checks);
       for (const check of checks)
         this.checkRunAnnotations.set(`CR_${check.id}`, check.annotations);
     }
@@ -263,21 +270,29 @@ export class FakeApi implements GardenApi {
     );
   }
 
-  /** Answers a check run's annotations query 100 annotations a page, its cursor the index of the next one. */
-  async graphql(_query: string, variables: JsonObject): Promise<JsonValue> {
-    this.queries.push(variables);
+  /**
+   * Answers a check suites query (variables `ids`) 30 check runs a suite and 100 annotations a check run, or a check
+   * run's annotations query (variable `id`) 100 annotations a page; each cursor is the index of the next item.
+   */
+  async graphql(query: string, variables: JsonObject): Promise<JsonValue> {
+    this.queries.push({ query, variables });
+    const after = Number(optStr(variables, "after") ?? 0);
+    if (Object.hasOwn(variables, "ids"))
+      return {
+        nodes: strings(variables, "ids").map((id) => {
+          const checks = this.checkSuites.get(id) ?? [];
+          return {
+            id,
+            checkRuns: page(checks, after, 30, (check) => ({
+              id: `CR_${check.id}`,
+              annotations: page(check.annotations, 0, 100, (note) => note),
+            })),
+          };
+        }),
+      };
     const notes = this.checkRunAnnotations.get(str(variables, "id"));
     if (notes === undefined) return { node: null };
-    const start = Number(optStr(variables, "after") ?? 0);
-    const end = start + 100;
-    return {
-      node: {
-        annotations: {
-          nodes: notes.slice(start, end),
-          pageInfo: { hasNextPage: end < notes.length, endCursor: String(end) },
-        },
-      },
-    };
+    return { node: { annotations: page(notes, after, 100, (note) => note) } };
   }
 
   async npm(name: string): Promise<JsonValue | undefined> {

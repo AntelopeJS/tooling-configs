@@ -37,7 +37,7 @@ export function run(
   return body;
 }
 
-/** A completed `merge_group` run of ci.yml whose check suite is `checkSuiteId`. */
+/** A completed `merge_group` run of ci.yml whose check suite is `checkSuiteId`, its node id `CS_<checkSuiteId>`. */
 export function queueRun(
   id: number,
   checkSuiteId: number,
@@ -47,6 +47,7 @@ export function queueRun(
     ...run(id, "success", hoursAgo),
     event: "merge_group",
     check_suite_id: checkSuiteId,
+    check_suite_node_id: `CS_${checkSuiteId}`,
   };
 }
 
