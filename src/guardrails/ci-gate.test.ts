@@ -88,7 +88,7 @@ test("the caller needs no hand-written job and one advisory names the aggregator
   assert.equal(syncCi(content).content, content);
 });
 
-test("an aggregator that misses a job is not named and the verdict is, so a sync that names the first aggregator needing ci fails", () => {
+test("an aggregator that misses a job is not named and the check of the verdict is, so a sync that names the first aggregator needing ci or the verdict by its bare id fails", () => {
   const notes = gateNotes(
     workflowWith(
       `${job("e2e")}${usesJob("report", "    needs: e2e\n")}${job("ubuntu", "    needs: [ci, e2e]\n    if: always()\n")}`,
@@ -96,7 +96,10 @@ test("an aggregator that misses a job is not named and the verdict is, so a sync
   );
   assert.equal(notes.length, 1);
   assert.match(notes[0], /jobs e2e, report run beside/);
-  assert.match(notes[0], /\. verdict needs them with ci, so require verdict /);
+  assert.match(
+    notes[0],
+    /\. verdict \/ verdict needs them with ci, so require verdict \/ verdict in the ruleset\.$/,
+  );
 });
 
 test("a workflow whose hand-written jobs are all aggregators gets no advisory, so a sync that reports an empty job list fails", () => {
@@ -114,7 +117,7 @@ test("an aggregator that a failed need would skip is not named and the verdict i
       ),
     ),
     [
-      "Gate: .github/workflows/ci.yml job e2e runs beside the ci caller, so ci / checks passes when it fails. verdict needs it with ci, so require verdict in the ruleset.",
+      "Gate: .github/workflows/ci.yml job e2e runs beside the ci caller, so ci / checks passes when it fails. verdict / verdict needs it with ci, so require verdict / verdict in the ruleset.",
     ],
   );
 });

@@ -111,9 +111,14 @@ function subjects(result: CheckResult): string[] {
     : [];
 }
 
-const ACCEPTED = [["verdict"], ["ci / checks"], ["verdict", "ci / checks"]];
+const ACCEPTED = [
+  ["verdict / verdict"],
+  ["verdict"],
+  ["ci / checks"],
+  ["verdict / verdict", "ci / checks"],
+];
 
-test("a default branch that requires verdict, ci / checks or both from GitHub Actions meets the check, where one that accepts only ci / checks reports a branch that moved to verdict", async () => {
+test("a default branch that requires verdict / verdict, verdict or ci / checks from GitHub Actions meets the check, where one that accepts only verdict or ci / checks reports a branch whose ruleset moved to the check of a synced repository", async () => {
   for (const contexts of ACCEPTED)
     assert.deepEqual(
       subjects(
@@ -125,14 +130,18 @@ test("a default branch that requires verdict, ci / checks or both from GitHub Ac
 });
 
 test("a required verdict from another app or another required context does not meet the check, where one that matches any context lets a foreign status gate the branch", async () => {
-  for (const checks of [requiring(["verdict"], 1), requiring(["checks"])])
+  for (const checks of [
+    requiring(["verdict / verdict"], 1),
+    requiring(["verdict /"]),
+    requiring(["checks"]),
+  ])
     assert.deepEqual(
       subjects(await branchGovernance.run(branchWorld(checks).context())),
       ["main:checks"],
     );
 });
 
-test("Required CI that requires verdict, ci / checks or both raises nothing, where a check that accepts only ci / checks flags the ruleset switch to verdict as drift", async () => {
+test("Required CI that requires verdict / verdict, verdict or ci / checks raises nothing, where a check that accepts only verdict or ci / checks flags the ruleset switch to verdict / verdict as drift", async () => {
   for (const contexts of ACCEPTED)
     assert.deepEqual(
       subjects(

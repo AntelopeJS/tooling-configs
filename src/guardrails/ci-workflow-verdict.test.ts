@@ -19,6 +19,8 @@ interface JobView {
   if?: string;
   with?: Record<string, string | boolean>;
   steps?: unknown[];
+  uses?: string;
+  permissions?: Record<string, string>;
 }
 
 interface WorkflowView {
@@ -55,6 +57,19 @@ function uncovered(text: string): string[] {
     : [...missing, `if: ${verdict.if}`];
 }
 
+const THIN_FIELDS = ["needs", "if", "permissions", "uses", "with"];
+
+/** The `verdict` of the thin caller sync writes, for the jobs it needs. */
+function thinVerdict(needs: string[]): JobView {
+  return {
+    needs,
+    if: "${{ !cancelled() }}",
+    permissions: {},
+    uses: "AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2",
+    with: { needs: "${{ toJSON(needs) }}" },
+  };
+}
+
 const E2E = `  e2e:
     runs-on: ubuntu-latest
     steps:
@@ -86,30 +101,63 @@ test("a caller declares the nightly dispatch input and forwards it to ci-node.ym
   assert.equal(rewrite(rewritten), rewritten);
 });
 
-test("a verdict that misses a repository job needs it after sync and keeps its own steps, so a sync that only adds a missing verdict or rewrites its steps fails", () => {
-  const steps = "    steps:\n      - run: echo own\n";
+test("a verdict that misses a repository job is replaced by the thin call needing it, with its runs-on, timeout and steps gone, so a sync that only adds the missing need or keeps its steps, which a reusable call rejects, fails", () => {
   const partial = `${CI_CALLER}${E2E}`.replace(
     /    if: \$\{\{ !cancelled\(\) \}\}\n[\s\S]*?(?=  e2e:)/,
-    `    runs-on: ubuntu-latest\n${steps}`,
+    "    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: echo own\n",
   );
   assert.notEqual(partial, `${CI_CALLER}${E2E}`);
   const rewritten = rewrite(partial);
   assert.deepEqual(uncovered(rewritten), []);
-  assert.deepEqual(view(rewritten).jobs.verdict.steps, [{ run: "echo own" }]);
+  assert.deepEqual(
+    view(rewritten).jobs.verdict,
+    thinVerdict(["ci", "renovate-sync", "e2e"]),
+  );
   assert.equal(rewrite(rewritten), rewritten);
 });
 
-test("a verdict whose if reads !cancelled() without the expression braces is kept, so a sync that rewrites an equivalent condition on every run fails", () => {
-  const bare = CI_CALLER.replace(
-    "if: ${{ !cancelled() }}",
-    "if: '!cancelled()'",
+test("a verdict with a name, env, runs-on and steps becomes the thin call in the same place, so a sync that keeps the name, which renames the required check, or moves the job to the end fails", () => {
+  const inline = `${CI_CALLER.slice(0, CI_CALLER.indexOf("  verdict:"))}  verdict:
+    name: Gate
+    needs: [renovate-sync, ci]
+    if: \${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      CI: true
+    steps:
+      - run: echo own
+${E2E.replace("  e2e:", "  e2e-after:")}`;
+  const rewritten = rewrite(inline);
+  const { jobs } = view(rewritten);
+  assert.deepEqual(Object.keys(jobs), [
+    "ci",
+    "renovate-sync",
+    "verdict",
+    "e2e-after",
+  ]);
+  assert.deepEqual(
+    jobs.verdict,
+    thinVerdict(["ci", "renovate-sync", "e2e-after"]),
   );
-  assert.notEqual(bare, CI_CALLER);
-  assert.equal(rewrite(bare), bare);
+  assert.equal(rewrite(rewritten), rewritten);
 });
 
-test("a verdict that runs with always() gets if: ${{ !cancelled() }}, so a sync that leaves a cancelled run's verdict waiting for a runner only to fail fails", () => {
+test("a verdict that is already the thin call keeps its needs order, and a rerun on it changes nothing, so a sync that rewrites the order on every run fails", () => {
+  const reordered = CI_CALLER.replace(
+    "needs: [ci, renovate-sync]",
+    "needs: [renovate-sync, ci]",
+  );
+  assert.notEqual(reordered, CI_CALLER);
+  assert.equal(rewrite(reordered), reordered);
+  assert.deepEqual(
+    Object.keys(view(CI_CALLER).jobs.verdict).toSorted(),
+    THIN_FIELDS.toSorted(),
+  );
+});
+
+test("a verdict whose if is not exactly ${{ !cancelled() }}, braces left out included, gets it, so a sync that leaves a cancelled run's verdict waiting for a runner only to fail fails", () => {
   for (const condition of [
+    "'!cancelled()'",
     "${{ always() }}",
     "always()",
     "${{ success() }}",

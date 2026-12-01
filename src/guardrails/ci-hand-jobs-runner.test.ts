@@ -7,10 +7,14 @@ import { jobsOf, syncCi, workflowWith } from "./helpers/ci-text.ts";
 import { resolve } from "./helpers/runner-expression.ts";
 
 const LINUX =
+  "${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}";
+const OLD_LINUX =
   "${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}";
 const WINDOWS =
   "${{ vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025') }}";
 const MATRIX =
+  "${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025')) || (vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404')) }}";
+const OLD_MATRIX =
   "${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025')) || (vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404')) }}";
 
 function runnerOf(runsOn: string): string | undefined {
@@ -80,6 +84,65 @@ test("each expression picks GitHub's runner for a public repository, Blacksmith 
       `${os} override`,
     );
   }
+});
+
+test("the Linux expression of an earlier sync, without the private variable, maps to the current one and the Windows one stays, so a runsOnFor that keeps the old Linux expression, or reads it as unresolved, fails", () => {
+  assert.notEqual(OLD_LINUX, LINUX);
+  assert.equal(runsOnFor(OLD_LINUX), LINUX);
+  assert.equal(runsOnFor(LINUX), LINUX);
+  assert.equal(runsOnFor(WINDOWS), WINDOWS);
+  const once = runnerOf(OLD_LINUX);
+  assert.equal(once, LINUX);
+  assert.equal(runnerOf(once ?? ""), LINUX);
+});
+
+test("a matrix ternary an earlier sync wrote with the old Linux choice migrates to the current one and a second run changes nothing, so a SIMPLE_TERNARY that accepts only the new Linux choice leaves the job on the old expression with a Runner advisory", () => {
+  const text = syncCi(
+    workflowWith(
+      `  test:\n    runs-on: ${OLD_MATRIX}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-latest]\n    steps:\n      - run: pnpm test\n`,
+    ),
+  );
+  assert.equal(jobsOf(text.content).test["runs-on"], MATRIX);
+  assert.deepEqual(
+    text.advisories.filter((note) => note.startsWith("Runner:")),
+    [],
+  );
+  assert.equal(syncCi(text.content).content, text.content);
+});
+
+test("a private repository takes RUNNER_CI_PRIVATE for Linux when it is set and Blacksmith when it is not, and Windows has no such variable, so an expression that ignores it or applies it to Windows fails", () => {
+  for (const visibility of ["private", "internal", undefined]) {
+    assert.equal(
+      resolve(LINUX, {
+        visibility,
+        vars: { RUNNER_CI_PRIVATE: "private-pool" },
+      }),
+      "private-pool",
+      `${visibility} set`,
+    );
+    assert.equal(
+      resolve(WINDOWS, {
+        visibility,
+        vars: { RUNNER_CI_PRIVATE: "private-pool" },
+      }),
+      "blacksmith-2vcpu-windows-2025",
+      `${visibility} windows`,
+    );
+  }
+  assert.equal(
+    resolve(LINUX, {
+      visibility: "public",
+      vars: { RUNNER_CI_PRIVATE: "private-pool" },
+    }),
+    "ubuntu-latest",
+  );
+  assert.equal(
+    resolve(LINUX, {
+      visibility: "private",
+      vars: { RUNNER_CI: "own", RUNNER_CI_PRIVATE: "private-pool" },
+    }),
+    "own",
+  );
 });
 
 test("a literal label or a vars-and-literals chain maps to the expression of its OS and a macOS or Arm label to none, so an implementation that maps every label to Linux or keeps a Blacksmith literal fails", () => {
@@ -154,9 +217,9 @@ test("the expression an earlier sync wrote with another Blacksmith label becomes
   assert.equal(syncCi(once.content).content, once.content);
 });
 
-test("a job that calls a workflow keeps its fields and the verdict gets the Linux expression, so an implementation that rewrites job-level uses or leaves the verdict on a literal fails", () => {
+test("a job that calls a workflow keeps its fields and the verdict calls ci-verdict.yml with no runner, so an implementation that gives a reusable call a runs-on or rewrites job-level uses fails", () => {
   const text = syncCi(workflowWith("")).content;
-  assert.equal(jobsOf(text).verdict["runs-on"], LINUX);
+  assert.equal(jobsOf(text).verdict["runs-on"], undefined);
   assert.equal(jobsOf(text).ci["runs-on"], undefined);
   assert.equal(syncCi(text).content, text);
 });

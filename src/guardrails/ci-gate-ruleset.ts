@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 
-const GATE_ADVISORY = /^Gate: .* so require (\S+) in the ruleset\.$/;
+const GATE_ADVISORY = /^Gate: .* so require (.+?) in the ruleset\.$/;
 
 const REQUIRED_CONTEXTS_QUERY =
   '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context';

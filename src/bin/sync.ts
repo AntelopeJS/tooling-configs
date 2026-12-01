@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 
 import { runCli } from "../guardrails/cli.ts";
-import { CI_PATH, REQUIRED_CONTEXTS } from "../guardrails/ci-workflow.ts";
+import { CI_PATH, SYNCED_CONTEXTS } from "../guardrails/ci-workflow.ts";
 import {
   dropRequiredGates,
   readRequiredContexts,
@@ -96,7 +96,7 @@ function init(): number {
     );
   else
     process.stdout.write(
-      `Commit and push to the default branch so ${REQUIRED_CONTEXTS.join(" and ")} are reported.\n`,
+      `Commit and push to the default branch so ${SYNCED_CONTEXTS.join(" and ")} are reported.\n`,
     );
   const cleanup = result.branchCleanup;
   if (cleanup.kind === "enabled")
