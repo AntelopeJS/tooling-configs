@@ -36,13 +36,13 @@ import {
 
 export const ORG = "AntelopeJS";
 
-/** Check suites a {@link SUITE_ANNOTATIONS} query reads; with 30 check runs each it costs 8 GraphQL points. */
-const SUITES_PER_QUERY = 25;
+/** Check suites a {@link SUITE_ANNOTATIONS} query reads: about 5 GraphQL points, and 25 suites of 46 check runs exceed GitHub's resource limits. */
+const SUITES_PER_QUERY = 10;
 const SUITE_ANNOTATIONS = `query ($ids: [ID!]!, $after: String) {
   nodes(ids: $ids) {
     ... on CheckSuite {
       id
-      checkRuns(first: 30, after: $after, filterBy: { checkType: ALL }) {
+      checkRuns(first: 50, after: $after, filterBy: { checkType: ALL }) {
         nodes {
           id
           annotations(first: 100) {

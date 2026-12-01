@@ -271,7 +271,7 @@ export class FakeApi implements GardenApi {
   }
 
   /**
-   * Answers a check suites query (variables `ids`) 30 check runs a suite and 100 annotations a check run, or a check
+   * Answers a check suites query (variables `ids`) 50 check runs a suite and 100 annotations a check run, or a check
    * run's annotations query (variable `id`) 100 annotations a page; each cursor is the index of the next item.
    */
   async graphql(query: string, variables: JsonObject): Promise<JsonValue> {
@@ -283,7 +283,7 @@ export class FakeApi implements GardenApi {
           const checks = this.checkSuites.get(id) ?? [];
           return {
             id,
-            checkRuns: page(checks, after, 30, (check) => ({
+            checkRuns: page(checks, after, 50, (check) => ({
               id: `CR_${check.id}`,
               annotations: page(check.annotations, 0, 100, (note) => note),
             })),

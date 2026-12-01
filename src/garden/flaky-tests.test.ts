@@ -134,8 +134,8 @@ test("only a warning titled exactly Flaky test is a finding, so a check that mat
   assert.deepEqual(findings(await flakyTests.run(api.context())), []);
 });
 
-test("check runs and annotations of 30 merge-queue runs cost the one REST listing and two GraphQL queries of at most 25 check suites, so a check that reads a check suite over REST or sends a query per suite fails", async () => {
-  const runs = Array.from({ length: 30 }, (_, index) =>
+test("check runs and annotations of 12 merge-queue runs cost the one REST listing and two GraphQL queries of at most 10 check suites, so a check that reads a check suite over REST or sends a query per suite fails", async () => {
+  const runs = Array.from({ length: 12 }, (_, index) =>
     queueRun(index + 1, 100 + index, 5),
   );
   const suites = Object.fromEntries(
@@ -153,22 +153,22 @@ test("check runs and annotations of 30 merge-queue runs cost the one REST listin
   const api = new FakeApi()
     .org([{ name: "mongodb" }])
     .mergeQueue("mongodb", runs, suites);
-  assert.equal(findings(await flakyTests.run(api.context())).length, 30);
+  assert.equal(findings(await flakyTests.run(api.context())).length, 12);
   assert.deepEqual(
     api.requests.filter((path) => path.startsWith("/repos/")),
     [`${RUNS}?event=merge_group&status=completed&created=%3E%3D2026-10-14`],
   );
   assert.deepEqual(
     api.queries.map(({ variables }) => strings(variables, "ids").length),
-    [25, 5],
+    [10, 2],
   );
 });
 
-test("a check suite with more than 30 check runs is read page by page, so a check that reads only its first 30 check runs fails", async () => {
-  const checks = Array.from({ length: 31 }, (_, index) => ({
+test("a check suite with more than 50 check runs is read page by page, so a check that reads only its first 50 check runs fails", async () => {
+  const checks = Array.from({ length: 51 }, (_, index) => ({
     id: 100 + index,
     annotations:
-      index === 30 ? [flakyAnnotation("mongodb", "src/a.test.ts")] : [],
+      index === 50 ? [flakyAnnotation("mongodb", "src/a.test.ts")] : [],
   }));
   const api = new FakeApi()
     .org([{ name: "mongodb" }])
