@@ -199,6 +199,32 @@ function publishedSpec(spec: string, local: Version): string {
   return range;
 }
 
+/** Whether `bounds` admit `version`, when both are known. */
+function admits(
+  bounds: Bounds | undefined,
+  version: Version | undefined,
+): boolean {
+  return (
+    bounds !== undefined &&
+    version !== undefined &&
+    compareVersions(version, bounds.floor) >= 0 &&
+    compareVersions(version, bounds.ceiling) < 0
+  );
+}
+
+/** The tilde to rewrite a non-workspace spec to, or `undefined` for a range that admits `local` but spans more than its minor, which only a person may narrow. */
+function rewrite(
+  spec: string,
+  bounds: Bounds | undefined,
+  capped: boolean,
+  local: Version | undefined,
+): string | undefined {
+  if (!capped && admits(bounds, local)) return undefined;
+  const floor =
+    (capped ? bounds?.floor : local) ?? bounds?.floor ?? readFloor(spec);
+  return floor && tildeRange(floor);
+}
+
 /**
  * The violation of one `@antelopejs/*` entry, if any. A `workspace:` spec is
  * judged as pnpm publishes it, and skipped in a private manifest, which is
@@ -226,13 +252,9 @@ function checkEntry(
   const bounds = readBounds(published.trim());
   const capped = isCapped(bounds, localVersion);
   if (capped && TILDE.test(published.trim())) return undefined;
-  const floor =
-    (capped ? bounds?.floor : localVersion) ??
-    bounds?.floor ??
-    readFloor(published);
   const expected = workspace
     ? TILDE_WORKSPACE_SPEC
-    : floor && tildeRange(floor);
+    : rewrite(published, bounds, capped, localVersion);
   const sameReleases = !workspace && capped;
   return {
     field,
