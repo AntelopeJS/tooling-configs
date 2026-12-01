@@ -4,6 +4,8 @@ import { noUnknownTypeAliasesRule } from "./no-unknown-type-aliases.ts";
 
 const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
 const error = { messageId: "unknownAlias" };
+const message =
+	"Type alias `Alias` hides `unknown`. Keep `unknown` explicit at the parsing boundary; otherwise use the parsed owner type.";
 
 tester.run("anti-slop/no-unknown-type-aliases", noUnknownTypeAliasesRule, {
 	valid: [
@@ -13,7 +15,11 @@ tester.run("anti-slop/no-unknown-type-aliases", noUnknownTypeAliasesRule, {
 		"type Box<T> = { readonly value: T }; type Payload = Box<unknown>;",
 	],
 	invalid: [
-		{ code: "type Alias = unknown;", errors: [error] },
+		{
+			name: "the message names only the boundary the rule accepts, caught by a message that offers a `cause` exception the rule lacks",
+			code: "type Alias = unknown;",
+			errors: [{ message }],
+		},
 		{ code: "type Current = unknown;", errors: [error] },
 		{ code: "type UnknownValue = unknown; type Alias = UnknownValue;", errors: [error, error] },
 		{ code: "type Payload = string | unknown;", errors: [error] },

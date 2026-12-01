@@ -18,6 +18,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { resolveRevision, trackedManifests } from "./files.ts";
 import { parseManifest, type Manifest } from "./package.ts";
 import {
+  countOf,
   countSuppressions,
   revisionSuppressions,
   type SuppressionCounts,
@@ -266,8 +267,8 @@ function countRows(base: SuppressionCounts, head: SuppressionCounts) {
     ["Lint suppressions, all rules", total(base), total(head)],
     ...rules.map((rule) => [
       `Lint suppressions, \`${rule}\``,
-      base.rules[rule] ?? 0,
-      head.rules[rule] ?? 0,
+      countOf(base.rules, rule),
+      countOf(head.rules, rule),
     ]),
     ["`@ts-expect-error`", base.tsExpectError, head.tsExpectError],
     ["`@ts-ignore`", base.tsIgnore, head.tsIgnore],

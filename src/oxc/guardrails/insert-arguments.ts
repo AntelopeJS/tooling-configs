@@ -103,6 +103,28 @@ function keyValue(node: ESTree.Expression): ESTree.Expression {
   return current;
 }
 
+/** The member a key reads, itself or through a name bound once and never reassigned: `handles.tenantId` for `tenantId` in `const tenantId = handles.tenantId`. */
+export function keyMember(
+  source: SourceCode,
+  key: ESTree.Expression,
+): ESTree.MemberExpression | null {
+  const value = keyValue(key);
+  if (value.type === "MemberExpression") return value;
+  if (value.type !== "Identifier") return null;
+  const variable = resolveVariable(source, value);
+  const [definition] = variable?.defs ?? [];
+  const init =
+    variable?.defs.length === 1 &&
+    definition?.node.type === "VariableDeclarator" &&
+    !variable.references.some(
+      (reference) => reference.isWrite() && !reference.init,
+    )
+      ? definition.node.init
+      : null;
+  const bound = init === null ? null : keyValue(init);
+  return bound?.type === "MemberExpression" ? bound : null;
+}
+
 /** The `_id` an inserted object literal takes from a name or a member, such as `tenantId` or `creditNote.id`, which another request can hold too. */
 export function naturalKey(
   source: SourceCode,

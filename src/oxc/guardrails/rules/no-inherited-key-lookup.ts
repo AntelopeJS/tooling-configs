@@ -421,7 +421,13 @@ export const noInheritedKeyLookupRule = defineRule({
         isKnownKey(key, table, context.sourceCode) ||
         !(
           openTable ||
-          isUnnarrowedStringKey(node, object, key, environment.source) ||
+          isUnnarrowedStringKey(
+            node,
+            object,
+            key,
+            environment.source,
+            context.filename,
+          ) ||
           (isModuleLiteralTable(object, environment.source) &&
             isOpenStringParameter(key, environment.source, context.filename))
         )

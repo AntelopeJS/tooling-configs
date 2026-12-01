@@ -39,6 +39,7 @@ import {
   naturalKey,
 } from "../insert-arguments.ts";
 import { memberName } from "../shared.ts";
+import { isStoredFresh } from "../stored-ids.ts";
 import { callersPassFresh, importedInserts } from "../workspace-calls.ts";
 import { argumentParameters } from "../../anti-slop/shared/function-parameters.ts";
 
@@ -335,6 +336,14 @@ interface Carried {
 /** How many times a self-calling function is entered on one walk: twice, so a caller that guards only the root table still meets the derived table the recursion hands down. */
 const RECURSION_DEPTH = 2;
 
+/** Whether no other writer can hold the key: a `randomUUID()` or a name bound to one, or a member that only ever stores one. */
+function isFreshKey(facts: Facts, key: ESTree.Expression): boolean {
+  return (
+    isFreshValue(facts.source, key) ||
+    isStoredFresh(facts.source, facts.filename, key)
+  );
+}
+
 /** Whether a keyed insert can run with a key another writer may hold and no catch around it: from a function no guarded call of this file alone reaches, unless every caller in the workspace passes a fresh `randomUUID()`. */
 function isExposed(
   facts: Facts,
@@ -347,7 +356,7 @@ function isExposed(
     return false;
   const marker = `${target.receiver}\0${key === null ? "" : facts.text(key)}`;
   const visited = seen.get(scope) ?? new Set<string>();
-  if ((key !== null && isFreshValue(facts.source, key)) || visited.has(marker))
+  if ((key !== null && isFreshKey(facts, key)) || visited.has(marker))
     return false;
   visited.add(marker);
   seen.set(scope, visited);

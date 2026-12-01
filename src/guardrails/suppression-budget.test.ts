@@ -90,6 +90,18 @@ test("a suppression over its ceiling fails with its file:line and the fix; remov
   );
 });
 
+test("a directive disabling a rule named like an Object.prototype member counts against a ceiling of 0 (fails when the ceiling lookup answers the inherited member)", (t) => {
+  const root = budgetRepo(t);
+  put(
+    root,
+    "src/proto.ts",
+    "// oxlint-disable-next-line constructor -- a rule named like a prototype member\nexport const proto = 1;\n",
+  );
+  const result = bin(root, "suppressions");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /lint rule `constructor`: 1 exceeds ceiling 0\./);
+});
+
 test("renaming a file keeps its suppressions in the staged and the full check", (t) => {
   const root = budgetRepo(t);
   git(root, ["mv", "src/routes.ts", "src/router.ts"]);

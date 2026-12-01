@@ -4,7 +4,11 @@ import { join } from "node:path";
 
 import { coveredLimits } from "./config-scopes.ts";
 import { isAgentFile, resolveRevision } from "./files.ts";
-import { countSuppressions, revisionSuppressions } from "./suppressions.ts";
+import {
+  countOf,
+  countSuppressions,
+  revisionSuppressions,
+} from "./suppressions.ts";
 import type { SuppressionCounts } from "./suppressions.ts";
 import {
   parseBudget,
@@ -164,9 +168,9 @@ export function raisedCeilings(root: string, revision: string): string[] {
   for (const rule of Object.keys(current.rules))
     compare(
       `lint rule \`${rule}\``,
-      base.rules[rule] ?? 0,
-      current.rules[rule],
-      room.rules[rule],
+      countOf(base.rules, rule),
+      countOf(current.rules, rule),
+      countOf(room.rules, rule),
     );
   if (base.config !== undefined && current.config !== undefined) {
     const covered = coveredLimits(base.config, current.config);

@@ -61,6 +61,36 @@ test("a ceiling raised by hand fails against the base even within the budget, a 
   assert.equal(removed.status, 0, removed.stderr);
 });
 
+test("a new ceiling for a rule named like an Object.prototype member counts as a raise from 0 (fails when the base lookup answers the inherited member)", (t) => {
+  const root = testRepo(t);
+  linkOxlint(root);
+  put(root, "src/a.ts", "export const clean = true;\n");
+  put(root, "guardrails.suppressions.json", budget(undefined));
+  commit(root);
+  put(
+    root,
+    "src/a.ts",
+    "// oxlint-disable-next-line constructor -- a rule named like a prototype member\nexport const clean = true;\n",
+  );
+  put(
+    root,
+    "guardrails.suppressions.json",
+    formatBudget({
+      rules: { constructor: 1 },
+      tsExpectError: 0,
+      tsIgnore: 0,
+      safety: 0,
+    }),
+  );
+  commit(root);
+  const raised = bin(root, "suppressions", ["--base", "HEAD~1"]);
+  assert.equal(raised.status, 1);
+  assert.match(
+    raised.stderr,
+    /raises lint rule `constructor` from 0 on the base to 1\./,
+  );
+});
+
 test("--update drops a key that suppresses nothing, which the base comparison accepts, and keeps one that still does", (t) => {
   const root = testRepo(t);
   linkOxlint(root);

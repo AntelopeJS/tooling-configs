@@ -1,4 +1,4 @@
-import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
 import ts from "../../typescript6.ts";
 
 import { resolveVariable, unwrapExpression } from "./local-types.ts";
@@ -71,13 +71,81 @@ function isPlainStringAnnotation(type: ESTree.TSType): boolean {
   );
 }
 
-/** A key read from a parameter or variable annotated `string`, `string | undefined` or `string | null`, whatever the table it reads. */
-function isDeclaredStringKey(key: ESTree.Node, source: SourceCode): boolean {
+const PLAIN_STRING =
+  ts.TypeFlags.String | ts.TypeFlags.Undefined | ts.TypeFlags.Null;
+
+/** Whether `type` is `string`, alone or with `undefined` or `null`. */
+function isPlainStringType(type: ts.Type): boolean {
+  const members = type.isUnion() ? type.types : [type];
+  return (
+    members.some((member) => (member.flags & ts.TypeFlags.String) !== 0) &&
+    members.every((member) => (member.flags & PLAIN_STRING) !== 0)
+  );
+}
+
+/** Whether a destructured binding sits in a parameter or variable pattern that carries a type annotation, as `name` in `([name, config]: Entry)`. */
+function isInAnnotatedPattern(name: ESTree.Node): boolean {
+  for (let node = name.parent; node !== null; node = node.parent) {
+    if (
+      (node.type === "ArrayPattern" || node.type === "ObjectPattern") &&
+      node.typeAnnotation != null
+    )
+      return true;
+    if (
+      node.type !== "ArrayPattern" &&
+      node.type !== "ObjectPattern" &&
+      node.type !== "Property" &&
+      node.type !== "AssignmentPattern" &&
+      node.type !== "RestElement"
+    )
+      return false;
+  }
+  return false;
+}
+
+/** Whether the program of the file's tsconfig declares the key `string`, `string | undefined` or `string | null`: the symbol a destructured name or a member names, never the type narrowed at the read. */
+function typedKeyIsString(
+  key: ESTree.Node,
+  source: SourceCode,
+  filename: string,
+): boolean {
+  const linted = lintedSource(filename, source.text);
+  const typed = linted && typedFile(filename, linted.text);
+  if (linted === undefined || typed === undefined) return false;
+  const [start, end] = key.range;
+  const range = {
+    range: [start + linted.offset, end + linted.offset],
+  } as const;
+  const name =
+    key.type === "MemberExpression"
+      ? nodeAt(typed.sourceFile, range, ts.isPropertyAccessExpression)?.name
+      : nodeAt(typed.sourceFile, range, ts.isIdentifier);
+  const symbol = name && typed.checker.getSymbolAtLocation(name);
+  return (
+    symbol !== undefined &&
+    isPlainStringType(typed.checker.getTypeOfSymbol(symbol))
+  );
+}
+
+/** A key declared `string`, `string | undefined` or `string | null`, whatever the table it reads: an annotated parameter or variable, a name destructured under an annotation, or a member whose property is declared so. */
+function isDeclaredStringKey(
+  key: ESTree.Node,
+  source: SourceCode,
+  filename: string,
+): boolean {
+  if (key.type === "MemberExpression")
+    return (
+      !key.computed &&
+      key.property.type === "Identifier" &&
+      typedKeyIsString(key, source, filename)
+    );
   if (key.type !== "Identifier") return false;
   const [definition] = resolveVariable(source, key)?.defs ?? [];
   if (definition?.type !== "Parameter" && definition?.type !== "Variable")
     return false;
   const name = definition.name;
+  if (name.type === "Identifier" && isInAnnotatedPattern(name))
+    return typedKeyIsString(key, source, filename);
   const annotation =
     name.type === "Identifier" && "typeAnnotation" in name
       ? name.typeAnnotation?.typeAnnotation
@@ -85,30 +153,32 @@ function isDeclaredStringKey(key: ESTree.Node, source: SourceCode): boolean {
   return annotation != null && isPlainStringAnnotation(annotation);
 }
 
-/** The key variable a narrowing call must take, and the source that resolves its arguments. */
-interface KeyBinding {
-  variable: Variable;
-  source: SourceCode;
+/** Whether a call argument is the key: the same variable, or the same member text. */
+type KeyMatch = (argument: ESTree.Node) => boolean;
+
+function keyMatch(key: ESTree.Node, source: SourceCode): KeyMatch {
+  if (key.type !== "Identifier") {
+    const text = source.getText(key);
+    return (argument) => source.getText(argument) === text;
+  }
+  const variable = resolveVariable(source, key);
+  return (argument) =>
+    argument.type === "Identifier" &&
+    variable !== null &&
+    resolveVariable(source, argument) === variable;
 }
 
-/** A call that takes the key variable as an argument, alone or on either side of `&&`. */
-function callsWithKey(test: ESTree.Node, key: KeyBinding): boolean {
+/** A call that takes the key as an argument, alone or on either side of `&&`. */
+function callsWithKey(test: ESTree.Node, key: KeyMatch): boolean {
   if (test.type === "ParenthesizedExpression")
     return callsWithKey(test.expression, key);
   if (test.type === "LogicalExpression" && test.operator === "&&")
     return callsWithKey(test.left, key) || callsWithKey(test.right, key);
-  return (
-    test.type === "CallExpression" &&
-    test.arguments.some(
-      (argument) =>
-        argument.type === "Identifier" &&
-        resolveVariable(key.source, argument) === key.variable,
-    )
-  );
+  return test.type === "CallExpression" && test.arguments.some(key);
 }
 
 /** Whether a call on `key` decides a conditional, `if` or `&&` whose branch holds `node`, as in `isLevelName(level) ? map[level] : fallback`. */
-function isNarrowedByCall(node: ESTree.Node, key: KeyBinding): boolean {
+function isNarrowedByCall(node: ESTree.Node, key: KeyMatch): boolean {
   let child = node;
   let parent: ESTree.Node | null = node.parent;
   while (parent !== null) {
@@ -135,17 +205,12 @@ export function isUnnarrowedStringKey(
   object: ESTree.Expression,
   key: ESTree.Node,
   source: SourceCode,
+  filename: string,
 ): boolean {
-  if (
-    key.type !== "Identifier" ||
-    source.getText(object) === "Object.prototype" ||
-    !isDeclaredStringKey(key, source)
-  )
-    return false;
-  const variable = resolveVariable(source, key);
   return (
-    variable !== null &&
-    !isNarrowedByCall(node, { variable, source }) &&
+    source.getText(object) !== "Object.prototype" &&
+    isDeclaredStringKey(key, source, filename) &&
+    !isNarrowedByCall(node, keyMatch(key, source)) &&
     !isNullPrototypeTable(object, source)
   );
 }
