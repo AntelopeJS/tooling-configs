@@ -8,6 +8,7 @@ import { runCliAsync } from "../guardrails/cli.ts";
 import {
   checkConsumers,
   discoverConsumers,
+  enclosingNodeModules,
   packTarball,
   reportLines,
 } from "./consumers.ts";
@@ -34,6 +35,11 @@ async function lintConsumers(): Promise<number> {
     : discovered;
   const root = fileURLToPath(new URL("../..", import.meta.url));
   const dir = resolve(values.dir);
+  const stray = enclosingNodeModules(dir);
+  if (stray !== undefined)
+    throw new Error(
+      `${stray} would leak its packages into every consumer's typecheck and lint, which their CI checkouts do not have. Pass a --dir with no node_modules in it or above it.`,
+    );
   const lock = join(dir, ".lock");
   mkdirSync(dir, { recursive: true });
   try {
