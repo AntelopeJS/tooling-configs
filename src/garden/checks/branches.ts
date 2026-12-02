@@ -1,6 +1,7 @@
 import type { GardenApi } from "../api.ts";
 import { perRepo, type Check } from "../check.ts";
 import { GardenContext, ORG, type GardenRepo } from "../context.ts";
+import type { BranchHistory } from "../graph.ts";
 import type { Branch, PullRequest } from "../decode.ts";
 import { finding, type Finding, type Prune } from "../types.ts";
 
@@ -17,53 +18,43 @@ const ASSET_PREFIX = "assets/";
 /** Why a branch stays or goes; only `prune` verdicts are ever deleted. */
 type Verdict = { kind: "keep" } | { kind: "prune"; reason: string };
 
-/** What the classifier needs to know about one branch, read once per branch. */
-interface BranchFacts {
-  branch: Branch;
-  defaultBranch: string;
-  /** Open pull requests of the repository, from any head. */
-  open: readonly PullRequest[];
-  /** Closed and merged pull requests whose head is this branch of this repository, read only past the keep rules. */
-  closed: () => Promise<readonly PullRequest[]>;
-  /** Tip commit time, read only when the earlier rules did not decide. */
-  tipTime: () => Promise<number>;
-  now: number;
-  repo: string;
-}
-
 function day(time: number): string {
   return new Date(time).toISOString().slice(0, 10);
 }
 
-function hasOpenPull(facts: BranchFacts): boolean {
-  const { branch, open, repo } = facts;
-  return open.some(
-    (pull) =>
-      pull.base === branch.name ||
-      (pull.head === branch.name && pull.headRepo === `${ORG}/${repo}`),
-  );
-}
-
-/** Decides one branch: the default, `next`, `develop`, protected, `assets/*` and open-PR branches always stay. */
-async function classify(facts: BranchFacts): Promise<Verdict> {
-  const { branch, defaultBranch, closed, now } = facts;
-  if (
-    branch.name === defaultBranch ||
+/** The default, `next`, `develop`, protected, `assets/*` and open-PR branches always stay, unread. */
+function isKept(
+  branch: Branch,
+  repo: GardenRepo,
+  open: readonly PullRequest[],
+): boolean {
+  return (
+    branch.name === repo.defaultBranch ||
     INTEGRATION_BRANCHES.includes(branch.name) ||
     branch.protected ||
     branch.name.startsWith(ASSET_PREFIX) ||
-    hasOpenPull(facts)
-  )
-    return { kind: "keep" };
-  const done = (await closed()).find((pull) => pull.headSha === branch.sha);
+    open.some(
+      (pull) =>
+        pull.base === branch.name ||
+        (pull.head === branch.name && pull.headRepo === `${ORG}/${repo.name}`),
+    )
+  );
+}
+
+/** Decides a branch past the keep rules from its closed pull requests and tip commit time. */
+function classify(
+  branch: Branch,
+  history: BranchHistory,
+  now: number,
+): Verdict {
+  const done = history.closed.find((pull) => pull.headSha === branch.sha);
   if (done !== undefined)
     return {
       kind: "prune",
       reason: `${done.merged ? "merged" : "closed"} PR #${done.number}`,
     };
-  const tip = await facts.tipTime();
-  return now - tip >= INACTIVE_DAYS * DAY
-    ? { kind: "prune", reason: `no commit since ${day(tip)}` }
+  return now - history.tipTime >= INACTIVE_DAYS * DAY
+    ? { kind: "prune", reason: `no commit since ${day(history.tipTime)}` }
     : { kind: "keep" };
 }
 
@@ -76,25 +67,14 @@ async function prunable(
     context.openPulls(repo),
   ]);
   const now = context.api.now().getTime();
-  const prunes: Prune[] = [];
-  for (const branch of branches) {
-    const verdict = await classify({
-      branch,
-      defaultBranch: repo.defaultBranch,
-      open,
-      closed: () => context.closedPulls(repo, branch.name),
-      tipTime: () => context.commitTime(repo, branch.sha),
-      now,
-      repo: repo.name,
-    });
-    if (verdict.kind === "prune")
-      prunes.push({
-        repo: repo.name,
-        branch: branch.name,
-        reason: verdict.reason,
-      });
-  }
-  return prunes;
+  const candidates = branches.filter((branch) => !isKept(branch, repo, open));
+  const histories = await context.branchHistory(repo, candidates);
+  return candidates.flatMap((branch, index) => {
+    const verdict = classify(branch, histories[index], now);
+    return verdict.kind === "prune"
+      ? [{ repo: repo.name, branch: branch.name, reason: verdict.reason }]
+      : [];
+  });
 }
 
 function report(repo: GardenRepo, prunes: readonly Prune[]): Finding[] {

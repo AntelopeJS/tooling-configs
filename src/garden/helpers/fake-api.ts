@@ -9,7 +9,10 @@ import {
 } from "../api.ts";
 import { GardenContext } from "../context.ts";
 import {
+  child,
   isObject,
+  list,
+  object,
   optStr,
   parseJson,
   str,
@@ -30,6 +33,12 @@ export interface WriteCall {
 export interface QueueCheck {
   id: number;
   annotations: JsonValue[];
+}
+
+export interface GraphqlCall {
+  query: string;
+  operation: string;
+  variables: JsonObject;
 }
 
 export interface RepoSpec {
@@ -68,8 +77,8 @@ function withoutQuery(path: string): string {
 export class FakeApi implements GardenApi {
   readonly writes: WriteCall[] = [];
   readonly requests: string[] = [];
-  /** Each GraphQL query and its variables, in order. */
-  readonly queries: { query: string; variables: JsonObject }[] = [];
+  /** Each GraphQL query, its operation name (empty when unnamed) and its variables, in order. */
+  readonly queries: GraphqlCall[] = [];
   registryDrift = false;
   private readonly routes = new Map<string, JsonValue | ApiError>();
   private readonly texts = new Map<string, string>();
@@ -79,6 +88,7 @@ export class FakeApi implements GardenApi {
   private readonly refusals = new Map<string, number>();
   private readonly checkRunAnnotations = new Map<string, JsonValue[]>();
   private readonly checkSuites = new Map<string, QueueCheck[]>();
+  private readonly truncated = new Set<string>();
 
   route(path: string, body: JsonValue | ApiError): this {
     this.routes.set(path, body);
@@ -87,6 +97,12 @@ export class FakeApi implements GardenApi {
 
   file(path: string, content: string): this {
     this.texts.set(path, content);
+    return this;
+  }
+
+  /** Makes GraphQL answer the file's text cut short and flagged truncated, as it does for a large blob. */
+  truncate(path: string): this {
+    this.truncated.add(path);
     return this;
   }
 
@@ -214,6 +230,10 @@ export class FakeApi implements GardenApi {
 
   private lookup(path: string): JsonValue {
     this.requests.push(path);
+    return this.routed(path);
+  }
+
+  private routed(path: string): JsonValue {
     const body = this.routes.get(path) ?? this.routes.get(withoutQuery(path));
     if (body === undefined) throw new ApiError(404, `GET ${path}: HTTP 404`);
     if (body instanceof ApiError) throw body;
@@ -271,11 +291,14 @@ export class FakeApi implements GardenApi {
   }
 
   /**
-   * Answers a check suites query (variables `ids`) 50 check runs a suite and 100 annotations a check run, or a check
+   * Answers a named query from the same recorded answers the Gardener's REST reads use, a check suites query (variables `ids`) 50 check runs a suite and 100 annotations a check run, or a check
    * run's annotations query (variable `id`) 100 annotations a page; each cursor is the index of the next item.
    */
   async graphql(query: string, variables: JsonObject): Promise<JsonValue> {
-    this.queries.push({ query, variables });
+    const operation = /query (\w+)/.exec(query)?.[1] ?? "";
+    this.queries.push({ query, operation, variables });
+    const answer = ANSWERS.get(operation);
+    if (answer !== undefined) return answer(this, variables);
     const after = Number(optStr(variables, "after") ?? 0);
     if (Object.hasOwn(variables, "ids"))
       return {
@@ -293,6 +316,25 @@ export class FakeApi implements GardenApi {
     const notes = this.checkRunAnnotations.get(str(variables, "id"));
     if (notes === undefined) return { node: null };
     return { node: { annotations: page(notes, after, 100, (note) => note) } };
+  }
+
+  /** The text of a file at a ref, or null where none is recorded. */
+  blob(name: string, expression: string): JsonValue {
+    const at = expression.indexOf(":");
+    const path = `/repos/AntelopeJS/${name}/contents/${expression.slice(at + 1)}`;
+    const text =
+      this.texts.get(
+        `${path}?ref=${encodeURIComponent(expression.slice(0, at))}`,
+      ) ?? this.texts.get(path);
+    if (text === undefined) return null;
+    return this.truncated.has(path)
+      ? { text: text.slice(0, 10), isTruncated: true }
+      : { text, isTruncated: false };
+  }
+
+  /** A route's recorded REST answer, which a GraphQL answer is built from. */
+  recorded(path: string): JsonValue {
+    return this.routed(path);
   }
 
   async npm(name: string): Promise<JsonValue | undefined> {
@@ -341,3 +383,119 @@ export function zip(name: string, content: string, deflate = true): Uint8Array {
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([local, label, data, central, label, end]);
 }
+
+function indexed(variables: JsonObject, prefix: string): string[] {
+  const values: string[] = [];
+  for (let index = 0; Object.hasOwn(variables, `${prefix}${index}`); index++)
+    values.push(str(variables, `${prefix}${index}`));
+  return values;
+}
+
+function restPull(value: JsonValue): JsonValue {
+  const source = object(value, "pull request");
+  const head = object(source.head ?? null, "head");
+  const repo = head.repo ?? null;
+  return {
+    number: source.number ?? null,
+    merged: (source.merged_at ?? null) !== null,
+    headRefOid: head.sha ?? null,
+    headRepository: isObject(repo)
+      ? { nameWithOwner: repo.full_name ?? null }
+      : null,
+  };
+}
+
+function committed(value: JsonValue): string {
+  return str(
+    child(child(object(value, "commit"), "commit"), "committer"),
+    "date",
+  );
+}
+
+type Answer = (api: FakeApi, variables: JsonObject) => JsonValue;
+
+const ANSWERS = new Map<string, Answer>([
+  [
+    "GardenFiles",
+    (api, variables) => {
+      const name = str(variables, "name");
+      return {
+        repository: Object.fromEntries(
+          indexed(variables, "e").map((expression, index) => [
+            `f${index}`,
+            api.blob(name, expression),
+          ]),
+        ),
+      };
+    },
+  ],
+  [
+    "GardenBranches",
+    (api, variables) => {
+      const name = str(variables, "name");
+      const tips = indexed(variables, "o");
+      return {
+        repository: Object.fromEntries(
+          indexed(variables, "h").flatMap((branch, index) => [
+            [
+              `p${index}`,
+              {
+                nodes: list(
+                  api.recorded(
+                    `/repos/AntelopeJS/${name}/pulls?state=closed&head=AntelopeJS:${encodeURIComponent(branch)}`,
+                  ),
+                  "closed pulls",
+                ).map(restPull),
+                pageInfo: { hasNextPage: false },
+              },
+            ],
+            [
+              `c${index}`,
+              {
+                committedDate: committed(
+                  api.recorded(
+                    `/repos/AntelopeJS/${name}/commits/${tips[index]}`,
+                  ),
+                ),
+              },
+            ],
+          ]),
+        ),
+      };
+    },
+  ],
+  [
+    "GardenLastChange",
+    (api, variables) => ({
+      repository: {
+        object: {
+          history: {
+            nodes: list(
+              api.recorded(
+                `/repos/AntelopeJS/${str(variables, "name")}/commits?path=${str(variables, "path")}&sha=${encodeURIComponent(str(variables, "ref"))}&per_page=1`,
+              ),
+              "commits",
+            ).map((commit) => ({ committedDate: committed(commit) })),
+          },
+        },
+      },
+    }),
+  ],
+  [
+    "GardenMergeSettings",
+    (api, variables) => {
+      const body = object(
+        api.recorded(`/repos/AntelopeJS/${str(variables, "name")}`),
+        "repository",
+      );
+      return {
+        repository: {
+          deleteBranchOnMerge: body.delete_branch_on_merge === true,
+          viewerPermission: Object.hasOwn(body, "delete_branch_on_merge")
+            ? "WRITE"
+            : "READ",
+        },
+      };
+    },
+  ],
+]);

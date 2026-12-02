@@ -103,6 +103,34 @@ test("a branch that heads a merged PR, or a closed one, is pruned whatever its a
   ]);
 });
 
+test("only the branches past the keep rules are read, through GraphQL 40 a query, so a check that reads each branch over REST, one a query, or reads a kept branch fails", async () => {
+  const api = world([
+    { name: "main", days: 1 },
+    ...Array.from({ length: 41 }, (_, index) => ({
+      name: `old-${index}`,
+      days: 40,
+    })),
+  ]);
+  assert.equal((await prunes(api)).length, 41);
+  assert.ok(
+    api.requests.every(
+      (path) => !path.includes("/commits/") && !path.includes("state=closed"),
+    ),
+  );
+  const reads = api.queries
+    .filter(({ operation }) => operation === "GardenBranches")
+    .map(
+      ({ variables }) =>
+        Object.keys(variables).filter((key) => /^h\d+$/.test(key)).length,
+    );
+  assert.deepEqual(reads, [40, 1, 40, 1]);
+  assert.ok(
+    api.queries.every(
+      ({ variables }) => !Object.values(variables).includes("main"),
+    ),
+  );
+});
+
 test("a branch with no PR is pruned at 30 days without a commit and kept at 29", async () => {
   const api = world([
     { name: "old", days: 30 },

@@ -129,16 +129,13 @@ async function workflowMajor(
   context: GardenContext,
   repo: GardenRepo,
 ): Promise<Finding[]> {
-  const lagging: string[] = [];
-  for (const path of (await context.tree(repo)).filter((candidate) =>
+  const paths = (await context.tree(repo)).filter((candidate) =>
     WORKFLOW_FILE.test(candidate),
-  )) {
-    const text = await context.file(repo, path);
-    if (text !== undefined)
-      lagging.push(
-        ...olderMajorCalls(text).map((call) => `${path} calls ${call}`),
-      );
-  }
+  );
+  const texts = await context.texts(repo, paths);
+  const lagging = paths.flatMap((path, index) =>
+    olderMajorCalls(texts[index] ?? "").map((call) => `${path} calls ${call}`),
+  );
   if (!lagging.length) return [];
   const range = declaredTooling(await context.packages(repo));
   return [
