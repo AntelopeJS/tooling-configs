@@ -331,6 +331,30 @@ test("a branch that reports verdict is judged by verdict, where a check that rea
     assert.match(result.findings[0].evidence, /^verdict on main is failure/);
 });
 
+test("a branch that reports verdict / verdict is judged by it, where a check that does not know the synced context calls it a wrong context and misses its red run", async () => {
+  const synced = conformant(world()).ci(
+    "mongodb",
+    [run(1, "success", 2)],
+    [checkRun("verdict / verdict", "success")],
+  );
+  assert.deepEqual(subjects(await conformance.run(synced.context())), []);
+  const red = conformant(world()).ci(
+    "mongodb",
+    [run(1, "failure", 2)],
+    [
+      checkRun("ci / checks", "success"),
+      checkRun("verdict / verdict", "failure"),
+    ],
+  );
+  const result = await conformance.run(red.context());
+  assert.deepEqual(subjects(result), ["checks-red"]);
+  if (result.kind === "findings")
+    assert.match(
+      result.findings[0].evidence,
+      /^verdict \/ verdict on main is failure/,
+    );
+});
+
 test("the newest nightly run's checks are judged, so a check that reads only push runs falls back to the branch head", async () => {
   const nightly = conformant(world())
     .ci(

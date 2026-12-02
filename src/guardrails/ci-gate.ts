@@ -1,7 +1,7 @@
 import { isMap, type Document, type YAMLMap } from "yaml";
 
 import { handWrittenJobs, isAggregator, type Settled } from "./ci-hand-jobs.ts";
-import { VERDICT_JOB_ID } from "./ci-verdict.ts";
+import { VERDICT_CONTEXT, VERDICT_JOB_ID } from "./ci-verdict.ts";
 import { neededIds, referencedIds } from "./workflow-needs.ts";
 
 /** The `if` an earlier sync gave a caller it made need the hand-written jobs; sync now takes that wiring out. */
@@ -32,8 +32,9 @@ function runsAfterFailure(job: YAMLMap): boolean {
 }
 
 /**
- * The aggregator of `jobs` that needs `callerId` and every one of `ids` and still runs when one of them fails, in file
- * order, else the verdict, which sync has need every job and run unless the run is cancelled.
+ * The check to require for `ids`: the id of the aggregator of `jobs` that needs `callerId` and every one of `ids` and
+ * still runs when one of them fails, in file order, else {@link VERDICT_CONTEXT}, the check of the verdict, which sync
+ * has need every job and run unless the run is cancelled.
  */
 function coveringAggregator(
   jobs: YAMLMap,
@@ -49,7 +50,9 @@ function coveringAggregator(
       ids.every((id) => needed.has(id))
     );
   });
-  return covering?.id ?? VERDICT_JOB_ID;
+  return covering === undefined || covering.id === VERDICT_JOB_ID
+    ? VERDICT_CONTEXT
+    : covering.id;
 }
 
 /**

@@ -1,7 +1,7 @@
 import {
   REQUIRED_CONTEXTS,
   REQUIRED_CONTEXTS_TEXT,
-} from "../../guardrails/ci-workflow.ts";
+} from "../../guardrails/ci-contexts.ts";
 import { ApiError } from "../api.ts";
 import { PartialFailure, perRepo, scanEach, type Check } from "../check.ts";
 import { GardenContext, Memo, ORG, type GardenRepo } from "../context.ts";

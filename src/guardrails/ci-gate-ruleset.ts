@@ -1,6 +1,9 @@
 import { spawnSync } from "node:child_process";
 
-const GATE_ADVISORY = /^Gate: .* so require (\S+) in the ruleset\.$/;
+import { VERDICT_CONTEXT, VERDICT_JOB_ID } from "./ci-verdict.ts";
+import { CI_PATH } from "./ci-workflow.ts";
+
+const GATE_ADVISORY = /^Gate: .* so require (.+?) in the ruleset\.$/;
 
 const REQUIRED_CONTEXTS_QUERY =
   '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context';
@@ -24,6 +27,20 @@ function gh(args: string[], cwd: string): string | undefined {
     timeout: 15_000,
   });
   return run.status === 0 ? run.stdout : undefined;
+}
+
+/**
+ * The advisory for a ruleset that requires the bare `verdict` while ci.yml calls ci-verdict.yml, which reports only
+ * {@link VERDICT_CONTEXT}: GitHub then waits on `verdict` forever and no pull request merges. None otherwise.
+ */
+export function legacyVerdictAdvisories(
+  required: ReadonlySet<string>,
+): string[] {
+  return required.has(VERDICT_JOB_ID)
+    ? [
+        `Ruleset: the default branch requires ${VERDICT_JOB_ID}, which ${CI_PATH} no longer reports: its ${VERDICT_JOB_ID} job calls ci-verdict.yml and reports ${VERDICT_CONTEXT}. Require ${VERDICT_CONTEXT} in place of ${VERDICT_JOB_ID} before merging, or no pull request merges.`,
+      ]
+    : [];
 }
 
 /**

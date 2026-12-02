@@ -106,7 +106,7 @@ test("dms-lang: select, e2e and e2e-report get Blacksmith runners and pinned act
   assert.deepEqual(jobs.ubuntu.needs, ["select", "ci", "e2e"]);
   assert.equal(jobs.ubuntu.if, "always()");
   assert.deepEqual(once.advisories, [
-    "Gate: .github/workflows/ci.yml jobs select, e2e, e2e-report run beside the ci caller, so ci / checks passes when one fails. verdict needs them with ci, so require verdict in the ruleset.",
+    "Gate: .github/workflows/ci.yml jobs select, e2e, e2e-report run beside the ci caller, so ci / checks passes when one fails. verdict / verdict needs them with ci, so require verdict / verdict in the ruleset.",
   ]);
   assert.ok(
     once.content.includes(
@@ -124,6 +124,24 @@ test("dms-lang: select, e2e and e2e-report get Blacksmith runners and pinned act
   );
   assert.deepEqual(ciFindings(once.content), []);
   assert.equal(syncCi(once.content).content, once.content);
+});
+
+test("dms-lang: the inline verdict an earlier sync wrote becomes the thin call to ci-verdict.yml with its runner, timeout and steps gone, and a second sync changes nothing, so a sync that keeps the inline steps or rewrites the call on every run fails", () => {
+  const before = fixture("dms-lang-ci.yml");
+  assert.ok(jobsOf(before).verdict.steps, "the fixture has an inline verdict");
+  const once = syncCi(before, { profile: ciProfile("@antelopejs/dms-lang") });
+  assert.deepEqual(jobsOf(once.content).verdict, {
+    needs: jobsOf(before).verdict.needs,
+    if: "${{ !cancelled() }}",
+    permissions: {},
+    uses: "AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2",
+    with: { needs: "${{ toJSON(needs) }}" },
+  });
+  assert.equal(
+    syncCi(once.content, { profile: ciProfile("@antelopejs/dms-lang") })
+      .content,
+    once.content,
+  );
 });
 
 const CALLER_USES =
@@ -189,7 +207,7 @@ test("antelope-web: the ci an earlier sync wired to the site build matrix needs 
   });
   assert.doesNotMatch(once.content, /# v4/);
   assert.deepEqual(once.advisories, [
-    "Gate: .github/workflows/ci.yml job build runs beside the ci caller, so ci / checks passes when it fails. verdict needs it with ci, so require verdict in the ruleset.",
+    "Gate: .github/workflows/ci.yml job build runs beside the ci caller, so ci / checks passes when it fails. verdict / verdict needs it with ci, so require verdict / verdict in the ruleset.",
   ]);
   assert.deepEqual(ciFindings(once.content), []);
   assert.equal(syncCi(once.content, WEB).content, once.content);

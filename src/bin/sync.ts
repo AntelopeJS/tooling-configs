@@ -1,10 +1,15 @@
 #!/usr/bin/env node
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { runCli } from "../guardrails/cli.ts";
-import { CI_PATH, REQUIRED_CONTEXTS } from "../guardrails/ci-workflow.ts";
+import { SYNCED_CONTEXTS } from "../guardrails/ci-contexts.ts";
+import { callsVerdictWorkflow } from "../guardrails/ci-verdict.ts";
+import { CI_PATH } from "../guardrails/ci-workflow.ts";
 import {
   dropRequiredGates,
+  legacyVerdictAdvisories,
   readRequiredContexts,
 } from "../guardrails/ci-gate-ruleset.ts";
 import { repositoryRoot } from "../guardrails/files.ts";
@@ -41,6 +46,24 @@ function withRangeMoves(
   };
 }
 
+/**
+ * `advisories` checked against the rulesets of the default branch, read only when a `Gate:` advisory names a check or
+ * ci.yml calls ci-verdict.yml: a Gate advisory whose check is required goes, and a required bare `verdict` that the
+ * call never reports gets one. Unchanged when the rulesets cannot be read.
+ */
+function againstRuleset(advisories: readonly string[]): readonly string[] {
+  const gated = advisories.some((advisory) => advisory.startsWith("Gate: "));
+  const ci = join(repositoryRoot(), CI_PATH);
+  const thin = existsSync(ci) && callsVerdictWorkflow(readFileSync(ci, "utf8"));
+  const required =
+    gated || thin ? readRequiredContexts(repositoryRoot()) : undefined;
+  if (!required) return advisories;
+  return [
+    ...dropRequiredGates(advisories, required),
+    ...(thin ? legacyVerdictAdvisories(required) : []),
+  ];
+}
+
 function printSync(
   result: SyncResult,
   { check, installed }: { check: boolean; installed: boolean },
@@ -49,13 +72,7 @@ function printSync(
     process.stdout.write(
       `Note: ${check || result.errors.length ? "Planned migration. " : ""}${note}\n`,
     );
-  const gated = result.advisories.some((advisory) =>
-    advisory.startsWith("Gate: "),
-  );
-  const required = gated ? readRequiredContexts(repositoryRoot()) : undefined;
-  for (const advisory of required
-    ? dropRequiredGates(result.advisories, required)
-    : result.advisories)
+  for (const advisory of againstRuleset(result.advisories))
     process.stdout.write(`${advisory}\n`);
   for (const error of result.errors) process.stderr.write(`${error}\n`);
   if (result.errors.length) return 1;
@@ -96,7 +113,7 @@ function init(): number {
     );
   else
     process.stdout.write(
-      `Commit and push to the default branch so ${REQUIRED_CONTEXTS.join(" and ")} are reported.\n`,
+      `Commit and push to the default branch so ${SYNCED_CONTEXTS.join(" and ")} are reported.\n`,
     );
   const cleanup = result.branchCleanup;
   if (cleanup.kind === "enabled")

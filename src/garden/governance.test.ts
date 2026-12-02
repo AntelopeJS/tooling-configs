@@ -484,7 +484,7 @@ test("Required CI that lost its ci / checks requirement is urgent and names both
   assert.deepEqual(subjects(result), ["ruleset:Required CI:urgent"]);
   assert.equal(result.kind, "findings");
   if (result.kind === "findings")
-    assert.match(result.findings[0].evidence, /verdict or ci \/ checks/);
+    assert.match(result.findings[0].evidence, /verdict \/ verdict/);
 });
 
 test("Required CI that no longer targets the template pack is urgent", async () => {

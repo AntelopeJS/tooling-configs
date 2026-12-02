@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   isMap,
   isScalar,
@@ -6,7 +8,7 @@ import {
   type YAMLMap,
 } from "yaml";
 
-import { RUNS_ON } from "./ci-runners.ts";
+import { sharedWorkflow } from "./workflow.ts";
 import { neededIds } from "./workflow-needs.ts";
 
 /** The caller job the merge queue waits for: it needs every other job of the file, so none is a result the queue merges past. */
@@ -24,68 +26,54 @@ export const DISPATCH_TRIGGER = `  workflow_dispatch:
 /** The value of the caller's `nightly` input, which forwards the dispatch input to ci-node.yml and is `false` on any other event. */
 export const NIGHTLY_INPUT = "${{ inputs.nightly == true }}";
 
-/** The verdict job of the `.github` README's "The verdict of a caller", as an entry of `jobs:` needing `needs`. */
+/** The check a synced verdict reports: the caller job id, then the id of the job ci-verdict.yml runs. */
+export const VERDICT_CONTEXT = `${VERDICT_JOB_ID} / ${VERDICT_JOB_ID}`;
+
+/** The verdict job of a caller as an entry of `jobs:` needing `needs`: a call to ci-verdict.yml, which holds the runner and the steps. */
 export function verdictJob(needs: readonly string[]): string {
   return `  ${VERDICT_JOB_ID}:
     needs: [${needs.join(", ")}]
     if: \${{ !cancelled() }}
-    runs-on: ${RUNS_ON.linux}
-    timeout-minutes: 5
     permissions: {}
-    steps:
-      - name: Fail when a job failed or was cancelled
-        env:
-          NEEDS: \${{ toJSON(needs) }}
-        run: |
-          failed=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\\(.key): \\(.value.result)"' <<< "$NEEDS")
-          if [ -n "$failed" ]; then
-            echo "$failed"
-            exit 1
-          fi
+    uses: ${sharedWorkflow("ci-verdict.yml")}
+    with:
+      needs: \${{ toJSON(needs) }}
 `;
 }
 
-/**
- * Whether the job runs with `if: !cancelled()`, with or without the expression braces. Unlike `always()`, it ends the
- * job cancelled without a runner in a run that was cancelled, a conclusion that blocks a merge as a failure does, while
- * a failed job of a run that goes on still runs it; a self-hosted runner pool then never runs a verdict only to fail it.
- */
-function runsUnlessCancelled(job: YAMLMap): boolean {
-  const condition = job.get("if");
+/** Whether the `verdict` job of the workflow `text` is the call {@link verdictJob} writes, which reports {@link VERDICT_CONTEXT} and never the bare `verdict`. */
+export function callsVerdictWorkflow(text: string): boolean {
   return (
-    String(condition) === condition &&
-    /^!\s*cancelled\(\)$/.test(
-      condition.replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").trim(),
-    )
+    parseDocument(text).getIn(["jobs", VERDICT_JOB_ID, "uses"]) ===
+    sharedWorkflow("ci-verdict.yml")
   );
 }
 
 /**
- * Gives `jobs` a `verdict` job that needs every other job and runs with `if: ${{ !cancelled() }}`. A missing verdict gets the
- * canonical job; an existing one keeps its steps and has its `needs` and `if` set when they differ.
+ * Gives `jobs` a `verdict` job that is a call to ci-verdict.yml needing every other job. A missing verdict gets the
+ * canonical job; an existing one is replaced in place by the canonical job when it differs, whatever it ran before,
+ * since a call to a reusable workflow allows no `runs-on`, `steps`, `name` or `env`. The needs order of an existing
+ * verdict stays when it already lists every other job.
  */
 export function setVerdict(document: Document, jobs: YAMLMap): boolean {
   const others = jobs.items.flatMap(({ key }) =>
     isScalar(key) && key.value !== VERDICT_JOB_ID ? [String(key.value)] : [],
   );
   const verdict = jobs.get(VERDICT_JOB_ID, true);
-  if (!isMap(verdict)) {
-    jobs.set(
-      VERDICT_JOB_ID,
-      parseDocument(`jobs:\n${verdictJob(others)}`).getIn(
-        ["jobs", VERDICT_JOB_ID],
-        true,
-      ),
-    );
-    return true;
-  }
-  const needed = new Set(neededIds(verdict));
+  const listed = isMap(verdict) ? neededIds(verdict) : [];
+  const needed = new Set(listed);
   const needsAll =
     needed.size === others.length && others.every((id) => needed.has(id));
-  if (!needsAll)
-    verdict.set("needs", document.createNode(others, { flow: true }));
-  if (runsUnlessCancelled(verdict)) return !needsAll;
-  verdict.set("if", "${{ !cancelled() }}");
+  const canonical = parseDocument(
+    `jobs:\n${verdictJob(needsAll ? listed : others)}`,
+  ).getIn(["jobs", VERDICT_JOB_ID], true);
+  if (
+    isMap(verdict) &&
+    isMap(canonical) &&
+    isDeepStrictEqual(verdict.toJS(document), canonical.toJS(document))
+  )
+    return false;
+  jobs.set(VERDICT_JOB_ID, canonical);
   return true;
 }
 

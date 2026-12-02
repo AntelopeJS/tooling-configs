@@ -4,9 +4,11 @@ import {
   CI_NODE_REF,
   CI_PATH,
   CI_RENOVATE_SYNC_REF,
+} from "../../guardrails/ci-workflow.ts";
+import {
   REQUIRED_CONTEXTS,
   REQUIRED_CONTEXTS_TEXT,
-} from "../../guardrails/ci-workflow.ts";
+} from "../../guardrails/ci-contexts.ts";
 import {
   ciNodeCallers,
   ciRenovateSyncCallers,
