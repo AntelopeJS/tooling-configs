@@ -75,9 +75,9 @@ export const webBuild: Check = {
     const workflows = (await context.tree(repo)).filter((path) =>
       /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path),
     );
-    for (const path of workflows) {
-      const text = (await context.file(repo, path)) ?? "";
-      if (!/^\s*schedule:/m.test(text)) continue;
+    const texts = await context.texts(repo, workflows);
+    for (const [index, path] of workflows.entries()) {
+      if (!/^\s*schedule:/m.test(texts[index] ?? "")) continue;
       const runs =
         (await context.workflowRuns(
           repo,

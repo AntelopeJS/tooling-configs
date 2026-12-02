@@ -1,4 +1,4 @@
-import { ApiError, type GardenApi } from "./api.ts";
+import { ApiError, type GardenApi, type Graphql } from "./api.ts";
 import {
   alert,
   annotation,
@@ -25,14 +25,20 @@ import {
   child,
   children,
   flag,
-  list,
   object,
   optStr,
   str,
-  time,
   type JsonObject,
   type JsonValue,
 } from "./json.ts";
+import {
+  blobTexts,
+  branchHistories,
+  deletesBranchOnMerge,
+  lastChange,
+  type BranchHistory,
+  type RepoRef,
+} from "./graph.ts";
 
 export const ORG = "AntelopeJS";
 
@@ -88,6 +94,10 @@ function isInScope(repo: GardenRepo): boolean {
   );
 }
 
+function repoRef(repo: GardenRepo): RepoRef {
+  return { owner: ORG, name: repo.name };
+}
+
 function isMissing(error: Error): boolean {
   return error instanceof ApiError && error.status === 404;
 }
@@ -102,6 +112,34 @@ export class Memo<T> {
       this.values.set(key, value);
     }
     return value;
+  }
+
+  /** The value of each item, in the order of `items`; `make` gets the items not yet asked for and answers in their order. */
+  many<I>(
+    items: readonly I[],
+    key: (item: I) => string,
+    make: (missing: I[]) => Promise<T[]>,
+  ): Promise<T[]> {
+    const missing = [
+      ...new Map(
+        items
+          .filter((item) => !this.values.has(key(item)))
+          .map((item) => [key(item), item]),
+      ).values(),
+    ];
+    if (missing.length) {
+      const made = make(missing);
+      for (const [index, item] of missing.entries())
+        this.values.set(
+          key(item),
+          made.then((values) => values[index]),
+        );
+    }
+    return Promise.all(
+      items.map((item) =>
+        this.get(key(item), async () => (await make([item]))[0]),
+      ),
+    );
   }
 }
 
@@ -159,10 +197,11 @@ export class GardenContext {
   private readonly packuments = new Memo<JsonValue | undefined>();
   private readonly searches = new Memo<Set<string>>();
   private readonly branchLists = new Memo<Branch[]>();
-  private readonly closed = new Memo<PullRequest[]>();
-  private readonly commitTimes = new Memo<number>();
   private readonly cleanups = new Memo<boolean>();
   private readonly pathChanges = new Memo<number | undefined>();
+
+  private readonly graphql: Graphql = (query, variables) =>
+    this.api.graphql(query, variables);
 
   constructor(api: GardenApi) {
     this.api = api;
@@ -236,21 +275,51 @@ export class GardenContext {
     });
   }
 
-  file(
+  async file(
     repo: GardenRepo,
     path: string,
     ref = repo.defaultBranch,
   ): Promise<string | undefined> {
-    return this.files.get(`${repo.name}:${ref}:${path}`, async () => {
-      try {
-        return await this.api.text(
-          `/repos/${ORG}/${repo.name}/contents/${path}?ref=${encodeURIComponent(ref)}`,
-        );
-      } catch (error) {
-        if (error instanceof Error && isMissing(error)) return undefined;
-        throw error;
-      }
-    });
+    const [text] = await this.texts(repo, [path], ref);
+    return text;
+  }
+
+  /** The text of each path at the ref, undefined where none exists, read through GraphQL 50 paths a query. */
+  texts(
+    repo: GardenRepo,
+    paths: readonly string[],
+    ref = repo.defaultBranch,
+  ): Promise<(string | undefined)[]> {
+    return this.files.many(
+      paths,
+      (path) => `${repo.name}:${ref}:${path}`,
+      async (missing) =>
+        Promise.all(
+          (await blobTexts(this.graphql, repoRef(repo), ref, missing)).map(
+            (blob, index) =>
+              blob.kind === "unread"
+                ? this.restText(repo, missing[index], ref)
+                : blob.kind === "text"
+                  ? blob.text
+                  : undefined,
+          ),
+        ),
+    );
+  }
+
+  private async restText(
+    repo: GardenRepo,
+    path: string,
+    ref: string,
+  ): Promise<string | undefined> {
+    try {
+      return await this.api.text(
+        `/repos/${ORG}/${repo.name}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+      );
+    } catch (error) {
+      if (error instanceof Error && isMissing(error)) return undefined;
+      throw error;
+    }
   }
 
   /** Every `package.json` within three levels, `node_modules` excluded. */
@@ -262,12 +331,11 @@ export class GardenContext {
           !path.includes("node_modules/") &&
           path.split("/").length <= 3,
       );
-      const manifests: PackageJson[] = [];
-      for (const path of paths) {
-        const text = await this.file(repo, path);
-        if (text !== undefined) manifests.push(packageJson(path, text));
-      }
-      return manifests;
+      const texts = await this.texts(repo, paths);
+      return paths.flatMap((path, index) => {
+        const text = texts[index];
+        return text === undefined ? [] : [packageJson(path, text)];
+      });
     });
   }
 
@@ -405,31 +473,12 @@ export class GardenContext {
     );
   }
 
-  /** Closed and merged pull requests whose head is the branch of this repository, not a fork's namesake. */
-  closedPulls(repo: GardenRepo, name: string): Promise<PullRequest[]> {
-    return this.closed.get(`${repo.name}:${name}`, async () =>
-      (
-        await this.api.pages(
-          `/repos/${ORG}/${repo.name}/pulls?state=closed&head=${ORG}:${encodeURIComponent(name)}`,
-        )
-      )
-        .map(pullRequest)
-        .filter(
-          (pull) =>
-            pull.head === name && pull.headRepo === `${ORG}/${repo.name}`,
-        ),
-    );
-  }
-
-  /** When the commit was committed, in milliseconds. */
-  commitTime(repo: GardenRepo, sha: string): Promise<number> {
-    return this.commitTimes.get(`${repo.name}:${sha}`, async () => {
-      const body = object(
-        await this.api.json(`/repos/${ORG}/${repo.name}/commits/${sha}`),
-        "commit",
-      );
-      return time(child(child(body, "commit"), "committer"), "date");
-    });
+  /** What each branch past the keep rules needs, in the order of `branches`. */
+  branchHistory(
+    repo: GardenRepo,
+    branches: readonly Branch[],
+  ): Promise<BranchHistory[]> {
+    return branchHistories(this.graphql, repoRef(repo), branches);
   }
 
   /** When the newest commit of the branch that touched the path was committed, in milliseconds; undefined when none did. */
@@ -438,35 +487,16 @@ export class GardenContext {
     path: string,
     branch: string,
   ): Promise<number | undefined> {
-    return this.pathChanges.get(`${repo.name}:${branch}:${path}`, async () => {
-      const [newest] = list(
-        await this.api.json(
-          `/repos/${ORG}/${repo.name}/commits?path=${path}&sha=${encodeURIComponent(branch)}&per_page=1`,
-        ),
-        "commits",
-      );
-      return newest === undefined
-        ? undefined
-        : time(
-            child(child(object(newest, "commit"), "commit"), "committer"),
-            "date",
-          );
-    });
+    return this.pathChanges.get(`${repo.name}:${branch}:${path}`, () =>
+      lastChange(this.graphql, repoRef(repo), branch, path),
+    );
   }
 
   /** Whether GitHub deletes a pull request's head branch once it merges. */
   deletesBranchOnMerge(repo: GardenRepo): Promise<boolean> {
-    return this.cleanups.get(repo.name, async () => {
-      const body = object(
-        await this.api.json(`/repos/${ORG}/${repo.name}`),
-        "repository",
-      );
-      if (!Object.hasOwn(body, "delete_branch_on_merge"))
-        throw new Error(
-          "delete_branch_on_merge is not readable; merge settings need a token with contents write access",
-        );
-      return flag(body, "delete_branch_on_merge");
-    });
+    return this.cleanups.get(repo.name, () =>
+      deletesBranchOnMerge(this.graphql, repoRef(repo)),
+    );
   }
 
   /** Open alerts, or undefined when Dependabot alerts are disabled for the repository. */

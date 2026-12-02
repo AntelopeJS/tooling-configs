@@ -6,6 +6,7 @@ import {
   list,
   num,
   object,
+  optChild,
   optStr,
   optTime,
   str,
@@ -71,6 +72,15 @@ export interface PullRequest {
   /** Branch name the pull request merges into. */
   base: string;
   merged: boolean;
+}
+
+/** A closed or merged pull request as the GraphQL branches query lists it. */
+export interface ClosedPull {
+  number: number;
+  merged: boolean;
+  headSha: string;
+  /** `owner/name` of the repository holding the head branch; undefined once a fork is deleted. */
+  headRepo: string | undefined;
 }
 
 export interface Branch {
@@ -179,6 +189,17 @@ export function pullRequest(value: JsonValue): PullRequest {
     headSha: optStr(head, "sha") ?? "",
     base: optStr(child(source, "base"), "ref") ?? "",
     merged: optStr(source, "merged_at") !== undefined,
+  };
+}
+
+export function closedPull(value: JsonValue): ClosedPull {
+  const source = object(value, "pull request");
+  const head = optChild(source, "headRepository");
+  return {
+    number: num(source, "number"),
+    merged: flag(source, "merged"),
+    headSha: optStr(source, "headRefOid") ?? "",
+    headRepo: head === undefined ? undefined : optStr(head, "nameWithOwner"),
   };
 }
 

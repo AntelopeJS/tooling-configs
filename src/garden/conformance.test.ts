@@ -5,6 +5,7 @@ import { conformance, deleteBranchOnMerge } from "./checks/conformance.ts";
 import { garden } from "./run.ts";
 import { ApiError } from "./api.ts";
 import { CALLER, LOCK, checkRun, pull, run } from "./helpers/builders.ts";
+import { optStr } from "./json.ts";
 import { FakeApi, fixture } from "./helpers/fake-api.ts";
 import type { CheckResult } from "./types.ts";
 
@@ -49,6 +50,41 @@ function subjects(result: CheckResult): string[] {
 test("a repository on the shared CI, the preset, the latest pack and a green ci / checks has no finding", async () => {
   const api = conformant(world());
   assert.deepEqual(subjects(await conformance.run(api.context())), []);
+});
+
+test("files are read through GraphQL, the workflow files and the manifests of a repository each in one query, so a check that reads one file a call or reads them over REST fails", async () => {
+  const api = conformant(world()).repo("mongodb", {
+    ".github/workflows/ci.yml": CALLER,
+    ".github/workflows/release.yml": "on: push",
+    ".github/workflows/docs.yml": "on: push",
+    "renovate.json": RENOVATE,
+    "package.json": PACKAGE,
+    "packages/a/package.json": "{}",
+    "pnpm-lock.yaml": LOCK("0.2.7"),
+  });
+  assert.deepEqual(subjects(await conformance.run(api.context())), []);
+  assert.ok(api.requests.every((path) => !path.includes("/contents/")));
+  assert.deepEqual(
+    api.queries
+      .filter(({ operation }) => operation === "GardenFiles")
+      .map(
+        ({ variables }) =>
+          Object.keys(variables).filter((key) => /^e\d+$/.test(key)).length,
+      ),
+    [1, 2, 1, 2, 1],
+  );
+});
+
+test("a file GraphQL truncates is read whole over REST, so a check that trusts the truncated text fails", async () => {
+  const api = conformant(world()).truncate(
+    "/repos/AntelopeJS/mongodb/contents/pnpm-lock.yaml",
+  );
+  assert.deepEqual(subjects(await conformance.run(api.context())), []);
+  assert.ok(
+    api.requests.some((path) =>
+      path.startsWith("/repos/AntelopeJS/mongodb/contents/pnpm-lock.yaml"),
+    ),
+  );
 });
 
 test("a caller job not named ci is reported even though the file calls ci-node.yml@v2", async () => {
@@ -363,6 +399,12 @@ test("dms-cicd and cms repositories are never listed and no request names them",
   );
   assert.equal(
     api.requests.some((path) => /dms-cicd|\/cms/.test(path)),
+    false,
+  );
+  assert.equal(
+    api.queries.some(({ variables }) =>
+      /^(?:dms-cicd|cms)/.test(optStr(variables, "name") ?? ""),
+    ),
     false,
   );
 });

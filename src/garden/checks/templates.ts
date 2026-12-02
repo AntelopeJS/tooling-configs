@@ -183,15 +183,14 @@ export const staleRegistry: Check = {
     );
     if (interfaces === undefined)
       return skip("AntelopeJS/interfaces is not in the organization");
-    const files = await context.tree(interfaces);
-    const contents = await Promise.all(
-      files
-        .filter((path) => path.endsWith(".json"))
-        .map(async (path) => ({
-          path,
-          content: (await context.file(interfaces, path)) ?? "",
-        })),
+    const paths = (await context.tree(interfaces)).filter((path) =>
+      path.endsWith(".json"),
     );
+    const texts = await context.texts(interfaces, paths);
+    const contents = paths.map((path, index) => ({
+      path,
+      content: texts[index] ?? "",
+    }));
     if (!(await context.api.registryDiffers(contents))) return found([]);
     const now = context.api.now().getTime();
     const open = (await context.openPulls(interfaces)).find((pull) =>
