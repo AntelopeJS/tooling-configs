@@ -33,10 +33,13 @@ const BUDGET_FLOOR = 1000;
 
 /** A call refused before it was sent, because an earlier answer left fewer than {@link BUDGET_FLOOR} calls in the `core` bucket or points in the `graphql` one. */
 export class BudgetSpent extends Error {
+  readonly kind: "REST" | "GraphQL";
+
   constructor(kind: "REST" | "GraphQL", remaining: number) {
     super(
       `${kind} budget spent: X-RateLimit-Remaining is ${remaining}, under ${BUDGET_FLOOR}`,
     );
+    this.kind = kind;
   }
 }
 

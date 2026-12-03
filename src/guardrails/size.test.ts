@@ -194,3 +194,14 @@ test("size measures authored build and output directories below the root and exc
     "tools/build/x.ts",
   ]);
 });
+
+test("size measures an authored file named after a lockfile, where a lockfile name plus any suffix skips it", (t) => {
+  const root = testRepo(t);
+  put(root, "yarn.lock.ts", "x".repeat(MAX_FILE_BYTES + 1));
+  put(root, "src/pnpm-lock.yaml.ts", "x".repeat(MAX_FILE_BYTES + 1));
+  commit(root);
+  const result = bin(root, "check-size");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^yarn\.lock\.ts: /mu);
+  assert.match(result.stderr, /^src\/pnpm-lock\.yaml\.ts: /mu);
+});

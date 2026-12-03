@@ -19,15 +19,18 @@ export const refusalMessageIsKeyRule = defineRule({
   },
   createOnce(context) {
     let dms = false;
-    const visitors = refusalVisitors(context, (message) => {
-      if (
-        dms &&
-        messageTexts(message, context).some(
-          ({ text }) => !TRANSLATION_KEY.test(text),
+    const visitors = refusalVisitors(
+      context,
+      (message) => {
+        if (
+          messageTexts(message, context).some(
+            ({ text }) => !TRANSLATION_KEY.test(text),
+          )
         )
-      )
-        context.report({ node: message, messageId: "sentence" });
-    });
+          context.report({ node: message, messageId: "sentence" });
+      },
+      () => dms,
+    );
     return {
       before() {
         dms = isDmsPackage(context.filename);

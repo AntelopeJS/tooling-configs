@@ -26,7 +26,7 @@ const SIZE_EXCLUSIONS = [
     kind: "lockfiles",
     patterns: [
       "**/{pnpm-lock.yaml,package-lock.json,npm-shrinkwrap.json,yarn.lock,bun.lock,bun.lockb,Cargo.lock,poetry.lock,uv.lock,Gemfile.lock,composer.lock,go.sum}",
-      "**/{pnpm-lock.yaml,package-lock.json,npm-shrinkwrap.json,yarn.lock,bun.lock}.*",
+      "**/{pnpm-lock.yaml,package-lock.json,npm-shrinkwrap.json,yarn.lock,bun.lock}.+([0-9])",
       "**/*.lock",
       "**/*.lockb",
     ],

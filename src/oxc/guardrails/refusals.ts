@@ -180,6 +180,7 @@ function calleeName(callee: ESTree.Node, source: SourceCode): string | null {
 export function refusalVisitors(
   context: RefusalContext,
   onRefusal: (message: ESTree.Node) => void,
+  enabled: () => boolean = () => true,
 ) {
   function check(
     status: ESTree.Argument | undefined,
@@ -198,10 +199,12 @@ export function refusalVisitors(
   }
   return {
     CallExpression(node: ESTree.CallExpression) {
+      if (!enabled()) return;
       if (calleeName(node.callee, context.sourceCode) !== "assert") return;
       check(node.arguments[1], messageOf(node.arguments[2]));
     },
     NewExpression(node: ESTree.NewExpression) {
+      if (!enabled()) return;
       if (calleeName(node.callee, context.sourceCode) !== "HTTPResult") return;
       check(node.arguments[0], messageOf(node.arguments[1]));
     },
