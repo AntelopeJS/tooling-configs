@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import {
   gtr,
@@ -22,7 +22,11 @@ import {
   type RangeViolation,
   releasedSpec,
 } from "./dependency-ranges.ts";
-import { trackedManifests } from "./files.ts";
+import {
+  type MovedRange,
+  moveSourceVersions,
+} from "./config-source-versions.ts";
+import { trackedManifests, trackedNamed } from "./files.ts";
 import {
   packageManager,
   parseManifest,
@@ -90,6 +94,42 @@ function writeAndRelock(
   return failure;
 }
 
+const PROJECT_CONFIG = "antelope.config.ts";
+
+/** Whether `path` sits in `folder`, where `.` holds every path. */
+function within(folder: string, path: string): boolean {
+  return folder === "." || path.startsWith(`${folder}/`);
+}
+
+/**
+ * Adds to `moved` each tracked `antelope.config.ts` under a moved manifest whose package source names a package at
+ * the range that manifest moved, set to the range it moved to: a playground loads the release its module is built
+ * against, and a check such as `check-dms-versions` fails when the two ranges differ. The deepest manifest decides.
+ */
+function followInConfigs(
+  root: string,
+  ranges: ReadonlyMap<string, MovedRange[]>,
+  moved: Map<string, { before: string; after: string }>,
+  moves: RangeMoves,
+): void {
+  const owners = [...ranges.keys()].toSorted((a, b) => b.length - a.length);
+  for (const path of trackedNamed(root, PROJECT_CONFIG)) {
+    const before = readFileSync(join(root, path), "utf8");
+    const after = owners
+      .filter((owner) => within(owner, path))
+      .reduce(
+        (text, owner) => moveSourceVersions(text, ranges.get(owner) ?? []),
+        before,
+      );
+    if (after === before) continue;
+    moved.set(path, { before, after });
+    moves.paths.push(path);
+    moves.notes.push(
+      `${path}: moved the version of its package sources to the range their manifest moved to.`,
+    );
+  }
+}
+
 /**
  * Moves each tracked manifest's range on a package that sits in this
  * repository to the range `checkDependencyRanges` expects, and rewrites a
@@ -101,13 +141,16 @@ function writeAndRelock(
  * `dependency:ranges` check on the release commit. It runs
  * before the rest of sync, which then plans the docs-compat READMEs from the
  * moved ranges and the new lockfile. `check` reports the moves without
- * writing.
+ * writing. A package source in an `antelope.config.ts` under a moved manifest
+ * that names the range it moved from follows it, so the check that holds the
+ * two equal still passes.
  */
 export function moveDependencyRanges(root: string, check: boolean): RangeMoves {
   const manifests = tracked(root);
   const versions = localVersions(manifests.map(({ manifest }) => manifest));
   const moves: RangeMoves = { paths: [], notes: [], errors: [] };
   const moved = new Map<string, { before: string; after: string }>();
+  const ranges = new Map<string, MovedRange[]>();
   for (const { path, text, manifest } of manifests) {
     const fixes = checkDependencyRanges(manifest, versions).filter(
       (violation) =>
@@ -115,14 +158,21 @@ export function moveDependencyRanges(root: string, check: boolean): RangeMoves {
         (violation.local !== undefined || violation.sameReleases === true),
     );
     if (!fixes.length) continue;
-    for (const { field, name, expected } of fixes) {
+    const folder = dirname(path);
+    for (const { field, name, spec, expected } of fixes) {
       const dependencies = manifest[field];
       if (dependencies && expected) dependencies[name] = expected;
+      if (expected)
+        ranges.set(folder, [
+          ...(ranges.get(folder) ?? []),
+          { name, before: spec, after: expected },
+        ]);
     }
     moved.set(path, { before: text, after: serializeManifest(manifest, text) });
     moves.paths.push(path);
     moves.notes.push(...fixes.map((fix) => movedNote(path, fix)));
   }
+  if (ranges.size) followInConfigs(root, ranges, moved, moves);
   if (check || !moved.size) return moves;
   const failure = writeAndRelock(root, manifests, moved);
   if (failure !== undefined)
