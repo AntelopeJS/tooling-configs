@@ -42,15 +42,18 @@ const SIZE_EXCLUSIONS = [
   },
 ];
 
-export function trackedManifests(root: string): string[] {
+/** The tracked files named `name`, at the root or in any folder. */
+export function trackedNamed(root: string, name: string): string[] {
   return execFileSync("git", ["ls-files", "-z"], {
     cwd: root,
     encoding: "utf8",
   })
     .split("\0")
-    .filter(
-      (file) => file === "package.json" || file.endsWith("/package.json"),
-    );
+    .filter((file) => file === name || file.endsWith(`/${name}`));
+}
+
+export function trackedManifests(root: string): string[] {
+  return trackedNamed(root, "package.json");
 }
 
 export function gitFiles(root: string): string[] {
