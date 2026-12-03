@@ -1,5 +1,11 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, posix, sep } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, posix } from "node:path";
 
 import { workspaceDirectories } from "./docs-compat.ts";
 import { runCommand } from "./run-command.ts";
@@ -46,18 +52,30 @@ export function frozenLockRoots(root: string): FrozenLockRoot[] {
   });
 }
 
-/** Every `package.json` below `folder` outside `node_modules` and `.git`, by path, with its bytes. */
+/** Every `package.json` below `folder` outside `node_modules` and `.git`, by path, with its bytes. Never descends into a symlink or a folder it cannot read. */
 function manifestBytes(folder: string): Map<string, Buffer> {
   const found = new Map<string, Buffer>();
-  for (const entry of readdirSync(folder, {
-    recursive: true,
-    withFileTypes: true,
-  })) {
-    const path = join(entry.parentPath, entry.name);
-    const inside = path.slice(folder.length).split(sep);
-    if (inside.includes("node_modules") || inside.includes(".git")) continue;
-    if (entry.isFile() && entry.name === "package.json")
-      found.set(path, readFileSync(path));
+  const pending = [folder];
+  for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules" && entry.name !== ".git")
+          pending.push(path);
+      } else if (entry.isFile() && entry.name === "package.json") {
+        try {
+          found.set(path, readFileSync(path));
+        } catch {
+          continue;
+        }
+      }
+    }
   }
   return found;
 }
@@ -85,8 +103,10 @@ async function frozenFailure(
   if (existsSync(lockfile) && !before.equals(readFileSync(lockfile)))
     writeFileSync(lockfile, before);
   for (const [path, bytes] of manifests)
-    if (!existsSync(path) || !bytes.equals(readFileSync(path)))
+    if (!existsSync(path) || !bytes.equals(readFileSync(path))) {
+      mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, bytes);
+    }
   const output = `${result.output.trimEnd()}\n`;
   if (result.status === 0) return "";
   if (result.status === null)
