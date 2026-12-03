@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
@@ -154,6 +155,46 @@ test("leaves every package.json byte for byte as it was when pnpm rewrites one d
     paths.map((path) => read(root, path)),
     before,
   );
+});
+
+test("terminates on a workspace whose packages link each other in a cycle, which a walk that follows symlinked folders never leaves", async (t) => {
+  const root = workspaceRepo(t);
+  symlinkSync("..", join(root, "packages/a/up"), "dir");
+  symlinkSync("../packages", join(root, "playground/packages"), "dir");
+
+  assert.equal(await checkFrozenLockfiles(root, undefined), "");
+});
+
+test("skips a folder it cannot read, which a walk that throws on EACCES fails on", async (t) => {
+  const root = workspaceRepo(t);
+  put(root, "packages/a/locked/x.txt", "x");
+  const locked = join(root, "packages/a/locked");
+  if (process.platform === "win32" || process.getuid?.() === 0) {
+    t.skip("a folder stays readable here");
+    return;
+  }
+  chmodSync(locked, 0o000);
+
+  try {
+    assert.equal(await checkFrozenLockfiles(root, undefined), "");
+  } finally {
+    chmodSync(locked, 0o755);
+  }
+});
+
+test("puts back a manifest the install deleted with its folder, which a restore that never recreates the folder throws on", async (t) => {
+  const root = workspaceRepo(t);
+  const before = read(root, "packages/a/package.json");
+  put(
+    root,
+    ".pnpmfile.cjs",
+    'const fs = require("node:fs");\nmodule.exports = { hooks: { updateConfig(config) { if (process.argv.includes("--frozen-lockfile")) fs.rmSync("packages/a", { recursive: true }); return config; } } };\n',
+  );
+
+  lock(root, ".", false);
+  assert.equal(await checkFrozenLockfiles(root, undefined), "");
+  assert.ok(existsSync(join(root, "packages/a/package.json")));
+  assert.equal(read(root, "packages/a/package.json"), before);
 });
 
 test("checks runs lockfile:frozen and names its failure under the step, which a run that never schedules the step passes", (t) => {
