@@ -138,6 +138,24 @@ test("leaves a matching lockfile byte for byte as it was, which pnpm rewrites to
   assert.equal(read(root, path), before);
 });
 
+test("leaves every package.json byte for byte as it was when pnpm rewrites one during the frozen install, which a run that restores only the lockfile misses", async (t) => {
+  const root = workspaceRepo(t);
+  put(
+    root,
+    ".pnpmfile.cjs",
+    'const fs = require("node:fs");\nmodule.exports = { hooks: { updateConfig(config) { fs.appendFileSync("package.json", " "); fs.appendFileSync("packages/a/package.json", " "); return config; } } };\n',
+  );
+  lock(root, ".", false);
+  const paths = ["package.json", "packages/a/package.json"];
+  const before = paths.map((path) => read(root, path));
+
+  assert.equal(await checkFrozenLockfiles(root, undefined), "");
+  assert.deepEqual(
+    paths.map((path) => read(root, path)),
+    before,
+  );
+});
+
 test("checks runs lockfile:frozen and names its failure under the step, which a run that never schedules the step passes", (t) => {
   const root = workspaceRepo(t);
   put(

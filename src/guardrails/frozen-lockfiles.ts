@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, posix, sep } from "node:path";
 
 import { workspaceDirectories } from "./docs-compat.ts";
 import { runCommand } from "./run-command.ts";
@@ -46,6 +46,22 @@ export function frozenLockRoots(root: string): FrozenLockRoot[] {
   });
 }
 
+/** Every `package.json` below `folder` outside `node_modules` and `.git`, by path, with its bytes. */
+function manifestBytes(folder: string): Map<string, Buffer> {
+  const found = new Map<string, Buffer>();
+  for (const entry of readdirSync(folder, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    const path = join(entry.parentPath, entry.name);
+    const inside = path.slice(folder.length).split(sep);
+    if (inside.includes("node_modules") || inside.includes(".git")) continue;
+    if (entry.isFile() && entry.name === "package.json")
+      found.set(path, readFileSync(path));
+  }
+  return found;
+}
+
 async function frozenFailure(
   root: string,
   { folder, workspace }: FrozenLockRoot,
@@ -53,6 +69,7 @@ async function frozenFailure(
 ): Promise<string> {
   const lockfile = join(root, folder, PNPM_LOCK);
   const before = readFileSync(lockfile);
+  const manifests = manifestBytes(join(root, folder));
   const result = await runCommand(
     "pnpm",
     [
@@ -67,6 +84,9 @@ async function frozenFailure(
   );
   if (existsSync(lockfile) && !before.equals(readFileSync(lockfile)))
     writeFileSync(lockfile, before);
+  for (const [path, bytes] of manifests)
+    if (!existsSync(path) || !bytes.equals(readFileSync(path)))
+      writeFileSync(path, bytes);
   const output = `${result.output.trimEnd()}\n`;
   if (result.status === 0) return "";
   if (result.status === null)
@@ -78,7 +98,7 @@ async function frozenFailure(
  * Fails when a lockfile pnpm installs from, one of {@link frozenLockRoots}, no longer matches its manifests: runs
  * `pnpm install --frozen-lockfile --lockfile-only --ignore-scripts` in each folder, with `--ignore-workspace` in a folder
  * that holds no `pnpm-workspace.yaml`, so pnpm reads that folder's lockfile and not the enclosing workspace's. pnpm runs
- * at the version a folder's `packageManager` pins. Puts back the bytes of a lockfile pnpm rewrote, so a run leaves every
+ * at the version a folder's `packageManager` pins. Puts back the bytes of a lockfile or a `package.json` pnpm rewrote, so a run leaves every
  * file as it found it. Returns what failed, empty when every lockfile matches.
  */
 export async function checkFrozenLockfiles(
