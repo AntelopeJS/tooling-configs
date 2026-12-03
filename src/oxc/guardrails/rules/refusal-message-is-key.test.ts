@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import test from "node:test";
 import { join } from "node:path";
 import { RuleTester } from "oxlint/plugins-dev";
 
@@ -209,4 +211,28 @@ tester.run("antelopejs/refusal-message-is-key", refusalMessageIsKeyRule, {
       errors: [error],
     },
   ],
+});
+
+test("a non-DMS file never reads its source, where a type lookup before the DMS gate costs seconds on its first file", () => {
+  const rule = refusalMessageIsKeyRule;
+  assert.ok("createOnce" in rule);
+  let reads = 0;
+  const context = Object.create(null);
+  Object.defineProperties(context, {
+    filename: { value: nonDms },
+    sourceCode: {
+      get() {
+        reads++;
+        return undefined;
+      },
+    },
+  });
+  const visitors = rule.createOnce(context);
+  visitors.before?.();
+  visitors.CallExpression?.(
+    JSON.parse(
+      '{"type":"CallExpression","callee":{"type":"Identifier","name":"assert"},"arguments":[]}',
+    ),
+  );
+  assert.equal(reads, 0);
 });

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ApiError, createApi, createGraphql } from "./api.ts";
-import { PartialFailure, perRepo, type Check } from "./check.ts";
+import { ApiError, BudgetSpent, createApi, createGraphql } from "./api.ts";
+import { PartialFailure, perRepo, scanEach, type Check } from "./check.ts";
 import type { GardenRepo } from "./context.ts";
 import { FakeApi, NOW } from "./helpers/fake-api.ts";
 import { failureLines, garden } from "./run.ts";
@@ -317,4 +317,25 @@ test("a network error that persists through every attempt is thrown", async (con
   }
   await settled;
   assert.equal(calls, 4);
+});
+
+test("scanEach lists one spent budget once although each repository saw a different remaining count", async () => {
+  const remaining = new Map([
+    ["a", 900],
+    ["b", 800],
+  ]);
+  const repo = (name: string): GardenRepo => ({
+    name,
+    archived: false,
+    isPrivate: false,
+    language: undefined,
+    defaultBranch: "main",
+    pack: "full",
+    tier: "N1",
+  });
+  const { failures } = await scanEach([repo("a"), repo("b")], async (r) => {
+    throw new BudgetSpent("GraphQL", remaining.get(r.name) ?? 0);
+  });
+  assert.equal(failures.length, 1);
+  assert.match(failures[0] ?? "", /^GraphQL budget spent/u);
 });

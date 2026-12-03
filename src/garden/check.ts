@@ -35,7 +35,7 @@ export async function scanEach<T>(
       return await scan(repo);
     } catch (error) {
       if (error instanceof BudgetSpent) {
-        if (!spent.has(error.message)) spent.set(error.message, error);
+        if (!spent.has(error.kind)) spent.set(error.kind, error);
         return [];
       }
       failures.push(
@@ -46,7 +46,10 @@ export async function scanEach<T>(
   });
   return {
     results: results.flat(),
-    failures: [...failures.sort(), ...spent.keys()],
+    failures: [
+      ...failures.sort(),
+      ...[...spent.values()].map((error) => error.message),
+    ],
   };
 }
 
