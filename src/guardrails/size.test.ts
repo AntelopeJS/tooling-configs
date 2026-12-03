@@ -11,6 +11,8 @@ test("size catches untracked tests and real byte excess, not only tracked source
   const root = testRepo(t);
   for (const path of [
     "pnpm-lock.yaml",
+    "pnpm-lock.yaml.3386688433",
+    "nested/package-lock.json.1234",
     "package-lock.json",
     "nested/yarn.lock",
     "docs/guide.md",
