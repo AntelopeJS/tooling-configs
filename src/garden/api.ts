@@ -28,14 +28,14 @@ export class ApiError extends Error {
   }
 }
 
-/** Below this many core REST calls left in the hour, the client sends none, so the rest of the host keeps a share of the quota. */
-const REST_FLOOR = 1000;
+/** Below this many core REST calls or GraphQL points left in the hour, the client sends none, so the rest of the host keeps a share of the quota. */
+const BUDGET_FLOOR = 1000;
 
-/** A REST call refused before it was sent, because an earlier answer left fewer than {@link REST_FLOOR} core calls. */
-export class RestBudgetSpent extends Error {
-  constructor(remaining: number) {
+/** A call refused before it was sent, because an earlier answer left fewer than {@link BUDGET_FLOOR} calls in the `core` bucket or points in the `graphql` one. */
+export class BudgetSpent extends Error {
+  constructor(kind: "REST" | "GraphQL", remaining: number) {
     super(
-      `REST budget spent: X-RateLimit-Remaining is ${remaining}, under ${REST_FLOOR}`,
+      `${kind} budget spent: X-RateLimit-Remaining is ${remaining}, under ${BUDGET_FLOOR}`,
     );
   }
 }
@@ -142,17 +142,24 @@ interface RequestInit {
   body?: string;
 }
 
-/** Retries a rate-limited or gateway answer up to four times and returns the last answer. */
+/** Retries a rate-limited or gateway answer, or a thrown network error, up to four times and returns the last answer. */
 async function request(
   headers: { [name: string]: string },
   url: string,
   init: RequestInit,
 ): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
-    const response = await fetch(url, {
-      ...init,
-      headers: { ...headers, ...init.headers },
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        headers: { ...headers, ...init.headers },
+      });
+    } catch (error) {
+      if (attempt === MAX_ATTEMPTS) throw error;
+      await pause(attempt * 1000);
+      continue;
+    }
     const retryAfter = Number(response.headers.get("retry-after") ?? 0);
     const limited =
       response.status === 429 ||
@@ -169,15 +176,23 @@ export type Graphql = (
   variables: JsonObject,
 ) => Promise<JsonValue>;
 
-/** A GraphQL client authenticated like {@link createApi}; an answer that carries `errors` throws. */
+/** A GraphQL client authenticated like {@link createApi}; an answer that carries `errors` throws. Once an answer reports fewer than {@link BUDGET_FLOOR} points left, every later query throws {@link BudgetSpent} without being sent. */
 export function createGraphql(token: string): Graphql {
   const headers = githubHeaders(token);
+  let remaining = Number.POSITIVE_INFINITY;
   return async (query, variables) => {
+    if (remaining < BUDGET_FLOOR) throw new BudgetSpent("GraphQL", remaining);
     const response = await request(headers, `${GITHUB}/graphql`, {
       method: "POST",
       body: JSON.stringify({ query, variables }),
       headers: { "Content-Type": "application/json" },
     });
+    const left = response.headers.get("x-ratelimit-remaining");
+    if (
+      left !== null &&
+      response.headers.get("x-ratelimit-resource") === "graphql"
+    )
+      remaining = Math.min(remaining, Number(left));
     const text = await response.text();
     if (!response.ok)
       throw new ApiError(
@@ -199,7 +214,7 @@ export function createGraphql(token: string): Graphql {
 
 /**
  * Authenticates with the token `gh` is logged in with and with no other credential. Once a REST answer reports fewer
- * than {@link REST_FLOOR} calls left in the `core` bucket, every later REST call throws {@link RestBudgetSpent} without
+ * than {@link BUDGET_FLOOR} calls left in the `core` bucket, every later REST call throws {@link BudgetSpent} without
  * being sent. Other buckets, such as `search` with its 30 calls a minute, keep their own count and never stop it.
  */
 export function createApi(token: string): GardenApi {
@@ -207,7 +222,7 @@ export function createApi(token: string): GardenApi {
   let remaining = Number.POSITIVE_INFINITY;
 
   async function rest(url: string, init: RequestInit): Promise<Response> {
-    if (remaining < REST_FLOOR) throw new RestBudgetSpent(remaining);
+    if (remaining < BUDGET_FLOOR) throw new BudgetSpent("REST", remaining);
     const response = await request(headers, url, init);
     const left = response.headers.get("x-ratelimit-remaining");
     if (
