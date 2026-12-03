@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ApiError, createApi } from "./api.ts";
+import { ApiError, createApi, createGraphql } from "./api.ts";
 import { PartialFailure, perRepo, type Check } from "./check.ts";
 import type { GardenRepo } from "./context.ts";
 import { FakeApi, NOW } from "./helpers/fake-api.ts";
@@ -236,4 +236,85 @@ test("once a core REST answer leaves fewer than 1000 calls, the client sends no 
     outcome.report.findings.map(({ key }) => key),
     ["a|per-repo|s"],
   );
+});
+
+test("once a GraphQL answer leaves fewer than 1000 points, no query is sent and the report lists the check once, so a client without a GraphQL floor spends the quota down per repository", async (context) => {
+  const fetched: string[] = [];
+  context.mock.method(globalThis, "fetch", async (url: string) => {
+    fetched.push(url);
+    return new Response('{"data":{}}', {
+      headers: {
+        "X-RateLimit-Resource": "graphql",
+        "X-RateLimit-Remaining": "999",
+      },
+    });
+  });
+  const query = createGraphql("token");
+  const repo = (name: string): GardenRepo => ({
+    name,
+    archived: false,
+    isPrivate: false,
+    language: undefined,
+    defaultBranch: "main",
+    pack: "full",
+    tier: "N1",
+  });
+  const outcome = await garden(
+    { ...createApi("token"), graphql: query },
+    {
+      checks: [
+        {
+          id: "per-repo",
+          run: async () => {
+            await query("{ viewer { login } }", {});
+            return perRepo([repo("a"), repo("b"), repo("c")], async () => {
+              await query("{ viewer { login } }", {});
+              return [];
+            });
+          },
+        },
+      ],
+    },
+  );
+  assert.equal(fetched.filter((url) => url.endsWith("/graphql")).length, 1);
+  assert.deepEqual(
+    failureLines(outcome).filter((line) => line.startsWith("per-repo")),
+    [
+      "per-repo could not run: GraphQL budget spent: X-RateLimit-Remaining is 999, under 1000",
+    ],
+  );
+});
+
+test("a thrown network error is retried like a 502, so a single 'fetch failed' does not fail the read", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let calls = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    if (calls === 1) throw new TypeError("fetch failed");
+    return new Response("{}");
+  });
+  const read = createApi("token").json("/x");
+  for (let tick = 0; tick < 5; tick++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    context.mock.timers.tick(1000);
+  }
+  assert.deepEqual(await read, {});
+  assert.equal(calls, 2);
+});
+
+test("a network error that persists through every attempt is thrown", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let calls = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    throw new TypeError("fetch failed");
+  });
+  const read = createApi("token").json("/x");
+  const settled = assert.rejects(read, /fetch failed/);
+  for (let tick = 0; tick < 8; tick++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    context.mock.timers.tick(4000);
+  }
+  await settled;
+  assert.equal(calls, 4);
 });

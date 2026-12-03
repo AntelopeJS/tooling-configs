@@ -1,4 +1,4 @@
-import { RestBudgetSpent } from "./api.ts";
+import { BudgetSpent } from "./api.ts";
 import { GardenContext, mapLimit, type GardenRepo } from "./context.ts";
 import type { CheckResult, Finding } from "./types.ts";
 import { found } from "./types.ts";
@@ -22,20 +22,20 @@ const CONCURRENCY = 6;
 
 /**
  * Runs a scan on each repository, in repository order; a failing repository is listed once in `failures`, not allowed
- * to hide the rest. A spent REST budget fails every later repository the same way, so it is listed once, unprefixed.
+ * to hide the rest. A spent REST or GraphQL budget fails every later repository the same way, so it is listed once, unprefixed.
  */
 export async function scanEach<T>(
   repos: readonly GardenRepo[],
   scan: (repo: GardenRepo) => Promise<T[]>,
 ): Promise<{ results: T[]; failures: string[] }> {
   const failures: string[] = [];
-  let spent: RestBudgetSpent | undefined;
+  const spent = new Map<string, BudgetSpent>();
   const results = await mapLimit(repos, CONCURRENCY, async (repo) => {
     try {
       return await scan(repo);
     } catch (error) {
-      if (error instanceof RestBudgetSpent) {
-        spent ??= error;
+      if (error instanceof BudgetSpent) {
+        if (!spent.has(error.message)) spent.set(error.message, error);
         return [];
       }
       failures.push(
@@ -46,7 +46,7 @@ export async function scanEach<T>(
   });
   return {
     results: results.flat(),
-    failures: [...failures.sort(), ...(spent ? [spent.message] : [])],
+    failures: [...failures.sort(), ...spent.keys()],
   };
 }
 
