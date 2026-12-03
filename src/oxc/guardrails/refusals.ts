@@ -99,14 +99,12 @@ export interface RefusalContext {
   readonly sourceCode: SourceCode;
 }
 
-function literalTypes(
-  message: ESTree.Node,
-  context: RefusalContext,
-): RefusalText[] {
+/** The members of the type the checker gives the expression at `node`, empty when the file has no typed program. */
+function typeMembers(node: ESTree.Node, context: RefusalContext): ts.Type[] {
   const linted = lintedSource(context.filename, context.sourceCode.text);
   const typed = linted && typedFile(context.filename, linted.text);
   if (linted === undefined || typed === undefined) return [];
-  const [start, end] = message.range;
+  const [start, end] = node.range;
   const expression = nodeAt(
     typed.sourceFile,
     { range: [start + linted.offset, end + linted.offset] },
@@ -114,11 +112,24 @@ function literalTypes(
   );
   if (expression === undefined) return [];
   const type = typed.checker.getTypeAtLocation(expression);
-  return (type.isUnion() ? type.types : [type]).flatMap(
-    (member): RefusalText[] =>
-      member.isStringLiteral()
-        ? [{ kind: "text", text: member.value, exact: true }]
-        : [],
+  return type.isUnion() ? type.types : [type];
+}
+
+function literalTypes(
+  message: ESTree.Node,
+  context: RefusalContext,
+): RefusalText[] {
+  return typeMembers(message, context).flatMap((member): RefusalText[] =>
+    member.isStringLiteral()
+      ? [{ kind: "text", text: member.value, exact: true }]
+      : [],
+  );
+}
+
+/** The numbers a status expression can hold, each read from a number literal type, as an `as const` or imported `const` status has. */
+function statusTypes(status: ESTree.Node, context: RefusalContext): number[] {
+  return typeMembers(status, context).flatMap((member) =>
+    member.isNumberLiteral() ? [member.value] : [],
   );
 }
 
@@ -177,8 +188,13 @@ export function refusalVisitors(
     if (message === null) return;
     if (status === undefined || status.type === "SpreadElement") return;
     const code = staticValue(status, context.sourceCode);
-    if (code?.kind === "number" && code.value >= 400 && code.value < 500)
-      onRefusal(message);
+    const codes =
+      code === null
+        ? statusTypes(status, context)
+        : code.kind === "number"
+          ? [code.value]
+          : [];
+    if (codes.some((value) => value >= 400 && value < 500)) onRefusal(message);
   }
   return {
     CallExpression(node: ESTree.CallExpression) {

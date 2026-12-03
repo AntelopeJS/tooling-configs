@@ -11,7 +11,7 @@ A translation key is `$<module>.<key>` or `<module>.<key>`: dot-separated segmen
 These pass:
 
 - Packages that are not DMS modules.
-- Statuses outside 400 to 499, and a status the rule cannot read statically.
+- Statuses outside 400 to 499, and a status typed `number`. The rule reads a status as a number literal, a `const` of one, or a number literal type, such as `HTTP_BAD_REQUEST` imported from another file.
 - A message the rule cannot read statically, such as a `string` parameter.
 - A template literal whose substitutions each stand for one key segment: `` `$database.${kind}_not_found` ``.
 
