@@ -67,7 +67,7 @@ function thinVerdict(needs: string[]): JobView {
     if: "${{ !cancelled() }}",
     permissions: {},
     uses: "AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2",
-    with: { needs: "${{ toJSON(needs) }}" },
+    with: { needs: "${{ toJSON(needs) }}", required: '["ci"]' },
   };
 }
 
@@ -246,4 +246,83 @@ test("a caller whose verdict is the call to ci-verdict.yml is read as calling it
     false,
   );
   assert.equal(callsVerdictWorkflow(fixture("dms-lang-ci.yml")), false);
+});
+
+const SELECT = `  select:
+    runs-on: ubuntu-latest
+    outputs:
+      tier: \${{ steps.tier.outputs.tier }}
+      tests: \${{ steps.tier.outputs.tests }}
+      e2e: \${{ steps.tier.outputs.e2e }}
+    steps:
+      - id: tier
+        run: echo planned
+`;
+
+/** A planned job that runs under `condition` and needs the `select` job. */
+function planned(id: string, condition: string): string {
+  return `  ${id}:
+    needs: select
+    if: ${condition}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${id}
+`;
+}
+
+const REPORT = `  e2e-report:
+    needs: [select, e2e]
+    if: always() && needs.select.outputs.e2e == 'all'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo report
+`;
+
+/** The `ci` and `renovate-sync` callers of a new workflow, then `extra`, without the verdict sync writes. */
+function caller(extra: string): string {
+  const text = CI_CALLER.slice(0, CI_CALLER.indexOf("  verdict:"));
+  return `${text}${extra}`;
+}
+
+function verdictWith(text: string): Record<string, string | boolean> {
+  return view(rewrite(text)).jobs.verdict?.with ?? {};
+}
+
+const DMS = caller(
+  `${SELECT}${planned("vitest", "needs.select.outputs.tests == 'true'")}${planned("e2e", "needs.select.outputs.e2e != 'none'")}${planned("integration", "needs.select.outputs.e2e == 'all'")}${REPORT}`,
+);
+
+test("a DMS repo with a select job gets the jobs its outputs plan in required and its tier in draft, so a sync that writes neither lets a skipped planned job and a draft run pass verdict / verdict", () => {
+  assert.deepEqual(verdictWith(DMS), {
+    needs: "${{ toJSON(needs) }}",
+    required:
+      "${{ format('[\"ci\"{0}{1}{2}]', (needs.select.outputs.tests == 'true') && ',\"vitest\"' || '', (needs.select.outputs.e2e != 'none') && ',\"e2e\"' || '', (needs.select.outputs.e2e == 'all') && ',\"integration\"' || '') }}",
+    draft: "${{ needs.select.outputs.tier == 'draft' }}",
+  });
+});
+
+test("a module with no planning requires ci and sets no draft, so a sync that drops ci from required lets a skipped ci pass", () => {
+  assert.deepEqual(verdictWith(caller("")), {
+    needs: "${{ toJSON(needs) }}",
+    required: '["ci"]',
+  });
+});
+
+test("the e2e-report that runs under always() is not required, and a job under a condition that is not a planner output is not either, so a sync that requires every conditional job fails a run whose report was skipped", () => {
+  const text = caller(
+    `${SELECT}${planned("e2e", "needs.select.outputs.e2e != 'none'")}${REPORT}${planned("deploy", "github.ref == 'refs/heads/main'")}`,
+  );
+  const { required } = verdictWith(text);
+  assert.ok(String(required).includes('"e2e"'));
+  assert.ok(!String(required).includes("e2e-report"));
+  assert.ok(!String(required).includes("deploy"));
+});
+
+test("a verdict that calls ci-verdict.yml without the inputs gains them and a second sync changes nothing, so a sync that leaves the call an earlier release wrote, or rewrites it on every run, fails", () => {
+  const once = rewrite(DMS);
+  const without = once.replace(/      required: .*\n      draft: .*\n/, "");
+  assert.notEqual(without, once);
+  const synced = rewrite(without);
+  assert.equal(synced, once);
+  assert.equal(rewrite(synced), synced);
 });

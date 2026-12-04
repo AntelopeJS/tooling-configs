@@ -135,7 +135,11 @@ test("dms-lang: the inline verdict an earlier sync wrote becomes the thin call t
     if: "${{ !cancelled() }}",
     permissions: {},
     uses: "AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2",
-    with: { needs: "${{ toJSON(needs) }}" },
+    with: {
+      needs: "${{ toJSON(needs) }}",
+      required:
+        "${{ format('[\"ci\"{0}]', (needs.select.outputs.suite != 'none') && ',\"e2e\"' || '') }}",
+    },
   });
   assert.equal(
     syncCi(once.content, { profile: ciProfile("@antelopejs/dms-lang") })

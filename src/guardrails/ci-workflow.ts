@@ -20,6 +20,7 @@ import { settleHandWritten } from "./ci-hand-written.ts";
 import { dropWindows } from "./ci-windows.ts";
 import {
   assertNothingNeedsVerdict,
+  CI_JOB_ID,
   DISPATCH_TRIGGER,
   NIGHTLY_INPUT,
   setVerdict,
@@ -32,7 +33,6 @@ import { restoreEmptyValueComments } from "./yaml-comments.ts";
 import { blockOverflowingFlow } from "./yaml-flow.ts";
 
 export const CI_PATH = ".github/workflows/ci.yml";
-export const CI_JOB_ID = "ci";
 /** The status context GitHub derives from the caller job id and the shared workflow's `checks` job. */
 export const CI_CONTEXT = `${CI_JOB_ID} / checks`;
 const RENOVATE_SYNC_JOB_ID = "renovate-sync";
