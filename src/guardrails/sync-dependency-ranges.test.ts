@@ -397,3 +397,62 @@ test("sync --check reports the config that must follow without writing it, and a
     required: ">=0.25.7 <0.26.0",
   });
 });
+
+const CATALOG_INTERFACE = "@antelopejs/interface-database-catalog";
+
+/** A workspace whose module declares `range` on the catalog interface while its lockfile resolves it to 0.1.2. */
+function withLockedCatalog(t: TestContext, range: string): string {
+  const root = withOutsideRange(t, "~0.4.0");
+  const manifest = parseManifest(read(root, MODULE_MANIFEST));
+  put(
+    root,
+    MODULE_MANIFEST,
+    `${JSON.stringify({ ...manifest, dependencies: { ...manifest.dependencies, [CATALOG_INTERFACE]: range } }, null, 2)}\n`,
+  );
+  put(
+    root,
+    "pnpm-lock.yaml",
+    `lockfileVersion: '9.0'\nimporters:\n  packages/dms-marketing:\n    dependencies:\n      '${CATALOG_INTERFACE}':\n        specifier: ${range}\n        version: 0.1.2\n`,
+  );
+  commit(root);
+  return root;
+}
+
+function catalogRange(root: string): string | undefined {
+  return parseManifest(read(root, MODULE_MANIFEST)).dependencies?.[
+    CATALOG_INTERFACE
+  ];
+}
+
+test("sync keeps the declared floor of a compound range whose lockfile holds a newer patch, where a sync that rewrites to the locked patch turns >=0.1.1 <0.2.0 into ~0.1.2 and raises the floor", (t) => {
+  const root = withLockedCatalog(t, ">=0.1.1 <0.2.0");
+  const result = bin(root, "sync", [], recordingPnpm(t).env);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.equal(catalogRange(root), "~0.1.1");
+});
+
+test("sync leaves an existing tilde below the locked patch untouched, where a sync that moves every floor to the lockfile turns ~0.1.1 into ~0.1.2", (t) => {
+  const root = withLockedCatalog(t, "~0.1.1");
+  const pnpm = recordingPnpm(t);
+  const result = bin(root, "sync", [], pnpm.env);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.equal(catalogRange(root), "~0.1.1");
+  assert.deepEqual(pnpm.calls(), []);
+});
+
+test("sync keeps the declared floor of a compound range on a sibling released at a newer patch, where a sync that moves the floor to the local version turns >=0.1.1 <0.2.0 into ~0.1.2", (t) => {
+  const root = workspace(t, "0.1.2");
+  put(
+    root,
+    "packages/playground/package.json",
+    `${JSON.stringify({ name: "playground", private: true, devDependencies: { [INTERFACE]: ">=0.1.1 <0.2.0" } }, null, 2)}\n`,
+  );
+  commit(root);
+  const result = bin(root, "sync", [], recordingPnpm(t).env);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.equal(
+    parseManifest(read(root, "packages/playground/package.json"))
+      .devDependencies?.[INTERFACE],
+    "~0.1.1",
+  );
+});
