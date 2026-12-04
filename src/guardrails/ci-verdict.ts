@@ -9,7 +9,10 @@ import {
 } from "yaml";
 
 import { sharedWorkflow } from "./workflow.ts";
-import { neededIds } from "./workflow-needs.ts";
+import { isText, neededIds } from "./workflow-needs.ts";
+
+/** The id of the job that calls ci-node.yml, which the verdict requires to have succeeded. */
+export const CI_JOB_ID = "ci";
 
 /** The caller job the merge queue waits for: it needs every other job of the file, so none is a result the queue merges past. */
 export const VERDICT_JOB_ID = "verdict";
@@ -29,8 +32,50 @@ export const NIGHTLY_INPUT = "${{ inputs.nightly == true }}";
 /** The check a synced verdict reports: the caller job id, then the id of the job ci-verdict.yml runs. */
 export const VERDICT_CONTEXT = `${VERDICT_JOB_ID} / ${VERDICT_JOB_ID}`;
 
+/** A job the verdict requires to have succeeded, and the planner condition under which it runs: none when it always runs. */
+export interface RequiredJob {
+  readonly id: string;
+  readonly condition?: string;
+}
+
+/** What the verdict requires of a run beyond no failure: the jobs that must have succeeded and the planner condition that makes the run a draft. */
+export interface VerdictGates {
+  readonly required: readonly RequiredJob[];
+  readonly draft?: string;
+}
+
+/** The gates of a caller that has `needs` and no planner: `ci` must have succeeded when it is there. */
+function ciGates(needs: readonly string[]): VerdictGates {
+  return { required: needs.includes(CI_JOB_ID) ? [{ id: CI_JOB_ID }] : [] };
+}
+
+/**
+ * The `required` input as a YAML scalar. The unconditional jobs open a JSON list that a conditional job extends through
+ * `format`, so the list is the ids whose planner condition holds in this run; none are written without an unconditional
+ * job, since a conditional entry could not then say where its comma goes.
+ */
+function requiredInput(required: readonly RequiredJob[]): string | undefined {
+  const always = required.flatMap(({ id, condition }) =>
+    condition === undefined ? [`"${id}"`] : [],
+  );
+  const conditional = required.filter(
+    ({ condition }) => condition !== undefined,
+  );
+  if (!always.length) return undefined;
+  if (!conditional.length) return `'[${always.join(",")}]'`;
+  const slots = conditional.map((_, index) => `{${index}}`).join("");
+  const picks = conditional.map(
+    ({ id, condition }) => `(${condition}) && ',"${id}"' || ''`,
+  );
+  return `\${{ format('[${always.join(",")}${slots}]', ${picks.join(", ")}) }}`;
+}
+
 /** The verdict job of a caller as an entry of `jobs:` needing `needs`: a call to ci-verdict.yml, which holds the runner and the steps. */
-export function verdictJob(needs: readonly string[]): string {
+export function verdictJob(
+  needs: readonly string[],
+  gates: VerdictGates = ciGates(needs),
+): string {
+  const required = requiredInput(gates.required);
   return `  ${VERDICT_JOB_ID}:
     needs: [${needs.join(", ")}]
     if: \${{ !cancelled() }}
@@ -38,7 +83,62 @@ export function verdictJob(needs: readonly string[]): string {
     uses: ${sharedWorkflow("ci-verdict.yml")}
     with:
       needs: \${{ toJSON(needs) }}
-`;
+${required === undefined ? "" : `      required: ${required}\n`}${gates.draft === undefined ? "" : `      draft: \${{ ${gates.draft} }}\n`}`;
+}
+
+const PLANNER_OUTPUT = "needs\\.[A-Za-z_][\\w-]*\\.outputs\\.[A-Za-z_][\\w-]*";
+const PLANNER_CLAUSE = `(?:${PLANNER_OUTPUT}\\s*(?:==|!=)\\s*'[^']*'|contains\\(\\s*fromJSON\\(\\s*${PLANNER_OUTPUT}\\s*\\)\\s*,\\s*'[^']*'\\s*\\))`;
+const PLANNER_CONDITION = new RegExp(
+  `^${PLANNER_CLAUSE}(?:\\s*(?:&&|\\|\\|)\\s*${PLANNER_CLAUSE})*$`,
+);
+
+/** The `if:` of `job` as an expression without its braces and line breaks, when it only compares planner outputs of `jobs` with literals or looks one up in a JSON list. */
+function plannerCondition(
+  job: YAMLMap,
+  jobs: ReadonlySet<string>,
+): string | undefined {
+  const condition = job.get("if");
+  if (!isText(condition)) return undefined;
+  const expression = condition
+    .replace(/^\s*\$\{\{([\s\S]*)\}\}\s*$/, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!PLANNER_CONDITION.test(expression)) return undefined;
+  const planners = [...expression.matchAll(/needs\.([A-Za-z_][\w-]*)\./g)];
+  return planners.every(([, id]) => id !== undefined && jobs.has(id))
+    ? expression
+    : undefined;
+}
+
+/**
+ * The gates of the caller whose jobs are `jobs`, read from the caller's own planning as the inline verdicts did: `ci`
+ * must have succeeded, and so must each job whose `if:` only compares another job's outputs with literals or looks one
+ * up in a JSON list, when that condition holds, so a planned job that was skipped fails the verdict. The conditions
+ * are `needs.select.outputs.tests == 'true'` and `contains(fromJSON(needs.select.outputs.jobs), 'e2e')`. A job under
+ * any other `if:` is not required: a report that runs under `always()` is no result to demand. The run is a draft when
+ * a job exposing a `tier` output reports `draft`.
+ */
+export function verdictGates(jobs: YAMLMap): VerdictGates {
+  const ids = new Set(
+    jobs.items.flatMap(({ key }) =>
+      isScalar(key) && key.value !== VERDICT_JOB_ID ? [String(key.value)] : [],
+    ),
+  );
+  const required: RequiredJob[] = [];
+  let draft: string | undefined;
+  for (const { key, value } of jobs.items) {
+    if (!isScalar(key) || !isMap(value) || !ids.has(String(key.value)))
+      continue;
+    const id = String(key.value);
+    const condition = plannerCondition(value, ids);
+    if (id === CI_JOB_ID)
+      required.push(condition === undefined ? { id } : { id, condition });
+    else if (condition !== undefined) required.push({ id, condition });
+    const outputs = value.get("outputs", true);
+    if (draft === undefined && isMap(outputs) && outputs.has("tier"))
+      draft = `needs.${id}.outputs.tier == 'draft'`;
+  }
+  return { required, draft };
 }
 
 /** Whether the `verdict` job of the workflow `text` is the call {@link verdictJob} writes, which reports {@link VERDICT_CONTEXT} and never the bare `verdict`. */
@@ -65,7 +165,7 @@ export function setVerdict(document: Document, jobs: YAMLMap): boolean {
   const needsAll =
     needed.size === others.length && others.every((id) => needed.has(id));
   const canonical = parseDocument(
-    `jobs:\n${verdictJob(needsAll ? listed : others)}`,
+    `jobs:\n${verdictJob(needsAll ? listed : others, verdictGates(jobs))}`,
   ).getIn(["jobs", VERDICT_JOB_ID], true);
   if (
     isMap(verdict) &&

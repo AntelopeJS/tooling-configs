@@ -1,10 +1,10 @@
 import {
   CI_CONTEXT,
-  CI_JOB_ID,
   CI_NODE_REF,
   CI_PATH,
   CI_RENOVATE_SYNC_REF,
 } from "../../guardrails/ci-workflow.ts";
+import { CI_JOB_ID } from "../../guardrails/ci-verdict.ts";
 import {
   REQUIRED_CONTEXTS,
   REQUIRED_CONTEXTS_TEXT,
