@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.10.21
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.20...v0.10.21)
+
+### 🩹 Fixes
+
+- **guardrails:** Pass the required jobs and the draft flag to ci-verdict.yml from each caller's planning ([#594](https://github.com/AntelopeJS/tooling-configs/pull/594))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.10.20
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.19...v0.10.20)
