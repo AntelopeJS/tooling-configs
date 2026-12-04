@@ -62,5 +62,11 @@ export default { test: { retry: 1 } };`,
 export default { test: { ...testTimeouts, [\`testTimeout\`]: 1 } };`,
       errors: [{ messageId: "handSet", data: { key: "testTimeout" } }],
     },
+    {
+      name: "a getter named testTimeout is a hand-set limit; a rule that skips every non-init property passes it",
+      code: `${PRESET}
+export default { test: { ...testTimeouts, get testTimeout() { return 1; } } };`,
+      errors: [{ messageId: "handSet", data: { key: "testTimeout" } }],
+    },
   ],
 });

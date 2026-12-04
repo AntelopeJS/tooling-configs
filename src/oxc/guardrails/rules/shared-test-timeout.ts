@@ -5,7 +5,12 @@ import type { ESTree } from "@oxlint/plugins";
 const PRESET = "@antelopejs/tooling-configs/vitest";
 const LIMITS = new Set(["testTimeout", "hookTimeout"]);
 
-function keyName(node: ESTree.ObjectProperty): string | null {
+type ObjectEntry = Extract<
+  ESTree.ObjectExpression["properties"][number],
+  { type: "Property" }
+>;
+
+function keyName(node: ObjectEntry): string | null {
   if (!node.computed && node.key.type === "Identifier") return node.key.name;
   if (node.key.type === "Literal") return String(node.key.value);
   return node.key.type === "TemplateLiteral" &&
