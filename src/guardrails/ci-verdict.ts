@@ -33,7 +33,7 @@ export const NIGHTLY_INPUT = "${{ inputs.nightly == true }}";
 export const VERDICT_CONTEXT = `${VERDICT_JOB_ID} / ${VERDICT_JOB_ID}`;
 
 /** A job the verdict requires to have succeeded, and the planner condition under which it runs: none when it always runs. */
-export interface RequiredJob {
+interface RequiredJob {
   readonly id: string;
   readonly condition?: string;
 }
@@ -118,7 +118,7 @@ function plannerCondition(
  * any other `if:` is not required: a report that runs under `always()` is no result to demand. The run is a draft when
  * a job exposing a `tier` output reports `draft`.
  */
-export function verdictGates(jobs: YAMLMap): VerdictGates {
+function verdictGates(jobs: YAMLMap): VerdictGates {
   const ids = new Set(
     jobs.items.flatMap(({ key }) =>
       isScalar(key) && key.value !== VERDICT_JOB_ID ? [String(key.value)] : [],
