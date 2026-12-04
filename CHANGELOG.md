@@ -1,5 +1,46 @@
 # Changelog
 
+## v0.10.20
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.19...v0.10.20)
+
+### 🚀 Enhancements
+
+- **guardrails:** Check every shipped and synced skill against Anthropic's skill rules ([#576](https://github.com/AntelopeJS/tooling-configs/pull/576))
+- **guardrails:** Write the verdict as a call to ci-verdict.yml and read the private runner from RUNNER_CI_PRIVATE ([#581](https://github.com/AntelopeJS/tooling-configs/pull/581))
+
+### 🔥 Performance
+
+- **garden:** Read flaky-tests check suites through batched GraphQL ([#577](https://github.com/AntelopeJS/tooling-configs/pull/577))
+- **garden:** Read files, branches, check suites and settings through batched GraphQL ([#582](https://github.com/AntelopeJS/tooling-configs/pull/582))
+
+### 🩹 Fixes
+
+- **checks:** Run dependency:ranges on Renovate pull requests ([#575](https://github.com/AntelopeJS/tooling-configs/pull/575))
+- **guardrails:** Grant renovate-sync only contents write ([#579](https://github.com/AntelopeJS/tooling-configs/pull/579))
+- **garden:** Allow the two private scratch repositories as org ruleset exclusions ([#578](https://github.com/AntelopeJS/tooling-configs/pull/578))
+- **guardrails:** Close the ANT-3872 lint rule gaps ([#580](https://github.com/AntelopeJS/tooling-configs/pull/580))
+- **guardrails:** Exclude pnpm and npm lockfile temp files from the size check ([#585](https://github.com/AntelopeJS/tooling-configs/pull/585))
+- **guardrails:** Restore every package.json the frozen lockfile install rewrites ([#586](https://github.com/AntelopeJS/tooling-configs/pull/586))
+- **guardrails:** Read a refusal status through its number literal type ([#589](https://github.com/AntelopeJS/tooling-configs/pull/589))
+- **guardrails:** Move a config's package source version with the manifest range sync rewrites ([#588](https://github.com/AntelopeJS/tooling-configs/pull/588))
+- **garden:** Floor GraphQL points at 1000 and retry a thrown network error ([#587](https://github.com/AntelopeJS/tooling-configs/pull/587))
+- **guardrails:** Walk manifests without following symlinks or entering node_modules ([#590](https://github.com/AntelopeJS/tooling-configs/pull/590))
+- **guardrails:** Match only lockfile temp files, list a spent budget once, gate refusal-message-is-key on DMS first ([#591](https://github.com/AntelopeJS/tooling-configs/pull/591))
+- **guardrails:** Accept oxlint 1.96.0 and read getter and setter keys in shared-test-timeout ([#593](https://github.com/AntelopeJS/tooling-configs/pull/593))
+
+### 📖 Documentation
+
+- Name only contents: write for the renovate-sync job ([#584](https://github.com/AntelopeJS/tooling-configs/pull/584))
+
+### 🏡 Chore
+
+- **deps:** Update dependency @antelopejs/interface-database to v0.4.5 ([#583](https://github.com/AntelopeJS/tooling-configs/pull/583))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.10.19
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.18...v0.10.19)
