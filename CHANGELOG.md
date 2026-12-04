@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.10.22
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.21...v0.10.22)
+
+### ✅ Tests
+
+- **guardrails:** Hold sync to the declared floor of a compound or tilde range beside a newer locked patch ([#595](https://github.com/AntelopeJS/tooling-configs/pull/595))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.10.21
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.20...v0.10.21)
