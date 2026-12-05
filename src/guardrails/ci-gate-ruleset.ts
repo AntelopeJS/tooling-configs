@@ -1,5 +1,3 @@
-import { spawnSync } from "node:child_process";
-
 import {
   children,
   isObject,
@@ -10,6 +8,7 @@ import {
   parseJson,
   str,
 } from "../garden/json.ts";
+import { gh } from "./gh.ts";
 import { VERDICT_CONTEXT, VERDICT_JOB_ID } from "./ci-verdict.ts";
 import { CI_PATH } from "./ci-workflow.ts";
 
@@ -24,16 +23,6 @@ export function dropRequiredGates(
     const named = GATE_ADVISORY.exec(advisory)?.[1];
     return named === undefined || !required.has(named);
   });
-}
-
-function gh(args: string[], cwd: string): string | undefined {
-  const run = spawnSync("gh", args, {
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-    timeout: 15_000,
-  });
-  return run.status === 0 ? run.stdout : undefined;
 }
 
 /**

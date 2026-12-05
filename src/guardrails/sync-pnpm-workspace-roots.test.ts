@@ -6,13 +6,15 @@ import test, { type TestContext } from "node:test";
 import { parse } from "yaml";
 
 import { parseManifest } from "./package.ts";
-import { bin, put, read, testRepo } from "./helpers/test-repo.ts";
+import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
 
 const TEMPLATE = ["--profile", "template"];
 const RELEASE_AGE = {
   minimumReleaseAge: 1440,
   minimumReleaseAgeExclude: ["@antelopejs/*"],
 };
+const RELEASE_AGE_YAML =
+  'minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - "@antelopejs/*"\n';
 const NESTED = { packages: ["."], ...RELEASE_AGE };
 const PLAYGROUND_LOCK = "playground/pnpm-lock.yaml";
 const PLAYGROUND_WORKSPACE = "playground/pnpm-workspace.yaml";
@@ -275,4 +277,64 @@ test("sync writes single quotes in a nested pnpm-workspace.yaml under a root .pr
     read(root, FRONTEND_WORKSPACE),
     "packages:\n  - '.'\nminimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - '@antelopejs/*'\n",
   );
+});
+
+const MAILING = "packages/dms-mailing";
+const MAILING_WORKSPACE = `${MAILING}/pnpm-workspace.yaml`;
+
+/** dms-mailing's layout: a module folder that is its own pnpm install root and links the interface folder beside it with `workspace:~`. */
+function mailingRepo(t: TestContext, linked = true): string {
+  const root = pinnedRepo(t, "pnpm@11.27.1");
+  put(
+    root,
+    `${MAILING}/package.json`,
+    `${JSON.stringify({ name: "@antelopejs/dms-mailing", dependencies: linked ? { "@antelopejs/interface-dms-mailing": "workspace:~" } : {} })}\n`,
+  );
+  put(root, `${MAILING}/pnpm-lock.yaml`, "lockfileVersion: '9.0'\n");
+  put(
+    root,
+    "packages/interface-dms-mailing/package.json",
+    `${JSON.stringify({ name: "@antelopejs/interface-dms-mailing" })}\n`,
+  );
+  commit(root);
+  return root;
+}
+
+test("sync lists each workspace: sibling of a nested install root beside its own folder, then reports no drift, where a sync that writes a bare packages: ['.'] leaves pnpm 11 and Renovate failing the install with ERR_PNPM_WORKSPACE_PKG_NOT_FOUND", (t) => {
+  const root = mailingRepo(t);
+  synced(root);
+  assert.deepEqual(parse(read(root, MAILING_WORKSPACE)), {
+    packages: [".", "../interface-dms-mailing"],
+    ...RELEASE_AGE,
+  });
+  const check = bin(root, "sync", ["--check"]);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+});
+
+test("sync adds the missing sibling to the packages of a nested pnpm-workspace.yaml sync wrote before, keeps its other entries, and --check names the sibling, the link and the relock, where a sync that adds packages only to a file without them leaves the bare list in place", (t) => {
+  const root = mailingRepo(t);
+  put(
+    root,
+    MAILING_WORKSPACE,
+    `packages:\n  - "."\n  - other\n${RELEASE_AGE_YAML}`,
+  );
+  commit(root);
+  const check = bin(root, "sync", ["--check"]);
+  assert.equal(check.status, 1);
+  assert.match(
+    check.stdout,
+    /packages\/dms-mailing\/pnpm-workspace\.yaml: packages lacks \.\.\/interface-dms-mailing, which packages\/dms-mailing\/package\.json links with workspace:~; run antelopejs-sync, then pnpm --dir packages\/dms-mailing install --lockfile-only\n/,
+  );
+  synced(root);
+  assert.deepEqual(parse(read(root, MAILING_WORKSPACE)), {
+    packages: [".", "other", "../interface-dms-mailing"],
+    ...RELEASE_AGE,
+  });
+  assert.equal(bin(root, "sync", ["--check"]).status, 0);
+});
+
+test("sync lists no sibling for a nested install root that links none with workspace:, where a sync that lists every other package of the repository widens the install", (t) => {
+  const root = mailingRepo(t, false);
+  synced(root);
+  assert.deepEqual(parse(read(root, MAILING_WORKSPACE)), NESTED);
 });

@@ -9,17 +9,20 @@ import {
   CAPTURE_PEERS,
   DECLARED_PACKAGES,
   packageManager,
-  parseManifest,
   usesCaptures,
   type Manifest,
 } from "./package.ts";
-import { gitFiles } from "./files.ts";
 import { pnpmLockfiles } from "./singleton-packages.ts";
 import type { PlannedArtifact } from "./sync.ts";
 import { installsWithPnpm, inWorkspace } from "./lockfile-reading.ts";
 import { prettierQuote, type Quote } from "./prettier-quote.ts";
+import {
+  listPackages,
+  unlistedLinks,
+  workspaceLinks,
+} from "./pnpm-workspace-links.ts";
 
-const PATH = "pnpm-workspace.yaml";
+export const WORKSPACE_FILE = "pnpm-workspace.yaml";
 
 /** The folder a repository's playground lives in. */
 const PLAYGROUND = "playground";
@@ -28,16 +31,16 @@ const PLAYGROUND = "playground";
 const SCOPED_NESTED_INSTALLS = "11.27.1";
 
 /** The first pnpm that holds an install to `minimumReleaseAge`: 10.16 reads the setting, and before 10.17.0 it still installs a release published that day. */
-const HONOURS_RELEASE_AGE = "10.17.0";
+export const HONOURS_RELEASE_AGE = "10.17.0";
 
 /** The pnpm setting holding the minutes a release must have been published for before pnpm installs it. */
-const RELEASE_AGE = "minimumReleaseAge";
+export const RELEASE_AGE = "minimumReleaseAge";
 
 /** The lowest `minimumReleaseAge` a repository may set: one day, so a broken release is pulled or fixed before an install locks it. */
 export const MINIMUM_RELEASE_AGE = 1440;
 
 /** The pnpm setting that lists the packages pnpm installs the day they are published, despite `minimumReleaseAge`. */
-const EXCLUDE = "minimumReleaseAgeExclude";
+export const EXCLUDE = "minimumReleaseAgeExclude";
 
 /**
  * The packages sync lists under `minimumReleaseAgeExclude`: AntelopeJS's own, so a repository installs an AntelopeJS release
@@ -106,7 +109,7 @@ function playgrounds(root: string): string[] {
  * pnpm repository the root, as `""`. In a repository whose root another package manager installs, only the nested folders
  * pnpm installs. A root that pins no package manager is pnpm's unless it holds another package manager's lockfile.
  */
-function installFolders(root: string, manifest: Manifest): string[] {
+export function installFolders(root: string, manifest: Manifest): string[] {
   const pnpmRoot =
     manifest.packageManager === undefined
       ? installsWithPnpm(root, ".")
@@ -179,7 +182,7 @@ function decideBuilds(document: Document, names: string[]): boolean {
 }
 
 /** `value` as a whole number of minutes, or `undefined` when it is not one. */
-function minutes(value: unknown): number | undefined {
+export function minutes(value: unknown): number | undefined {
   return Number.isInteger(value) ? Number(value) : undefined;
 }
 
@@ -220,19 +223,23 @@ function appended(text: string, ...blocks: string[]): string {
 
 /**
  * `current` with `allowBuilds.<name>` set to `false` for each of `names` the repository does not already decide,
- * `minimumReleaseAge` at one day or more, and `@antelopejs/*` in `minimumReleaseAgeExclude`. A `nested` file with no `packages`
- * gets `packages: ["."]`, since pnpm 10.33 fails `pnpm --dir <folder>` with "packages field missing or empty" on a nested file
- * that has none. pnpm 11 fails an install on a
+ * `minimumReleaseAge` at one day or more, and `@antelopejs/*` in `minimumReleaseAgeExclude`. A nested file, whose
+ * `nested` entries are the folder of each sibling package it links with `workspace:`, lists each one it lacks under
+ * `packages`, which starts with `"."` in a new list: pnpm 10.33 fails `pnpm --dir <folder>` with "packages field missing or empty" on a nested file that has none,
+ * and a newer pnpm fails the install of a `workspace:` link to a package outside the listed folders with
+ * `ERR_PNPM_WORKSPACE_PKG_NOT_FOUND`. pnpm 11 fails an install on a
  * dependency build it was not told about, pnpm installs a release the day it is published without the age, and with the age
  * but no exclusion locks two copies of an interface released less than a day ago. Each string sync adds is quoted with `quote`.
  */
 function withSyncedSettings(
   names: string[],
   current = "",
-  nested = false,
+  nested: string[] | undefined = undefined,
   quote: Quote = '"',
 ): string {
-  const packages = nested ? `packages:\n  - ${quote}.${quote}\n` : "";
+  const packages = nested
+    ? `packages:\n${[".", ...nested].map((entry) => `  - ${quote}${entry}${quote}\n`).join("")}`
+    : "";
   const age = `${RELEASE_AGE}: ${MINIMUM_RELEASE_AGE}\n`;
   const exclude = `${EXCLUDE}:\n  - ${quote}${FRESH_RELEASES}${quote}\n`;
   const document = parseDocument(current);
@@ -254,7 +261,10 @@ function withSyncedSettings(
   const ageAbsent = !document.has(RELEASE_AGE);
   const excludeAbsent = document.get(EXCLUDE) == null;
   const packagesAbsent = packages !== "" && !document.has("packages");
-  const decided = decideBuilds(document, names);
+  const decided = [
+    decideBuilds(document, names),
+    listPackages(document, nested, quote),
+  ].includes(true);
   const held = !ageAbsent && holdReleaseAge(document);
   const excluded = !excludeAbsent && excludeFreshReleases(document);
   document.contents.flow = false;
@@ -281,7 +291,7 @@ function refusal(action: "age" | "nested", builds: string[]): string {
     : "to lock one copy of an interface released less than a day ago";
   return action === "age"
     ? `pnpm before ${HONOURS_RELEASE_AGE} installs a release the day it is published, whatever ${RELEASE_AGE} says. Set \`packageManager\` to \`pnpm@${HONOURS_RELEASE_AGE}\` or later, then rerun antelopejs-sync.`
-    : `pnpm 11 needs a ${PATH} ${need}, and before ${SCOPED_NESTED_INSTALLS} that file makes a nested \`pnpm install\` install the repository root. Set \`packageManager\` to \`pnpm@${SCOPED_NESTED_INSTALLS}\` or later, then rerun antelopejs-sync.`;
+    : `pnpm 11 needs a ${WORKSPACE_FILE} ${need}, and before ${SCOPED_NESTED_INSTALLS} that file makes a nested \`pnpm install\` install the repository root. Set \`packageManager\` to \`pnpm@${SCOPED_NESTED_INSTALLS}\` or later, then rerun antelopejs-sync.`;
 }
 
 /** The artifact for the `pnpm-workspace.yaml` of one install root. */
@@ -290,25 +300,29 @@ function installRootArtifact(
   manifest: Manifest,
   { folder, builds }: InstallRoot,
 ): PlannedArtifact[] {
-  const path = folder === "" ? PATH : posix.join(folder, PATH);
+  const path =
+    folder === "" ? WORKSPACE_FILE : posix.join(folder, WORKSPACE_FILE);
   const file = join(root, path);
   const current = existsSync(file) ? readFileSync(file, "utf8") : undefined;
   try {
+    const links = folder === "" ? [] : workspaceLinks(root, folder);
     const content = withSyncedSettings(
       builds,
       current,
-      folder !== "",
+      folder === "" ? undefined : links.map(({ folder: link }) => link),
       prettierQuote(root, folder),
     );
+    const unlisted = unlistedLinks(path, folder, current, links);
     const action = creation(manifest);
     if (
       folder === "" &&
       (action === "age" || (action === "nested" && onlySyncedSettings(content)))
     )
       return [{ kind: "error", path, message: refusal(action, builds) }];
+    if (content === current) return [{ kind: "unchanged", path }];
     return [
-      content === current
-        ? { kind: "unchanged", path }
+      unlisted.length
+        ? { kind: "migrated", path, content, mode: undefined, notes: unlisted }
         : { kind: "write", path, content, mode: undefined },
     ];
   } catch (error) {
@@ -329,132 +343,6 @@ function installRootArtifact(
       },
     ];
   }
-}
-
-/** Why the `pnpm-workspace.yaml` of the install root `folder` lets pnpm install a release the day it is published, or lets that age hold back an AntelopeJS release; empty when it does neither. */
-function releaseAgeFailures(root: string, folder: string): string[] {
-  const path = folder === "" ? PATH : posix.join(folder, PATH);
-  const file = join(root, path);
-  if (!existsSync(file))
-    return [
-      `${path} is missing, so pnpm installs a release the day it is published.`,
-    ];
-  const document = parseDocument(readFileSync(file, "utf8"));
-  if (document.errors.length)
-    return [`${path}: ${document.errors[0]?.message ?? "invalid YAML"}`];
-  const settings = isMap(document.contents) ? document.contents : undefined;
-  const age = settings?.get(RELEASE_AGE);
-  const excluded = settings?.get(EXCLUDE);
-  const ageFailure =
-    age == null
-      ? `${path} does not set ${RELEASE_AGE}, so pnpm installs a release the day it is published.`
-      : `${path} sets ${RELEASE_AGE} to ${JSON.stringify(age)}, not a number of minutes of at least ${MINIMUM_RELEASE_AGE} (one day), so pnpm installs a release published less than a day ago.`;
-  return [
-    ...((minutes(age) ?? 0) >= MINIMUM_RELEASE_AGE ? [] : [ageFailure]),
-    ...(isSeq(excluded) &&
-    excluded.items.some(
-      (item) => isScalar(item) && item.value === FRESH_RELEASES,
-    )
-      ? []
-      : [
-          `${path} does not list "${FRESH_RELEASES}" under ${EXCLUDE}, so an install waits a day for an AntelopeJS release.`,
-        ]),
-  ];
-}
-
-/** The folders, `""` for the root, whose `pnpm-workspace.yaml` `pnpm:release-age` reads: each folder pnpm installs as its own workspace root. */
-export function releaseAgeFolders(root: string): string[] {
-  return installFolders(
-    root,
-    parseManifest(readFileSync(join(root, "package.json"), "utf8")),
-  );
-}
-
-/** A `package.json` failure of `pnpm:release-age`; `sync` is whether `antelopejs-sync` repairs it. */
-interface PinFailure {
-  message: string;
-  sync: boolean;
-}
-
-/** The root's pnpm pin when it honours `minimumReleaseAge`, which a nested `package.json` is told to copy. */
-function rootPin(root: string): string | undefined {
-  try {
-    const pin = parseManifest(
-      readFileSync(join(root, "package.json"), "utf8"),
-    ).packageManager;
-    const [manager, version] = pin?.split("@") ?? [];
-    return manager === "pnpm" &&
-      version !== undefined &&
-      admits(`>=${HONOURS_RELEASE_AGE}`, version)
-      ? pin
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Each `package.json` of the repository outside `node_modules` that is not valid JSON, or that pins `packageManager` to a pnpm
- * before `HONOURS_RELEASE_AGE`, which ignores `minimumReleaseAge` whatever the workspace file says. Sync raises the root's
- * pin and leaves a nested one alone, so a nested failure says to copy the root's pin.
- */
-function packageJsonFailures(root: string): PinFailure[] {
-  return gitFiles(root)
-    .filter(
-      (file) =>
-        (file === "package.json" || file.endsWith("/package.json")) &&
-        !file.split("/").includes("node_modules") &&
-        existsSync(join(root, file)),
-    )
-    .sort()
-    .flatMap((file): PinFailure[] => {
-      let pin: string | undefined;
-      try {
-        pin = parseManifest(
-          readFileSync(join(root, file), "utf8"),
-        ).packageManager;
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        return [
-          {
-            message: `${file} is not valid JSON, so its packageManager pin cannot be read: ${reason}`,
-            sync: false,
-          },
-        ];
-      }
-      const [manager, version] = pin?.split("@") ?? [];
-      if (
-        manager !== "pnpm" ||
-        version === undefined ||
-        admits(`>=${HONOURS_RELEASE_AGE}`, version)
-      )
-        return [];
-      const failure = `${file} pins packageManager to ${pin}, and pnpm before ${HONOURS_RELEASE_AGE} installs a release the day it is published, whatever ${RELEASE_AGE} says.`;
-      if (file === "package.json") return [{ message: failure, sync: true }];
-      const target = rootPin(root) ?? `pnpm@${HONOURS_RELEASE_AGE} or later`;
-      return [
-        {
-          message: `${failure} Set packageManager in ${file} to ${target}.`,
-          sync: false,
-        },
-      ];
-    });
-}
-
-/**
- * The `pnpm:release-age` failure: each install root whose `pnpm-workspace.yaml` is missing, sets `minimumReleaseAge` below
- * 1440 or not at all, or does not list `@antelopejs/*` under `minimumReleaseAgeExclude`, and each `package.json` that pins a
- * pnpm before 10.17.0; empty when every one passes.
- */
-export function checkReleaseAge(root: string): string {
-  const folders = releaseAgeFolders(root).flatMap((folder) =>
-    releaseAgeFailures(root, folder),
-  );
-  const pins = packageJsonFailures(root);
-  const failures = [...folders, ...pins.map((pin) => pin.message)];
-  if (failures.length === 0) return "";
-  const sync = folders.length > 0 || pins.some((pin) => pin.sync);
-  return `${failures.join("\n")}\n${sync ? "Run antelopejs-sync.\n" : ""}`;
 }
 
 /**

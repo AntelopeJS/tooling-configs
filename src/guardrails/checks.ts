@@ -12,7 +12,7 @@ import { checkGitIdentity, isGitCheckout } from "./git-identity.ts";
 import { checkModulePeers, hasModulePeers } from "./module-peers.ts";
 import { checkEngines, hasEngines } from "./engines.ts";
 import { checkOneRange } from "./one-range.ts";
-import { checkReleaseAge, releaseAgeFolders } from "./pnpm-workspace.ts";
+import { checkReleaseAge, releaseAgeFolders } from "./pnpm-release-age.ts";
 import { checkPublishedTypes, typedPackages } from "./published-types.ts";
 import { checkReadmeVersion, readmeExamples } from "./readme-version.ts";
 import { runCommand } from "./run-command.ts";
