@@ -10,6 +10,7 @@ export default {
     "./src/eslint.ts",
     "./src/formal/index.ts",
     "./src/capture/index.ts",
+    "./src/guardrails/dependency-ranges.ts",
     "./src/bin/sync.ts",
     "./src/bin/check-size.ts",
     "./src/bin/suppressions.ts",
