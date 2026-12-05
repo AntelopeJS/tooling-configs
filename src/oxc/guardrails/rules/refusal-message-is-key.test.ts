@@ -76,8 +76,59 @@ tester.run("antelopejs/refusal-message-is-key", refusalMessageIsKeyRule, {
       code: 'new HTTPResult(404, "$dmsDatabase.not_found");',
       filename,
     },
+    {
+      name: "a wrapper called with a key",
+      code: 'function refuse(sentence: string) { assert(false, 404, sentence); } refuse("$database.not_found");',
+      filename,
+    },
+    {
+      name: "a wrapper over a non-4xx status takes sentences",
+      code: 'function fail(sentence: string) { assert(false, 500, sentence); } fail("Boom");',
+      filename,
+    },
+    {
+      name: "a ?: whose branches are keys",
+      code: 'assert(ok, 404, found ? "$database.a" : "$database.b");',
+      filename,
+    },
   ],
   invalid: [
+    {
+      name: "a refuse(sentence: string) wrapper called with a sentence",
+      code: 'function refuse(sentence: string) { assert(false, 404, sentence); } refuse("Not found");',
+      filename,
+      errors: [error],
+    },
+    {
+      name: "an arrow wrapper declared after its call",
+      code: 'refuse("Not found"); const refuse = (m: string) => { throw new HTTPResult(409, { message: m }); };',
+      filename,
+      errors: [error],
+    },
+    {
+      name: "a forwarder of a wrapper's message",
+      code: 'function refuse(m: string) { assert(false, 404, m); } function forward(text: string) { refuse(text); } forward("Not found");',
+      filename,
+      errors: [error],
+    },
+    {
+      name: "a ?: with a sentence in one branch",
+      code: 'assert(ok, 404, found ? "$database.a" : "Not found");',
+      filename,
+      errors: [error],
+    },
+    {
+      name: "each sentence branch of a ?: reports",
+      code: 'throw new HTTPResult(404, a ? "One." : "Two.");',
+      filename,
+      errors: [error, error],
+    },
+    {
+      name: "a ?: argument of a wrapper",
+      code: 'function refuse(m: string) { assert(false, 404, m); } refuse(ok ? "$database.a" : "Not found");',
+      filename,
+      errors: [error],
+    },
     {
       name: "a sentence with a dot",
       code: 'assert(ok, 404, "Not found. Retry");',
