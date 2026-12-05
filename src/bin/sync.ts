@@ -19,6 +19,7 @@ import {
   type RangeMoves,
 } from "../guardrails/dependency-ranges-sync.ts";
 import { syncRepository } from "../guardrails/sync.ts";
+import { profileContradiction } from "../guardrails/sync-profile.ts";
 
 type SyncResult = ReturnType<typeof syncRepository>;
 
@@ -141,6 +142,8 @@ runCli(() => {
     );
   if (values.init) return init();
   const root = repositoryRoot();
+  const contradiction = profileContradiction(root, values.profile);
+  if (contradiction !== undefined) throw new Error(contradiction);
   const check = Boolean(values.check);
   const ranges = moveDependencyRanges(root, check);
   const result = ranges.errors.length
