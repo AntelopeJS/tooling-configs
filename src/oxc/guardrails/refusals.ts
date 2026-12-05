@@ -2,6 +2,7 @@ import type { ESTree, SourceCode } from "@oxlint/plugins";
 import ts from "../../typescript6.ts";
 
 import { enclosingPackage } from "./self-package.ts";
+import { argumentParameters } from "../anti-slop/shared/function-parameters.ts";
 import { resolveVariable, unwrapExpression } from "./local-types.ts";
 import { nodeAt, typedFile } from "./type-checker.ts";
 import { lintedSource } from "./vue-script.ts";
@@ -176,12 +177,109 @@ function calleeName(callee: ESTree.Node, source: SourceCode): string | null {
     : String(imported.value);
 }
 
-/** Visitors that call `onRefusal` with the message of each `assert(cond, 4xx, message)` and `new HTTPResult(4xx, message)`, aliased imports included. */
+type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
+
+/** The expressions a message can come from: both branches of a `?:`, both sides of `||`, `??` and `&&`. */
+function messageLeaves(node: ESTree.Node): ESTree.Node[] {
+  const expression =
+    node.type === "ParenthesizedExpression" ||
+    node.type === "TSNonNullExpression" ||
+    node.type === "TSAsExpression" ||
+    node.type === "TSSatisfiesExpression"
+      ? node.expression
+      : node;
+  if (expression !== node) return messageLeaves(expression);
+  if (node.type === "ConditionalExpression")
+    return [
+      ...messageLeaves(node.consequent),
+      ...messageLeaves(node.alternate),
+    ];
+  if (node.type === "LogicalExpression")
+    return [...messageLeaves(node.left), ...messageLeaves(node.right)];
+  return [node];
+}
+
+function parameterIndex(
+  identifier: ESTree.Node,
+  source: SourceCode,
+): { fn: FunctionNode; index: number } | null {
+  if (identifier.type !== "Identifier") return null;
+  const [definition] = resolveVariable(source, identifier)?.defs ?? [];
+  if (definition?.type !== "Parameter") return null;
+  const fn = definition.node;
+  if (
+    fn.type !== "FunctionDeclaration" &&
+    fn.type !== "FunctionExpression" &&
+    fn.type !== "ArrowFunctionExpression"
+  )
+    return null;
+  const index = argumentParameters(fn).findIndex(
+    (param) =>
+      (param.type === "AssignmentPattern" ? param.left : param) ===
+      definition.name,
+  );
+  return index < 0 ? null : { fn, index };
+}
+
+function calledFunction(
+  callee: ESTree.Node,
+  source: SourceCode,
+): FunctionNode | null {
+  if (callee.type !== "Identifier") return null;
+  const [definition] = resolveVariable(source, callee)?.defs ?? [];
+  if (definition?.type === "FunctionName")
+    return definition.node.type === "FunctionDeclaration" ||
+      definition.node.type === "FunctionExpression"
+      ? definition.node
+      : null;
+  if (
+    definition?.type === "Variable" &&
+    definition.node.type === "VariableDeclarator" &&
+    (definition.node.init?.type === "ArrowFunctionExpression" ||
+      definition.node.init?.type === "FunctionExpression")
+  )
+    return definition.node.init;
+  return null;
+}
+
+/** Visitors that call `onRefusal` with the message of each `assert(cond, 4xx, message)` and `new HTTPResult(4xx, message)`, aliased imports included. A `?:` message reports each branch, and a message that is a parameter of a local function reports the argument of each call of that function, through forwarding functions too. */
 export function refusalVisitors(
   context: RefusalContext,
   onRefusal: (message: ESTree.Node) => void,
   enabled: () => boolean = () => true,
 ) {
+  const wrapped = new Map<FunctionNode, Set<number>>();
+  let calls: ESTree.CallExpression[] = [];
+  const reported = new Set<ESTree.Node>();
+  function deliver(message: ESTree.Node) {
+    for (const leaf of messageLeaves(message)) {
+      if (!reported.has(leaf)) {
+        reported.add(leaf);
+        onRefusal(leaf);
+      }
+      const parameter = parameterIndex(leaf, context.sourceCode);
+      if (parameter === null) continue;
+      const indexes = wrapped.get(parameter.fn) ?? new Set<number>();
+      indexes.add(parameter.index);
+      wrapped.set(parameter.fn, indexes);
+    }
+  }
+  function follow() {
+    let size = -1;
+    const total = () =>
+      [...wrapped.values()].reduce((sum, set) => sum + set.size, 0);
+    while (size !== total()) {
+      size = total();
+      for (const call of calls) {
+        const fn = calledFunction(call.callee, context.sourceCode);
+        for (const index of (fn && wrapped.get(fn)) ?? []) {
+          const argument = call.arguments[index];
+          if (argument !== undefined && argument.type !== "SpreadElement")
+            deliver(argument);
+        }
+      }
+    }
+  }
   function check(
     status: ESTree.Argument | undefined,
     message: ESTree.Node | null,
@@ -195,11 +293,12 @@ export function refusalVisitors(
         : code.kind === "number"
           ? [code.value]
           : [];
-    if (codes.some((value) => value >= 400 && value < 500)) onRefusal(message);
+    if (codes.some((value) => value >= 400 && value < 500)) deliver(message);
   }
   return {
     CallExpression(node: ESTree.CallExpression) {
       if (!enabled()) return;
+      calls.push(node);
       if (calleeName(node.callee, context.sourceCode) !== "assert") return;
       check(node.arguments[1], messageOf(node.arguments[2]));
     },
@@ -207,6 +306,12 @@ export function refusalVisitors(
       if (!enabled()) return;
       if (calleeName(node.callee, context.sourceCode) !== "HTTPResult") return;
       check(node.arguments[0], messageOf(node.arguments[1]));
+    },
+    "Program:exit"() {
+      if (wrapped.size > 0) follow();
+      wrapped.clear();
+      calls = [];
+      reported.clear();
     },
   };
 }
