@@ -51,7 +51,11 @@
     "./vitest": "./dist/vitest.mjs",
     "./eslint": "./dist/eslint.mjs",
     "./formal": "./dist/formal/index.mjs",
-    "./capture": "./dist/capture/index.mjs"
+    "./capture": "./dist/capture/index.mjs",
+    "./guardrails/dependency-ranges": {
+      "types": "./dist/guardrails/dependency-ranges.d.mts",
+      "default": "./dist/guardrails/dependency-ranges.mjs"
+    }
   },
   "publishConfig": {
     "access": "public",
