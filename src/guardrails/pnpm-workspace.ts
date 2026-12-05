@@ -13,7 +13,7 @@ import {
   usesCaptures,
   type Manifest,
 } from "./package.ts";
-import { gitFiles } from "./files.ts";
+import { gitFiles, trackedManifests } from "./files.ts";
 import { pnpmLockfiles } from "./singleton-packages.ts";
 import type { PlannedArtifact } from "./sync.ts";
 import { installsWithPnpm, inWorkspace } from "./lockfile-reading.ts";
@@ -164,6 +164,29 @@ function onlySyncedSettings(current: string): boolean {
   });
 }
 
+/** Adds each of `entries` the `packages` list of `document` lacks, in order. Returns whether it changed `document`. */
+function listPackages(
+  document: Document,
+  entries: string[] | undefined,
+  quote: Quote,
+): boolean {
+  const listed = document.get("packages");
+  if (entries === undefined || listed == null) return false;
+  if (!isSeq(listed)) throw new Error("packages must be a list.");
+  const missing = entries.filter(
+    (entry) =>
+      !listed.items.some((item) => isScalar(item) && item.value === entry),
+  );
+  if (!missing.length) return false;
+  listed.flow = false;
+  for (const entry of missing) {
+    const node = document.createNode(entry);
+    node.type = quote === "'" ? "QUOTE_SINGLE" : "QUOTE_DOUBLE";
+    listed.add(node);
+  }
+  return true;
+}
+
 /** Sets `allowBuilds.<name>` to `false` for each of `names` the repository does not already decide. Returns whether it changed `document`. */
 function decideBuilds(document: Document, names: string[]): boolean {
   if (!names.length) return false;
@@ -220,19 +243,23 @@ function appended(text: string, ...blocks: string[]): string {
 
 /**
  * `current` with `allowBuilds.<name>` set to `false` for each of `names` the repository does not already decide,
- * `minimumReleaseAge` at one day or more, and `@antelopejs/*` in `minimumReleaseAgeExclude`. A `nested` file with no `packages`
- * gets `packages: ["."]`, since pnpm 10.33 fails `pnpm --dir <folder>` with "packages field missing or empty" on a nested file
- * that has none. pnpm 11 fails an install on a
+ * `minimumReleaseAge` at one day or more, and `@antelopejs/*` in `minimumReleaseAgeExclude`. A nested file, whose
+ * `nested` entries are the folder of each sibling package it links with `workspace:`, lists each one it lacks under
+ * `packages`, which starts with `"."` in a new list: pnpm 10.33 fails `pnpm --dir <folder>` with "packages field missing or empty" on a nested file that has none,
+ * and a newer pnpm fails the install of a `workspace:` link to a package outside the listed folders with
+ * `ERR_PNPM_WORKSPACE_PKG_NOT_FOUND`. pnpm 11 fails an install on a
  * dependency build it was not told about, pnpm installs a release the day it is published without the age, and with the age
  * but no exclusion locks two copies of an interface released less than a day ago. Each string sync adds is quoted with `quote`.
  */
 function withSyncedSettings(
   names: string[],
   current = "",
-  nested = false,
+  nested: string[] | undefined = undefined,
   quote: Quote = '"',
 ): string {
-  const packages = nested ? `packages:\n  - ${quote}.${quote}\n` : "";
+  const packages = nested
+    ? `packages:\n${[".", ...nested].map((entry) => `  - ${quote}${entry}${quote}\n`).join("")}`
+    : "";
   const age = `${RELEASE_AGE}: ${MINIMUM_RELEASE_AGE}\n`;
   const exclude = `${EXCLUDE}:\n  - ${quote}${FRESH_RELEASES}${quote}\n`;
   const document = parseDocument(current);
@@ -254,7 +281,10 @@ function withSyncedSettings(
   const ageAbsent = !document.has(RELEASE_AGE);
   const excludeAbsent = document.get(EXCLUDE) == null;
   const packagesAbsent = packages !== "" && !document.has("packages");
-  const decided = decideBuilds(document, names);
+  const decided = [
+    decideBuilds(document, names),
+    listPackages(document, nested, quote),
+  ].includes(true);
   const held = !ageAbsent && holdReleaseAge(document);
   const excluded = !excludeAbsent && excludeFreshReleases(document);
   document.contents.flow = false;
@@ -284,6 +314,80 @@ function refusal(action: "age" | "nested", builds: string[]): string {
     : `pnpm 11 needs a ${PATH} ${need}, and before ${SCOPED_NESTED_INSTALLS} that file makes a nested \`pnpm install\` install the repository root. Set \`packageManager\` to \`pnpm@${SCOPED_NESTED_INSTALLS}\` or later, then rerun antelopejs-sync.`;
 }
 
+/** A sibling package an install root's `package.json` links with `workspace:`: its folder relative to the install root, and the spec. */
+interface WorkspaceLink {
+  folder: string;
+  spec: string;
+}
+
+const WORKSPACE_SPEC = "workspace:";
+
+/** Each package the `package.json` of the install root `folder` links with a `workspace:` spec and the repository tracks, by the folder its `package.json` sits in. */
+function workspaceLinks(root: string, folder: string): WorkspaceLink[] {
+  const file = join(root, folder, "package.json");
+  if (!existsSync(file)) return [];
+  let manifest: Manifest;
+  try {
+    manifest = parseManifest(readFileSync(file, "utf8"));
+  } catch {
+    return [];
+  }
+  const specs = new Map<string, string>();
+  for (const group of [
+    manifest.dependencies,
+    manifest.devDependencies,
+    manifest.peerDependencies,
+    manifest.optionalDependencies,
+  ])
+    for (const [name, spec] of Object.entries(group ?? {}))
+      if (spec.startsWith(WORKSPACE_SPEC) && name !== manifest.name)
+        specs.set(name, spec);
+  if (!specs.size) return [];
+  const links = new Map<string, WorkspaceLink>();
+  for (const path of trackedManifests(root)) {
+    const sibling = dirname(path);
+    if (sibling === folder || path.split("/").includes("node_modules"))
+      continue;
+    let name: string | undefined;
+    try {
+      name = parseManifest(readFileSync(join(root, path), "utf8")).name;
+    } catch {
+      continue;
+    }
+    const spec = name === undefined ? undefined : specs.get(name);
+    if (name !== undefined && spec !== undefined)
+      links.set(name, { folder: posix.relative(folder, sibling) || ".", spec });
+  }
+  return [...links.values()].sort((a, b) => (a.folder < b.folder ? -1 : 1));
+}
+
+/** The `packages` of the install root `folder`'s file `current` that miss a link of `links`, as notes that name the fix. */
+function unlistedLinks(
+  path: string,
+  folder: string,
+  current: string | undefined,
+  links: WorkspaceLink[],
+): string[] {
+  const listed = current === undefined ? [] : packagesOf(current);
+  return links
+    .filter(({ folder: sibling }) => !listed.includes(sibling))
+    .map(
+      ({ folder: sibling, spec }) =>
+        `${path}: packages lacks ${sibling}, which ${posix.join(folder, "package.json")} links with ${spec}; run antelopejs-sync, then pnpm --dir ${folder} install --lockfile-only`,
+    );
+}
+
+/** The `packages` entries of the YAML `text`, empty when it lists none or is not valid YAML. */
+function packagesOf(text: string): string[] {
+  const document = parseDocument(text);
+  const listed = document.errors.length ? undefined : document.get("packages");
+  return isSeq(listed)
+    ? listed.items.flatMap((item) =>
+        isScalar(item) ? [String(item.value)] : [],
+      )
+    : [];
+}
+
 /** The artifact for the `pnpm-workspace.yaml` of one install root. */
 function installRootArtifact(
   root: string,
@@ -294,21 +398,24 @@ function installRootArtifact(
   const file = join(root, path);
   const current = existsSync(file) ? readFileSync(file, "utf8") : undefined;
   try {
+    const links = folder === "" ? [] : workspaceLinks(root, folder);
     const content = withSyncedSettings(
       builds,
       current,
-      folder !== "",
+      folder === "" ? undefined : links.map(({ folder: link }) => link),
       prettierQuote(root, folder),
     );
+    const unlisted = unlistedLinks(path, folder, current, links);
     const action = creation(manifest);
     if (
       folder === "" &&
       (action === "age" || (action === "nested" && onlySyncedSettings(content)))
     )
       return [{ kind: "error", path, message: refusal(action, builds) }];
+    if (content === current) return [{ kind: "unchanged", path }];
     return [
-      content === current
-        ? { kind: "unchanged", path }
+      unlisted.length
+        ? { kind: "migrated", path, content, mode: undefined, notes: unlisted }
         : { kind: "write", path, content, mode: undefined },
     ];
   } catch (error) {
