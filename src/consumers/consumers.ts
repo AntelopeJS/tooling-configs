@@ -12,6 +12,10 @@ import { basename, dirname, join, resolve } from "node:path";
 
 import { CHECK_STEPS, CHECKS_SKIP_ENV } from "../guardrails/checks.ts";
 import { type CommandResult, runCommand } from "../guardrails/run-command.ts";
+import {
+  type ReadRequired,
+  requiredContextProblems,
+} from "./required-contexts.ts";
 import { pnpmLockfiles } from "../guardrails/singleton-packages.ts";
 import {
   child,
@@ -41,7 +45,11 @@ const CREDENTIALS = [
 const QUERY =
   "query($endCursor: String, $org: String!, $manifest: String!) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) { ... on Blob { text } } } } } }";
 
-type Failure = "violations" | "checkout failed" | "install failed";
+type Failure =
+  | "violations"
+  | "checkout failed"
+  | "install failed"
+  | "required check lost";
 
 /** What checking one consumer found: `output` is the failing step's combined stdout and stderr. */
 export type Verdict = { repo: string } & (
@@ -259,6 +267,18 @@ async function swapPackage(
   return result;
 }
 
+/** The verdict for the repo checked out in `dir` when the CI this build syncs stops reporting a check its ruleset requires, else undefined. */
+export function lostCheckVerdict(
+  repo: string,
+  dir: string,
+  read?: ReadRequired,
+): Verdict | undefined {
+  const problems = requiredContextProblems(dir, read);
+  return problems.length
+    ? { repo, kind: "required check lost", output: problems.join("\n") }
+    : undefined;
+}
+
 /** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, then the build's own `antelopejs-checks` limited to `typecheck` and `lint`, which runs `checks:prepare` and a `typecheck` that builds what `lint` reads first. */
 async function checkConsumer(
   repo: string,
@@ -268,6 +288,8 @@ async function checkConsumer(
   const cloned = await checkout(dir, repo);
   if (cloned.status !== 0)
     return { repo, kind: "checkout failed", output: cloned.output };
+  const lost = lostCheckVerdict(repo, dir);
+  if (lost !== undefined) return lost;
   const installed = await install(dir);
   if (installed.status !== 0)
     return { repo, kind: "install failed", output: installed.output };

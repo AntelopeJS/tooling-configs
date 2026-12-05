@@ -1,12 +1,19 @@
 import { spawnSync } from "node:child_process";
 
+import {
+  children,
+  isObject,
+  type JsonValue,
+  list,
+  optChild,
+  optStr,
+  parseJson,
+  str,
+} from "../garden/json.ts";
 import { VERDICT_CONTEXT, VERDICT_JOB_ID } from "./ci-verdict.ts";
 import { CI_PATH } from "./ci-workflow.ts";
 
 const GATE_ADVISORY = /^Gate: .* so require (.+?) in the ruleset\.$/;
-
-const REQUIRED_CONTEXTS_QUERY =
-  '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context';
 
 /** Drops each `Gate:` advisory whose named check is already required, and keeps every other advisory. */
 export function dropRequiredGates(
@@ -43,6 +50,19 @@ export function legacyVerdictAdvisories(
     : [];
 }
 
+/** The contexts of the `required_status_checks` rules in the payload of `GET /repos/{owner}/{repo}/rules/branches/{branch}`. */
+export function parseRequiredContexts(rules: JsonValue): Set<string> {
+  const contexts = list(rules, "rules").flatMap((rule) => {
+    if (!isObject(rule) || optStr(rule, "type") !== "required_status_checks")
+      return [];
+    const parameters = optChild(rule, "parameters") ?? {};
+    return children(parameters, "required_status_checks").map((check) =>
+      str(check, "context"),
+    );
+  });
+  return new Set(contexts);
+}
+
 /**
  * The checks the default branch's rulesets require, read through `gh`, or undefined when `gh` is missing, signed out
  * or cannot read the repository.
@@ -60,16 +80,17 @@ export function readRequiredContexts(root: string): Set<string> | undefined {
     root,
   )?.trim();
   if (!branch) return undefined;
-  const contexts = gh(
+  const rules = gh(
     [
       "api",
       `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`,
-      "--jq",
-      REQUIRED_CONTEXTS_QUERY,
     ],
     root,
   );
-  return contexts === undefined
-    ? undefined
-    : new Set(contexts.split("\n").filter(Boolean));
+  if (rules === undefined) return undefined;
+  try {
+    return parseRequiredContexts(parseJson(rules));
+  } catch {
+    return undefined;
+  }
 }
