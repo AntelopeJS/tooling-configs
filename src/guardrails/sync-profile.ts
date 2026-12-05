@@ -16,7 +16,7 @@ function scripts(profile: Profile) {
 }
 
 /** The `pack` custom property of the repository at `root`, read through `gh`, or `undefined` when `gh` is missing, signed out or cannot read it, the repository sets no `pack`, or its value names no profile. */
-export function declaredPack(root: string): Profile | undefined {
+function declaredPack(root: string): Profile | undefined {
   const values = gh(["api", "repos/{owner}/{repo}/properties/values"], root);
   if (values === undefined) return undefined;
   let pack: string | undefined;
