@@ -19,6 +19,7 @@ import {
   type RangeMoves,
 } from "../guardrails/dependency-ranges-sync.ts";
 import { syncRepository } from "../guardrails/sync.ts";
+import { explainProfiles } from "../guardrails/sync-explain.ts";
 import { profileContradiction } from "../guardrails/sync-profile.ts";
 
 type SyncResult = ReturnType<typeof syncRepository>;
@@ -131,24 +132,34 @@ runCli(() => {
     options: {
       check: { type: "boolean" },
       init: { type: "boolean" },
-      profile: { type: "string", default: "full" },
+      explain: { type: "boolean" },
+      profile: { type: "string" },
     },
   });
-  if (values.profile !== "full" && values.profile !== "template")
+  const profile = values.profile ?? "full";
+  if (profile !== "full" && profile !== "template")
     throw new Error("--profile must be full or template.");
-  if (values.init && (values.check || values.profile === "template"))
+  if (values.explain) {
+    if (values.check || values.init)
+      throw new Error("--explain cannot be combined with --check or --init.");
+    process.stdout.write(
+      explainProfiles(values.profile === undefined ? undefined : profile),
+    );
+    return 0;
+  }
+  if (values.init && (values.check || profile === "template"))
     throw new Error(
       "--init sets up a full-profile repository; it cannot be combined with --check or --profile template.",
     );
   if (values.init) return init();
   const root = repositoryRoot();
-  const contradiction = profileContradiction(root, values.profile);
+  const contradiction = profileContradiction(root, profile);
   if (contradiction !== undefined) throw new Error(contradiction);
   const check = Boolean(values.check);
   const ranges = moveDependencyRanges(root, check);
   const result = ranges.errors.length
     ? undefined
-    : syncRepository(root, { check, profile: values.profile });
+    : syncRepository(root, { check, profile });
   return printSync(withRangeMoves(ranges, result), {
     check,
     installed: false,
