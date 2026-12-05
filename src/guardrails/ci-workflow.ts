@@ -33,8 +33,10 @@ import { restoreEmptyValueComments } from "./yaml-comments.ts";
 import { blockOverflowingFlow } from "./yaml-flow.ts";
 
 export const CI_PATH = ".github/workflows/ci.yml";
+/** The id of the job ci-node.yml runs, which names the status context of every caller. */
+export const CI_NODE_JOB_ID = "checks";
 /** The status context GitHub derives from the caller job id and the shared workflow's `checks` job. */
-export const CI_CONTEXT = `${CI_JOB_ID} / checks`;
+export const CI_CONTEXT = `${CI_JOB_ID} / ${CI_NODE_JOB_ID}`;
 const RENOVATE_SYNC_JOB_ID = "renovate-sync";
 const RENOVATE_SYNC_GRANTS = { contents: "write" };
 export const CI_NODE_REF = sharedWorkflow("ci-node.yml");
