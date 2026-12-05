@@ -31,6 +31,7 @@ import { droppedChecksSteps } from "./checks.ts";
 import { isExecutable, makeExecutable } from "./exec-bit.ts";
 import { GITATTRIBUTES_ARTIFACT } from "./gitattributes.ts";
 import { pnpmWorkspaceArtifacts } from "./pnpm-workspace.ts";
+import { runtimeFileArtifacts } from "./runtime-files.ts";
 import { renovateArtifacts } from "./renovate.ts";
 import { adoptedBudget, SUPPRESSIONS_FILE } from "./suppression-budget.ts";
 import {
@@ -431,7 +432,9 @@ export function syncRepository(
   const actions = writing.actions;
   const context = repositoryContext(root, current, profile);
   const { integrationBranch } = context.ci.profile ?? {};
+  const runtime = runtimeFileArtifacts(root, profile);
   const standalone = [
+    ...runtime.artifacts,
     ...backendBoundaryArtifacts(root),
     ...renovateArtifacts(
       root,
@@ -461,6 +464,7 @@ export function syncRepository(
     ...checkTimeoutCore(root),
   );
   errors.push(...coverage.errors);
+  if (options.check) errors.push(...runtime.commit);
   const notes = plan.flatMap((artifact) =>
     artifact.kind === "migrated" ? artifact.notes : [],
   );
@@ -501,6 +505,7 @@ export function syncRepository(
       ...entryOnly.advisories,
       ...coverage.advisories,
       ...timeouts.advisories,
+      ...(options.check ? [] : runtime.commit),
     ],
     dependenciesAdded,
   };
