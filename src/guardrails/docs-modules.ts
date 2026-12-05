@@ -17,7 +17,7 @@ interface DmsModule {
 const MODULES: readonly DmsModule[] = [
   {
     repo: "dms-assistant",
-    row: "An assistant chat in the dashboard and its onboarding, on your own Claude Code or Codex",
+    row: "An assistant chat in the dashboard and its onboarding, on your own coding agent (Claude Code, Codex, Gemini CLI, Copilot CLI or OpenCode)",
   },
   {
     repo: "dms-database",
