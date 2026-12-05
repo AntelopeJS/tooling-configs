@@ -10,6 +10,7 @@ import { checkAntelopejsPeers } from "./antelopejs-peers.ts";
 import { checkFrozenLockfiles, frozenLockRoots } from "./frozen-lockfiles.ts";
 import { checkGitIdentity, isGitCheckout } from "./git-identity.ts";
 import { checkModulePeers, hasModulePeers } from "./module-peers.ts";
+import { checkEngines, hasEngines } from "./engines.ts";
 import { checkOneRange } from "./one-range.ts";
 import { checkReleaseAge, releaseAgeFolders } from "./pnpm-workspace.ts";
 import { checkPublishedTypes, typedPackages } from "./published-types.ts";
@@ -41,6 +42,7 @@ export const CHECK_STEPS = [
   "pnpm:release-age",
   "dependency:ranges",
   "dependency:one-range",
+  "dependency:engines",
   "git:identity",
   "readme:version",
   "published:types",
@@ -87,6 +89,10 @@ const OWN_STEPS = new Map<string, OwnStep>([
     "dependency:one-range",
     failureOnly((root) => Promise.resolve(checkOneRange(root))),
   ],
+  [
+    "dependency:engines",
+    failureOnly((root) => Promise.resolve(checkEngines(root))),
+  ],
   ["git:identity", failureOnly(checkGitIdentity)],
   ["readme:version", failureOnly(checkReadmeVersion)],
   ["published:types", checkPublishedTypes],
@@ -100,6 +106,7 @@ function hasWork(root: string, step: string): boolean {
   if (step === "pnpm:release-age") return releaseAgeFolders(root).length > 0;
   if (step === "dependency:ranges" || step === "dependency:one-range")
     return isGitCheckout(root) && hasDependencyRanges(root);
+  if (step === "dependency:engines") return hasEngines(root);
   if (step === "git:identity") return isGitCheckout(root);
   if (step === "readme:version") return readmeExamples(root).length > 0;
   if (step === "published:types") return typedPackages(root).length > 0;

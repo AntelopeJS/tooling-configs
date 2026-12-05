@@ -10,7 +10,7 @@ import { binAsync, put, testRepo } from "./helpers/test-repo.ts";
 
 /** Every step but `lockfile:module-peers`, so it alone decides the run. */
 const OTHER_STEPS =
-  "typecheck,lint,format:check,knip,test,size,suppressions,sync:check,lockfile:frozen,lockfile:singletons,lockfile:antelopejs-peers,pnpm:release-age,dependency:ranges,dependency:one-range,git:identity,readme:version,published:types";
+  "typecheck,lint,format:check,knip,test,size,suppressions,sync:check,lockfile:frozen,lockfile:singletons,lockfile:antelopejs-peers,pnpm:release-age,dependency:ranges,dependency:one-range,dependency:engines,git:identity,readme:version,published:types";
 
 const ASSISTANT = "@antelopejs/dms-assistant";
 
