@@ -55,6 +55,16 @@ function loose(root: string): RuntimeFile[] {
   );
 }
 
+/** Whether the repository at `root` has a commit, so a file it does not track is one the project left out of its history. */
+function hasCommit(root: string): boolean {
+  return (
+    spawnSync("git", ["rev-parse", "--verify", "-q", "HEAD"], {
+      cwd: root,
+      stdio: "ignore",
+    }).status === 0
+  );
+}
+
 /** `text` with a line break after it when it lacks one. */
 function terminated(text: string): string {
   return text === "" || text.endsWith("\n") ? text : `${text}\n`;
@@ -71,7 +81,7 @@ interface RuntimeFilePlan {
  * `.codex/config.toml`), so a first boot leaves the work tree clean: in a template whose root holds `antelope.config.ts`,
  * sync adds `.mcp.json` and `.codex/config.toml` to `.gitignore` when the repository neither tracks nor ignores them. `antelope-lock/`
  * belongs in the repository beside `antelope.config.ts`, so sync only names it in `commit` while it is neither tracked nor
- * ignored. The full profile and a repository without `antelope.config.ts` are left alone.
+ * ignored, and only once the repository has a commit: a fresh scaffold has nothing tracked before its first commit. The full profile and a repository without `antelope.config.ts` are left alone.
  */
 export function runtimeFileArtifacts(
   root: string,
@@ -81,7 +91,7 @@ export function runtimeFileArtifacts(
     return { artifacts: [], commit: [] };
   const missing = loose(root);
   const ignores = missing.filter(({ fix }) => fix === "ignore");
-  const commit = missing
+  const commit = (hasCommit(root) ? missing : [])
     .filter(({ fix }) => fix === "commit")
     .map(
       ({ path }) =>
