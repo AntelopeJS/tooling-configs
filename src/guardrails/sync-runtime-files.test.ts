@@ -1,4 +1,8 @@
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
@@ -62,6 +66,18 @@ test("--check fails a project template whose antelope-lock/ is neither tracked n
   commit(root);
   const passing = bin(root, "sync", [...TEMPLATE, "--check"]);
   assert.equal(passing.status, 0, passing.stdout + passing.stderr);
+});
+
+test("--check passes a freshly scaffolded project with antelope-lock/ and no commit yet, where a check that counts only committed files fails every template before its first commit, while the next test keeps failing one that has commits", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "antelope-guardrails-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  put(root, "package.json", '{\n  "name": "fresh",\n  "type": "module"\n}\n');
+  put(root, "antelope.config.ts", "export default {};\n");
+  bin(root, "sync", TEMPLATE);
+  put(root, "antelope-lock/lock.json", "{}\n");
+  const fresh = bin(root, "sync", [...TEMPLATE, "--check"]);
+  assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr);
 });
 
 test("--check passes a project template that ignores antelope-lock/, where a check that demands the lock be tracked fails a repository that chose to ignore it", (t) => {
