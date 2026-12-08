@@ -182,11 +182,16 @@ export function toolingVersions() {
   };
 }
 
+/** The `ci:gates` script sync writes: the shared CI gates other than `checks`, which would recurse, and `setup`, whose commands start services meant for CI runners. */
+export const CI_GATES_SCRIPT =
+  "npx -y --loglevel=error github:AntelopeJS/.github#v2 docs skills extra module-locks secrets";
+
 export function repositoryTools(manifest: Manifest) {
   const targets = {
     installed: {
       commands: {
         checks: "antelopejs-checks",
+        "ci:gates": CI_GATES_SCRIPT,
         size: "antelopejs-check-size",
         suppressions: "antelopejs-suppressions",
         sync: "antelopejs-sync",
@@ -201,6 +206,7 @@ export function repositoryTools(manifest: Manifest) {
     source: {
       commands: {
         checks: "node src/bin/checks.ts",
+        "ci:gates": CI_GATES_SCRIPT,
         size: "node src/bin/check-size.ts",
         suppressions: "node src/bin/suppressions.ts",
         sync: "node src/bin/sync.ts",
@@ -431,6 +437,7 @@ export function templatePackage(
   const dependencies = (manifest.devDependencies ??= {});
   const set = Object.entries({
     checks: commands.checks,
+    "ci:gates": commands["ci:gates"],
     size: commands.size,
     suppressions: commands.suppressions,
     "suppressions:update": `${commands.suppressions} --update`,

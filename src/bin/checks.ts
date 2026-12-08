@@ -33,6 +33,7 @@ runCliAsync(async () => {
     tier: process.env[CI_TIER_ENV],
     headRef: process.env[HEAD_REF_ENV],
     services: !values["no-services"] && process.env.GITHUB_ACTIONS !== "true",
+    ci: process.env.GITHUB_ACTIONS === "true",
     signal: controller.signal,
   });
   process.stdout.write(result.output);

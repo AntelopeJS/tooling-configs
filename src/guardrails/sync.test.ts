@@ -11,7 +11,12 @@ import {
 } from "./agents-block.ts";
 import { ANTELOPE_STYLE } from "../oxc/fmt.ts";
 import { linkTsgolint } from "../oxc/helpers/tsgolint.ts";
-import { parseManifest, PREPARE_INSTALL, toolingVersions } from "./package.ts";
+import {
+  CI_GATES_SCRIPT,
+  parseManifest,
+  PREPARE_INSTALL,
+  toolingVersions,
+} from "./package.ts";
 import { isExecutable } from "./exec-bit.ts";
 import { MANAGED_ARTIFACTS, syncRepository } from "./sync.ts";
 import {
@@ -77,6 +82,7 @@ test("full sync preserves handwritten text even behind a CLAUDE symlink, and doe
     `node prepare.mjs && ${PREPARE_INSTALL}`,
   );
   assert.equal(manifest.scripts?.checks, "antelopejs-checks");
+  assert.equal(manifest.scripts?.["ci:gates"], CI_GATES_SCRIPT);
   assert.equal(manifest.devDependencies?.knip, "^6.0.0");
   assert.equal(manifest.devDependencies?.lefthook, toolingVersions().lefthook);
   assert.match(
@@ -271,6 +277,7 @@ test("template profile manages presets, .gitattributes, AGENTS, the suppression 
       sync: "antelopejs-sync --profile template",
       "sync:check": "antelopejs-sync --profile template --check",
       checks: "antelopejs-checks",
+      "ci:gates": CI_GATES_SCRIPT,
       size: "antelopejs-check-size",
       suppressions: "antelopejs-suppressions",
       "suppressions:update": "antelopejs-suppressions --update",
