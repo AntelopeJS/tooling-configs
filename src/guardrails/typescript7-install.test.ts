@@ -25,15 +25,20 @@ function installs(scratch: string): Record<PackageManager, string[]> {
   };
 }
 
+/** Runs a command and returns its status and output, without the `npm warn` lines npm prints when pnpm exports `npm_config_*` variables it does not know. */
 function run(cwd: string, command: string, args: string[]) {
   const result = spawnSync(command, args, {
     cwd,
     encoding: "utf8",
     shell: process.platform === "win32",
   });
+  const output = `${result.error?.message ?? ""}${result.stdout}${result.stderr}`;
   return {
     status: result.status,
-    output: `${result.error?.message ?? ""}${result.stdout}${result.stderr}`,
+    output: output
+      .split(/\r?\n/u)
+      .filter((line) => !/^npm warn /iu.test(line))
+      .join("\n"),
   };
 }
 
