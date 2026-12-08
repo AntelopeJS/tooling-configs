@@ -107,7 +107,7 @@ function hasWork(
   step: string,
   manifest: ReturnType<typeof parseManifest>,
 ): boolean {
-  if (step === CI_GATES_STEP) return Boolean(manifest.scripts?.["ci:gates"]);
+  if (step === CI_GATES_STEP) return Boolean(manifest.scripts?.[CI_GATES_STEP]);
   if (step === "lockfile:frozen") return frozenLockRoots(root).length > 0;
   if (step === "lockfile:singletons" || step === "lockfile:antelopejs-peers")
     return pnpmLockfiles(root).length > 0;
