@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.10.23
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.22...v0.10.23)
+
+### 🚀 Enhancements
+
+- **guardrails:** Fail checks when a dependency's engines.node floor exceeds the package's ([#597](https://github.com/AntelopeJS/tooling-configs/pull/597))
+- **guardrails:** Export checkDependencyRanges through ./guardrails/dependency-ranges ([#598](https://github.com/AntelopeJS/tooling-configs/pull/598))
+
+### 🩹 Fixes
+
+- **consumers:** Fail the release when the synced CI stops reporting a required check ([#596](https://github.com/AntelopeJS/tooling-configs/pull/596))
+- **sync:** List workspace siblings, refuse a profile that contradicts pack, ignore first-run files, add --explain ([#599](https://github.com/AntelopeJS/tooling-configs/pull/599))
+- **guardrails:** Follow refusal sentences through wrappers, forwarders and ?: branches ([#600](https://github.com/AntelopeJS/tooling-configs/pull/600))
+- **guardrails:** Do not require antelope-lock/ to be committed before the first commit ([#603](https://github.com/AntelopeJS/tooling-configs/pull/603))
+
+### 📖 Documentation
+
+- **sync:** List every coding agent dms-assistant runs on in the module catalog ([#601](https://github.com/AntelopeJS/tooling-configs/pull/601))
+
+### 🏡 Chore
+
+- **deps:** Update actions/setup-node action to v7.2.0 ([#602](https://github.com/AntelopeJS/tooling-configs/pull/602))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.10.22
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.21...v0.10.22)
