@@ -12,6 +12,7 @@ import {
   packTarball,
   reportLines,
 } from "./consumers.ts";
+import { acquireLock } from "./lock.ts";
 
 function defaultDirectory(): string {
   const cache = process.env["XDG_CACHE_HOME"];
@@ -41,21 +42,20 @@ async function lintConsumers(): Promise<number> {
     ? discovered.filter((name) => values.repo.includes(name))
     : discovered;
   const root = fileURLToPath(new URL("../..", import.meta.url));
-  const lock = join(dir, ".lock");
-  try {
-    mkdirSync(lock);
-  } catch {
-    throw new Error(
-      `${lock} exists: another consumers:lint run is using ${dir}. Pass another --dir, or remove ${lock} if no run is left.`,
-    );
-  }
+  const release = acquireLock(dir);
+  const onSignal = (signal: NodeJS.Signals) => {
+    release();
+    process.exit(128 + (signal === "SIGINT" ? 2 : 15));
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
   let verdicts;
   try {
     const tarball = await packTarball(root);
     verdicts = await checkConsumers(consumers, dir, tarball);
     rmSync(dirname(tarball), { recursive: true, force: true });
   } finally {
-    rmSync(lock, { recursive: true, force: true });
+    release();
   }
   const lines = reportLines(verdicts);
   if (lines.length) process.stdout.write(`${lines.join("\n")}\n`);
