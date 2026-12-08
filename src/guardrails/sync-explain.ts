@@ -39,9 +39,9 @@ const MANAGED_WHAT = new Map<string, What>([
   [
     "package.json",
     {
-      full: "`prepare` (installs lefthook) and the scripts `checks`, `size`, `suppressions`, `suppressions:update`, `sync` and `sync:check` set, `typecheck`, `lint`, `format`, `format:check` and `knip` added when missing, plus the lefthook and knip devDependencies.",
+      full: "`prepare` (installs lefthook) and the scripts `checks`, `ci:gates`, `size`, `suppressions`, `suppressions:update`, `sync` and `sync:check` set, `typecheck`, `lint`, `format`, `format:check` and `knip` added when missing, plus the lefthook and knip devDependencies.",
       template:
-        "`checks`, `size`, `suppressions` and `suppressions:update` set, `typecheck`, `lint`, `format`, `format:check`, `knip`, `sync` and `sync:check` added when missing, the last two with `--profile template`, plus the knip devDependency and no hooks.",
+        "`checks`, `ci:gates`, `size`, `suppressions` and `suppressions:update` set, `typecheck`, `lint`, `format`, `format:check`, `knip`, `sync` and `sync:check` added when missing, the last two with `--profile template`, plus the knip devDependency and no hooks.",
     },
   ],
   [

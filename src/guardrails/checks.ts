@@ -25,6 +25,9 @@ import {
 import { checkSingletonPackages, pnpmLockfiles } from "./singleton-packages.ts";
 import { typecheckWrites } from "./typecheck-writes.ts";
 
+/** The step running the shared CI gates a CI run leaves to its own jobs. */
+const CI_GATES_STEP = "ci:gates";
+
 /** Every step `antelopejs-checks` knows, in the order it reports them. */
 export const CHECK_STEPS = [
   "typecheck",
@@ -46,6 +49,7 @@ export const CHECK_STEPS = [
   "git:identity",
   "readme:version",
   "published:types",
+  CI_GATES_STEP,
 ];
 
 /** What a step `antelopejs-checks` runs itself reports: what failed, empty when it passed, and notes printed either way. */
@@ -98,7 +102,12 @@ const OWN_STEPS = new Map<string, OwnStep>([
   ["published:types", checkPublishedTypes],
 ]);
 
-function hasWork(root: string, step: string): boolean {
+function hasWork(
+  root: string,
+  step: string,
+  manifest: ReturnType<typeof parseManifest>,
+): boolean {
+  if (step === CI_GATES_STEP) return Boolean(manifest.scripts?.[CI_GATES_STEP]);
   if (step === "lockfile:frozen") return frozenLockRoots(root).length > 0;
   if (step === "lockfile:singletons" || step === "lockfile:antelopejs-peers")
     return pnpmLockfiles(root).length > 0;
@@ -170,10 +179,10 @@ export function droppedChecksSteps(
 /**
  * The steps that run after the others, each alone and in this order: `suppressions` lints with type information, which
  * a step regenerating the types a tsconfig extends, as a DMS `lint` does, would empty under it; tests often hold time limits
- * that CPU contention would break; and `published:types` packs each package, whose `prepack` rebuilds the output other
- * steps and tests read.
+ * that CPU contention would break; `published:types` packs each package, whose `prepack` rebuilds the output other
+ * steps and tests read; and `ci:gates` runs the `extra` gate, whose builds must not race the other steps.
  */
-const RUNS_ALONE = ["suppressions", "test", "published:types"];
+const RUNS_ALONE = ["suppressions", "test", "published:types", CI_GATES_STEP];
 
 /** The step that runs before the others when it writes files, such as a workspace package's `dist`, that they read. */
 const RUNS_FIRST = "typecheck";
@@ -227,6 +236,10 @@ function tierSkips(
     : skips;
 }
 
+function ciSkips(ci: boolean | undefined): string[] {
+  return ci ? [CI_GATES_STEP] : [];
+}
+
 function skippedNames(setting: string): string[] {
   return setting
     .split(",")
@@ -234,12 +247,14 @@ function skippedNames(setting: string): string[] {
     .filter(Boolean);
 }
 
-/** Options of `runChecks`: the `ANTELOPEJS_CHECKS_SKIP` value, the `ANTELOPEJS_CI_TIER` value, the `GITHUB_HEAD_REF` value, whether to manage the compose services, and an abort signal whose reason is the signal name that interrupted the run. */
+/** Options of `runChecks`: the `ANTELOPEJS_CHECKS_SKIP` value, the `ANTELOPEJS_CI_TIER` value, the `GITHUB_HEAD_REF` value, whether to manage the compose services, whether the run is in CI, and an abort signal whose reason is the signal name that interrupted the run. */
 export interface ChecksOptions {
   skipSetting?: string;
   tier?: string;
   headRef?: string;
   services?: boolean;
+  /** Whether CI runs this, where the shared workflow runs the `ci:gates` gates in jobs of its own: `ci:gates` is then skipped and counted as skipped. */
+  ci?: boolean;
   signal?: AbortSignal;
 }
 
@@ -336,25 +351,34 @@ function summary(
  * `tier`, the steps that read the npm registry, `lockfile:module-peers`, `dependency:ranges`, `readme:version` and `published:types`, are skipped the same way,
  * except `dependency:ranges` when `headRef` is a `renovate/` branch; the `queue` and `nightly` tiers, and no tier, run them. Unless `services` is false, the
  * services of `.github/compose.yml` are started before the steps when `test` runs, and removed after them if the run created them, also when a step fails or
- * `signal` aborts the run; an aborted run stops every running step and reports `interrupted`.
+ * `signal` aborts the run; an aborted run stops every running step and reports `interrupted`. The `ci:gates` step runs the
+ * `ci:gates` package script, the shared CI gates other than `checks`, and only when the manifest has that script; with `ci` set, CI
+ * runs those gates in jobs of its own and the step is skipped and counted as skipped.
  */
 export async function runChecks(root: string, options: ChecksOptions = {}) {
-  const { skipSetting = "", tier, headRef, services = true, signal } = options;
+  const {
+    skipSetting = "",
+    tier,
+    headRef,
+    services = true,
+    ci,
+    signal,
+  } = options;
   const requested = skippedNames(skipSetting);
   const unknown = requested.filter((name) => !CHECK_STEPS.includes(name));
-  requested.push(...tierSkips(tier, headRef));
+  requested.push(...tierSkips(tier, headRef), ...ciSkips(ci));
   if (unknown.length)
     return {
       failed: 1,
       interrupted: false,
       output: `[${CHECKS_SKIP_ENV}]\nUnknown step ${unknown.map((name) => `"${name}"`).join(", ")}. Valid steps: ${CHECK_STEPS.join(", ")}.\nChecks: 0 passed, 1 failed.\n`,
     };
-  const present = CHECK_STEPS.filter((step) => hasWork(root, step));
-  const steps = present.filter((step) => !requested.includes(step));
-  const skipped = present.length - steps.length;
   const manifest = parseManifest(
     readFileSync(join(root, "package.json"), "utf8"),
   );
+  const present = CHECK_STEPS.filter((step) => hasWork(root, step, manifest));
+  const steps = present.filter((step) => !requested.includes(step));
+  const skipped = present.length - steps.length;
   const plan: ServicesPlan =
     services && steps.includes("test")
       ? await planServices(root)

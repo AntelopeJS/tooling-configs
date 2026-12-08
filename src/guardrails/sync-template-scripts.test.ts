@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseManifest, toolingVersions } from "./package.ts";
+import { CI_GATES_SCRIPT, parseManifest, toolingVersions } from "./package.ts";
 import { syncRepository } from "./sync.ts";
 import {
   bin,
@@ -14,6 +14,7 @@ import {
 
 const TEMPLATE_SCRIPTS = {
   checks: "antelopejs-checks",
+  "ci:gates": CI_GATES_SCRIPT,
   sync: "antelopejs-sync --profile template",
   "sync:check": "antelopejs-sync --profile template --check",
 };
@@ -118,6 +119,7 @@ test("a fresh template synced with the template profile has every script and fil
     /Added devDependencies\. Run install/,
   );
   const scripts = scriptsOf(root);
+  assert.equal(scripts["ci:gates"], CI_GATES_SCRIPT);
   for (const step of [
     "checks",
     "typecheck",
@@ -141,4 +143,13 @@ test("a fresh template synced with the template profile has every script and fil
   assert.equal(suppressions.status, 0, suppressions.stderr);
   const check = bin(root, "sync", ["--check", "--profile", "template"]);
   assert.equal(check.status, 0, check.stdout);
+});
+
+test("template sync overwrites a different ci:gates script with the shared gates", (t) => {
+  const root = templateRepo(t, {
+    ...TEMPLATE_SCRIPTS,
+    "ci:gates": "echo stale",
+  });
+  syncRepository(root, { profile: "template" });
+  assert.equal(scriptsOf(root)["ci:gates"], CI_GATES_SCRIPT);
 });

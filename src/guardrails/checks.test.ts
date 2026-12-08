@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CHECKS_SKIP_ENV } from "./checks.ts";
-import { bin, put, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, read, testRepo } from "./helpers/test-repo.ts";
 
 test("checks suppresses passing output, reports missing scripts, and continues after failures", (t) => {
   const root = testRepo(t);
@@ -63,7 +63,11 @@ const ALL_STEPS = [
   "sync:check",
 ];
 
-function stepsRepo(t: Parameters<typeof testRepo>[0], failing: string[]) {
+function stepsRepo(
+  t: Parameters<typeof testRepo>[0],
+  failing: string[],
+  extra: Record<string, string> = {},
+) {
   const root = testRepo(t);
   const scripts = Object.fromEntries(
     ALL_STEPS.map((name) => [
@@ -76,7 +80,10 @@ function stepsRepo(t: Parameters<typeof testRepo>[0], failing: string[]) {
   put(
     root,
     "package.json",
-    JSON.stringify({ packageManager: "npm@11.0.0", scripts }),
+    JSON.stringify({
+      packageManager: "npm@11.0.0",
+      scripts: { ...scripts, ...extra },
+    }),
   );
   return root;
 }
@@ -108,7 +115,7 @@ test("an unknown ANTELOPEJS_CHECKS_SKIP name fails and names the valid steps ins
   assert.match(result.stdout, /Unknown step "tset"/);
   assert.match(
     result.stdout,
-    /Valid steps: typecheck, lint, format:check, knip, test, size, suppressions, sync:check, lockfile:frozen, lockfile:singletons, lockfile:antelopejs-peers, lockfile:module-peers, pnpm:release-age, dependency:ranges, dependency:one-range, dependency:engines, git:identity, readme:version, published:types\./,
+    /Valid steps: typecheck, lint, format:check, knip, test, size, suppressions, sync:check, lockfile:frozen, lockfile:singletons, lockfile:antelopejs-peers, lockfile:module-peers, pnpm:release-age, dependency:ranges, dependency:one-range, dependency:engines, git:identity, readme:version, published:types, ci:gates\./,
   );
 });
 
@@ -137,4 +144,41 @@ test("an unset, empty or blank ANTELOPEJS_CHECKS_SKIP runs every step", (t) => {
     assert.equal(result.status, 1, JSON.stringify(env));
     assert.match(result.stdout, /Checks: 8 passed, 1 failed\./);
   }
+});
+
+const FAILING_GATES = {
+  "ci:gates": "node -e \"console.error('gates ran');process.exit(1)\"",
+};
+
+test("a failing ci:gates script fails checks and is named [ci:gates]", (t) => {
+  const root = stepsRepo(t, [], FAILING_GATES);
+  const result = bin(root, "checks", [], { GITHUB_ACTIONS: "" });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /\[ci:gates\]\n[\s\S]*gates ran/);
+  assert.match(result.stdout, /Checks: 9 passed, 1 failed\./);
+});
+
+test("ci:gates is skipped and counted as skipped in a GitHub Actions run, where CI runs those gates in its own jobs", (t) => {
+  const root = stepsRepo(t, [], FAILING_GATES);
+  const result = bin(root, "checks", [], { GITHUB_ACTIONS: "true" });
+  assert.equal(result.status, 0, result.stdout);
+  assert.equal(result.stdout, "Checks: 9 passed, 0 failed, 1 skipped.\n");
+});
+
+test("a repository without a ci:gates script neither runs nor counts the step", (t) => {
+  const root = stepsRepo(t, []);
+  const result = bin(root, "checks", [], { GITHUB_ACTIONS: "" });
+  assert.equal(result.status, 0, result.stdout);
+  assert.equal(result.stdout, "Checks: 9 passed, 0 failed.\n");
+});
+
+test("ci:gates runs after the other steps, so its builds never race them", (t) => {
+  const root = stepsRepo(t, [], {
+    "ci:gates":
+      "node -e \"require('fs').appendFileSync('order.log','gates\\n')\"",
+    test: "node -e \"setTimeout(()=>require('fs').appendFileSync('order.log','test\\n'),300)\"",
+  });
+  const result = bin(root, "checks", [], { GITHUB_ACTIONS: "" });
+  assert.equal(result.status, 0, result.stdout);
+  assert.equal(read(root, "order.log"), "test\ngates\n");
 });
