@@ -25,9 +25,19 @@ function installs(scratch: string): Record<PackageManager, string[]> {
   };
 }
 
+/** The environment without the `npm_config_*` variables pnpm exports, which make npm print `Unknown env config` warnings into the output the tests compare. */
+function cleanEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !name.toLowerCase().startsWith("npm_config_"),
+    ),
+  );
+}
+
 function run(cwd: string, command: string, args: string[]) {
   const result = spawnSync(command, args, {
     cwd,
+    env: cleanEnv(),
     encoding: "utf8",
     shell: process.platform === "win32",
   });
