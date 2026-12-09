@@ -183,6 +183,23 @@ test("knip never loads the front end's Vitest config, which fails without .dms-t
   ]);
 });
 
+test("knip reports no unused file in .dms-types.next, which ajs dms prepare-types stages", () => {
+  assert.deepEqual(
+    knipFindings({
+      ...DMS_MODULE,
+      "frontend-vue/.dms-types.next/plugin-vue.d.mts":
+        "export default function vue(): unknown;\n",
+      "frontend-vue/.dms-types.next/helper.ts": "export const staged = 1;\n",
+      "frontend-vue/.dms-types.previous/helper.ts":
+        "export const previous = 1;\n",
+    }).sort(),
+    [
+      "exports frontend-vue/app/utils/format.ts dead",
+      "files frontend-vue/app/views/Orphan.vue",
+    ],
+  );
+});
+
 test("the default project and entry cover .ts, .mts and .mjs scripts", () => {
   const config = JSON.stringify(antelopeKnipConfig());
   const glob = "scripts/**/*.{ts,mts,mjs}";
