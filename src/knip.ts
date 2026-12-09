@@ -69,9 +69,19 @@ const FRONTEND_ENTRY = [
   "dms.email.ts",
   "{,layers/*/}app/app.config.ts",
   "{,layers/*/}app/config/shortcuts-registry.{ts,js}",
-  "**/vitest.config.ts",
-  "**/tests/**",
 ];
+
+/**
+ * The front end's tests and their Vitest config, as entries of Knip's Vitest
+ * plugin with no config for it to load. Knip loads a config through the
+ * `paths` of the front end's tsconfig, which extends the generated
+ * `.dms-types/tsconfig.json`: those resolve `@vitejs/plugin-vue` to its
+ * declaration file, and a fresh checkout has no `.dms-types` at all.
+ */
+const FRONTEND_VITEST = {
+  config: [],
+  entry: ["**/vitest.config.ts", "**/tests/**"],
+};
 
 /** The aliases the DMS loader resolves when it builds the front end, such as `#dms/frontend-module` and `#dms-ui/*`. */
 const DMS_ALIASES = /^#dms(?:-[a-z]+)?\//;
@@ -148,6 +158,7 @@ export function antelopeKnipConfig(
         entry: [...FRONTEND_ENTRY, ...autoImportEntries()],
         ignoreUnresolved: [DMS_ALIASES],
         vite: true,
+        vitest: FRONTEND_VITEST,
       },
     },
   };

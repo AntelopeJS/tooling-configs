@@ -528,7 +528,7 @@ When the directory Knip runs in holds a `frontend-vue/` folder, the preset check
 - `dms.frontend.ts`, `dms.frontend.build.ts` and `dms.email.ts`;
 - `app/app.config.ts` and `app/config/shortcuts-registry.{ts,js}`, in the folder or in each `layers/*`;
 - each folder that `build.registerAutoImports([...])` names in `dms.frontend.build.ts`, read from its string literals;
-- `**/vitest.config.ts` and `**/tests/**`.
+- `**/vitest.config.ts` and `**/tests/**`, as entries of Knip's Vitest plugin. Knip reads the config's imports but never loads it: loading goes through the front end's tsconfig, which extends the generated `.dms-types/tsconfig.json`, and fails both with that folder and without it.
 
 Any other file, in `app/components`, `app/composables`, `app/utils` or elsewhere, counts as used only when an entry point reaches it. The `import.meta.glob` of `dms.frontend.ts` reaches `app/components/**`: the preset turns on Knip's Vite plugin, which follows it, even when the front end's `package.json` does not list Vite. Knip reports an unused `.vue` file outside the glob, and an export nothing imports. The `@antelopejs/*` dependency ignore covers the front end too, and imports of the `#dms/*` and `#dms-<layer>/*` aliases, which the DMS loader resolves, are not reported as unresolved.
 
