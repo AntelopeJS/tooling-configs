@@ -84,6 +84,14 @@ const FRONTEND_VITEST = {
   entry: ["**/vitest.config.ts", "**/tests/**"],
 };
 
+/**
+ * The folders `ajs dms prepare-types` generates, `.dms-types` and the
+ * `.dms-types.next` and `.dms-types.previous` it stages and keeps: a module
+ * that git-ignores only `.dms-types` would otherwise see every staged file
+ * reported as unused.
+ */
+const FRONTEND_IGNORE = [".dms-types*/**"];
+
 /** The aliases the DMS loader resolves when it builds the front end, such as `#dms/frontend-module` and `#dms-ui/*`. */
 const DMS_ALIASES = /^#dms(?:-[a-z]+)?\//;
 
@@ -164,6 +172,7 @@ export function antelopeKnipConfig(
       ".": root,
       [FRONTEND_DIR]: {
         entry: [...FRONTEND_ENTRY, ...autoImportEntries()],
+        ignore: FRONTEND_IGNORE,
         ignoreDependencies: FRONTEND_IGNORE_DEPENDENCIES,
         ignoreUnresolved: [DMS_ALIASES],
         vite: true,
