@@ -200,6 +200,22 @@ test("knip reports no unused file in .dms-types.next, which ajs dms prepare-type
   );
 });
 
+test("knip reads no front end workspace in @antelopejs/dms, whose frontend-vue is the DMS itself", () => {
+  assert.deepEqual(
+    knipFindings({
+      ...DMS_MODULE,
+      "package.json": JSON.stringify({
+        name: "@antelopejs/dms",
+        type: "module",
+      }),
+      "frontend-vue/layers/dms-ui/app/components/Button.vue": COMPONENT,
+      "frontend-vue/layers/dms-ui/app/composables/useThing.ts":
+        "export const useThing = () => 1;\n",
+    }),
+    [],
+  );
+});
+
 test("the default project and entry cover .ts, .mts and .mjs scripts", () => {
   const config = JSON.stringify(antelopeKnipConfig());
   const glob = "scripts/**/*.{ts,mts,mjs}";
