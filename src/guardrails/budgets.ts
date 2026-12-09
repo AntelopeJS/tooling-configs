@@ -1,6 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import {
+  isNumber,
+  isObject,
+  type JsonValue,
+  optChild,
+  optStr,
+  parseJson,
+} from "../garden/json.ts";
 import { runCommand } from "./run-command.ts";
 import { suppressionBase } from "./suppression-base.ts";
 
@@ -13,37 +21,6 @@ const EVENT_PATH_ENV = "GITHUB_EVENT_PATH";
 /** A line of a commit message or pull request body that excuses a raise: `Budget-Raise:` followed by a reason. */
 const REASON_LINE = /^budget-raise:[ \t]*\S/im;
 
-/** What `JSON.parse` yields. */
-type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JsonValue[]
-  | { [key: string]: JsonValue };
-
-interface JsonObject {
-  [key: string]: JsonValue;
-}
-
-function parseJson(text: string): JsonValue {
-  const parsed: JsonValue = JSON.parse(text);
-  return parsed;
-}
-
-/** The JSON kind of `value`: `Object`, `Array`, `Number`, `String`, `Boolean` or `Null`. */
-function kindOf(value: JsonValue): string {
-  return Object.prototype.toString.call(value).slice(8, -1);
-}
-
-function isObject(value: JsonValue): value is JsonObject {
-  return kindOf(value) === "Object";
-}
-
-function isFiniteNumber(value: JsonValue): value is number {
-  return kindOf(value) === "Number" && Number.isFinite(value);
-}
-
 function collect(
   value: JsonValue,
   path: string,
@@ -55,14 +32,15 @@ function collect(
       collect(child, path ? `${path}.${key}` : key, label, budgets);
     return;
   }
-  if (path && isFiniteNumber(value)) {
+  if (path && isNumber(value)) {
     budgets.set(path, value);
     return;
   }
+  const found = Array.isArray(value) ? "an array" : JSON.stringify(value);
   throw new Error(
     path
-      ? `${label}: ${path} must be a finite number or an object of them, not ${kindOf(value) === "Array" ? "an array" : JSON.stringify(value)}.`
-      : `${label}: the root must be an object whose leaves are finite numbers, not ${kindOf(value) === "Array" ? "an array" : JSON.stringify(value)}.`,
+      ? `${label}: ${path} must be a finite number or an object of them, not ${found}.`
+      : `${label}: the root must be an object whose leaves are finite numbers, not ${found}.`,
   );
 }
 
@@ -118,10 +96,8 @@ function eventBody(): string {
   if (!path || !existsSync(path)) return "";
   const event = parseJson(readFileSync(path, "utf8"));
   if (!isObject(event)) return "";
-  const request = event.pull_request;
-  if (request === undefined || !isObject(request)) return "";
-  const body = request.body;
-  return body !== undefined && kindOf(body) === "String" ? String(body) : "";
+  const request = optChild(event, "pull_request");
+  return (request && optStr(request, "body")) ?? "";
 }
 
 async function git(

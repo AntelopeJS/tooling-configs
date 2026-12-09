@@ -17,7 +17,7 @@ export function isString(value: JsonValue): value is string {
   return String(value) === value;
 }
 
-function isNumber(value: JsonValue): value is number {
+export function isNumber(value: JsonValue): value is number {
   return Number.isFinite(value);
 }
 
