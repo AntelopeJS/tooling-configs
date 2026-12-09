@@ -56,6 +56,9 @@ const DEFAULT_IGNORE = [
 
 const FRONTEND_DIR = "frontend-vue";
 
+/** The package whose own `frontend-vue/` is the DMS front end, not a module's. */
+const DMS_CORE_PACKAGE = "@antelopejs/dms";
+
 const FRONTEND_BUILD = "dms.frontend.build.ts";
 
 /**
@@ -141,6 +144,15 @@ const DEFAULT_IGNORE_BINARIES = ["typecheck"];
  */
 const DEFAULT_IGNORE_DEPENDENCIES = ["@antelopejs/.*"];
 
+function isDmsCore(): boolean {
+  try {
+    const { name } = JSON.parse(readFileSync("package.json", "utf8"));
+    return name === DMS_CORE_PACKAGE;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The Knip config of the AntelopeJS module in the current directory. When a
  * `frontend-vue/` folder sits beside its package.json, the module's config
@@ -148,7 +160,9 @@ const DEFAULT_IGNORE_DEPENDENCIES = ["@antelopejs/.*"];
  * `project` as unused once `workspaces` is set, and `frontend-vue` becomes a
  * workspace whose entry points are {@link FRONTEND_ENTRY}. Its Vite plugin is
  * on, since Knip follows `import.meta.glob` only through it and the DMS builds
- * the front end with Vite whether or not its manifest lists it.
+ * the front end with Vite whether or not its manifest lists it. The
+ * `@antelopejs/dms` package keeps the root config alone: its `frontend-vue/` is
+ * the DMS itself, a layer tree no module front end resembles.
  */
 export function antelopeKnipConfig(
   options: AntelopeKnipOptions = {},
@@ -166,7 +180,7 @@ export function antelopeKnipConfig(
       ...(options.ignoreBinaries ?? []),
     ],
   };
-  if (!existsSync(FRONTEND_DIR)) return root;
+  if (!existsSync(FRONTEND_DIR) || isDmsCore()) return root;
   return {
     workspaces: {
       ".": root,
