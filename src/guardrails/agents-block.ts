@@ -40,6 +40,10 @@ const SUPPRESSIONS = `### Suppressions
 
 \`guardrails.suppressions.json\` caps lint directives, \`@ts-expect-error\`, \`SAFETY:\` comments and rules a lint config turns off. Over a cap, fix the code or remove another suppression of that kind; only the operator raises a number. After removing suppressions, run \`pnpm run suppressions:update\` and commit the file.`;
 
+const BUDGETS = `### Budgets
+
+\`guardrails.budgets.json\` holds performance budgets, every number a ceiling the tests read. Bring a measurement back under its budget; a pull request that raises one fails \`checks\` unless a commit message or the pull request body has a \`Budget-Raise: <reason>\` line.`;
+
 function pointers(context: AgentsBlockContext): string[] {
   const lines: string[] = [];
   if (context.glossary !== undefined) {
@@ -63,6 +67,7 @@ function fullBody(context: AgentsBlockContext): string[] {
     TESTS,
     REVIEW,
     SUPPRESSIONS,
+    BUDGETS,
   );
 }
 

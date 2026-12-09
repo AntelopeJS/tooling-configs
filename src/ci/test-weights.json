@@ -68,6 +68,7 @@
   "src/guardrails/api-diff.test.ts": 66.4,
   "src/guardrails/backend-boundary.test.ts": 11.3,
   "src/guardrails/checks-antelopejs-peers.test.ts": 4.5,
+  "src/guardrails/checks-budgets.test.ts": 6.3,
   "src/guardrails/checks-concurrency.test.ts": 10.8,
   "src/guardrails/checks-dependency-ranges.test.ts": 79.1,
   "src/guardrails/checks-git-identity.test.ts": 3.3,
