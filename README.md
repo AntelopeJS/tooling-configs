@@ -517,9 +517,36 @@ export default antelopeKnipConfig();
 The defaults declare what Knip cannot infer for an AntelopeJS module:
 
 - entry points: `src/interfaces/**/*.ts` (public API), `src/test/**` and `antelope.test.ts` (run by `ajs module test`), and `scripts/**/*.{ts,mts,mjs}`;
-- ignored: `dist/**`, `playground/**`, `.antelope/**`, and the `@antelopejs/*` dependencies, which the runtime loads by name.
+- ignored: `dist/**`, `playground/**`, `e2e/playground/**`, `.antelope/**`, and the `@antelopejs/*` dependencies, which the runtime loads by name.
 
-`entry`, `project`, `ignore`, `ignoreDependencies` and `ignoreBinaries` options are appended to the defaults. `frontend-vue/` stays out of `project`, so a repository can opt it in through Knip's `workspaces`.
+`entry`, `project`, `ignore`, `ignoreDependencies` and `ignoreBinaries` options are appended to the defaults.
+
+### The DMS front end
+
+When the directory Knip runs in holds a `frontend-vue/` folder, the preset checks the DMS front end in it. It returns the module's config under `workspaces["."]` and adds a `frontend-vue` workspace. The entry points of that workspace are the files the DMS loads itself, and the tests:
+
+- `dms.frontend.ts` and `dms.frontend.build.ts`;
+- `app/app.config.ts` and `app/config/shortcuts-registry.{ts,js}`, in the folder or in each `layers/*`;
+- each folder that `build.registerAutoImports([...])` names in `dms.frontend.build.ts`, read from its string literals;
+- `**/vitest.config.ts` and `**/tests/**`.
+
+Any other file, in `app/components`, `app/composables`, `app/utils` or elsewhere, counts as used only when an entry point reaches it. The `import.meta.glob` of `dms.frontend.ts` reaches `app/components/**`: the preset turns on Knip's Vite plugin, which follows it, even when the front end's `package.json` does not list Vite. Knip reports an unused `.vue` file outside the glob, and an export nothing imports. The `@antelopejs/*` dependency ignore covers the front end too, and imports of the `#dms/*` and `#dms-<layer>/*` aliases, which the DMS loader resolves, are not reported as unresolved.
+
+To add workspaces of your own, merge them with the preset's:
+
+```ts
+const config = antelopeKnipConfig();
+
+export default {
+  workspaces: {
+    ".": config,
+    ...config.workspaces,
+    sidecar: { entry: ["src/main.ts"] },
+  },
+};
+```
+
+Without a `frontend-vue/` folder, `config` is the root workspace. With one, the spread replaces `"."` with the module's config and adds `frontend-vue`. Remove `frontend-vue` from `ignoreWorkspaces` and `frontend-vue/**` from `ignore`: either one turns the check off.
 
 ## Dependency ranges
 
