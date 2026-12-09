@@ -39,7 +39,7 @@ export const ACTION_PINS: ReadonlyMap<string, ActionPin> = new Map([
   ],
   [
     "actions/setup-node",
-    { sha: "949feb2413d6458794dcd2491c4babbbce0c15c1", version: "v7.1.0" },
+    { sha: "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", version: "v7.2.0" },
   ],
   ["actions/cache", CACHE_PIN],
   ["actions/cache/restore", CACHE_PIN],
