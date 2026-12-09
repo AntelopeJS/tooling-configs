@@ -20,6 +20,7 @@ import { type CaptureArgs, demoEnvironment, patchCheckout } from "./demo.ts";
 import { keepDemoLogs } from "./logs.ts";
 import { playScenes } from "./play.ts";
 import { settle } from "./settle.ts";
+import { startPostgres } from "./postgres.ts";
 import { stopProcessGroup } from "./stop.ts";
 import { type CaptureScene, parseScenes, selectScenes } from "./scenes.ts";
 
@@ -126,25 +127,18 @@ function captureAll(
   );
 }
 
-/** Checks the demo out into `checkout`, starts it on an empty MongoDB and captures the scenes, then stops both. */
+/** Checks the demo out into `checkout`, starts it with `env` and captures the scenes, then stops it. */
 async function captureFromDemo(
   root: string,
   args: CaptureArgs,
   scenes: CaptureScene[],
   checkout: string,
+  env: NodeJS.ProcessEnv,
 ): Promise<string[]> {
-  const mongo = await MongoMemoryServer.create();
   let demo: ChildProcess | undefined;
   try {
     checkoutDemo(root, args.demoRef, checkout);
-    const started = await startDemo(
-      checkout,
-      demoEnvironment({
-        mongoUrl: mongo.getUri(),
-        database: "docs_captures",
-        port: DEMO_PORT,
-      }),
-    );
+    const started = await startDemo(checkout, env);
     demo = started.process;
     const browser = await chromium.launch();
     try {
@@ -156,11 +150,31 @@ async function captureFromDemo(
       await browser.close();
     }
   } finally {
+    if (demo) await stopProcessGroup(demo, STOP);
+  }
+}
+
+/** Runs `use` with the demo environment over an empty PostgreSQL and an empty MongoDB, then stops both. */
+async function withDatabases<T>(
+  use: (env: NodeJS.ProcessEnv) => Promise<T>,
+): Promise<T> {
+  const postgres = await startPostgres();
+  try {
+    const mongo = await MongoMemoryServer.create();
     try {
-      if (demo) await stopProcessGroup(demo, STOP);
+      return await use(
+        demoEnvironment({
+          databaseUrl: postgres.url,
+          mongoUrl: mongo.getUri(),
+          database: "docs_captures",
+          port: DEMO_PORT,
+        }),
+      );
     } finally {
       await mongo.stop();
     }
+  } finally {
+    postgres.stop();
   }
 }
 
@@ -178,7 +192,9 @@ export async function capture(
   const scratch = mkdtempSync(join(tmpdir(), "antelopejs-capture-"));
   const checkout = join(scratch, "demo");
   try {
-    const failures = await captureFromDemo(root, args, scenes, checkout);
+    const failures = await withDatabases((env) =>
+      captureFromDemo(root, args, scenes, checkout, env),
+    );
     return failures.length ? [...failures, ...keepDemoLogs(checkout)] : [];
   } catch (error) {
     const kept = keepDemoLogs(checkout);

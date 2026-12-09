@@ -1,4 +1,10 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -48,6 +54,7 @@ export function parseCaptureArgs(args: string[]): CaptureArgs {
 }
 
 interface DemoEnvironmentOptions {
+  databaseUrl: string;
   mongoUrl: string;
   database: string;
   port: number;
@@ -62,6 +69,7 @@ export function demoEnvironment(
     TZ: "UTC",
     HELIO_NOW: DEMO_NOW,
     HELIO_SIMULATORS: "off",
+    DATABASE_URL: options.databaseUrl,
     MONGODB_URL: options.mongoUrl,
     MONGODB_DATABASE: options.database,
     PORT: String(options.port),
@@ -163,7 +171,36 @@ export function checkoutSettings(
   };
 }
 
-/** Patches a checkout of the demo at `demo` with the {@link checkoutSettings} for the packages of `root`. */
+/** Where a patched checkout keeps the demo's own `antelope.config.ts`, which the generated one imports. */
+const BASE_CONFIG = "antelope.capture-base.config.ts";
+
+/**
+ * An `antelope.config.ts` that returns the demo's own config, from {@link BASE_CONFIG}, with every module the demo
+ * takes from the registry as one of `packages` loaded from that package's folder instead. @antelopejs/core packs a
+ * `package` source from the registry into its module cache, and `ajs dms dev` reads the Vue layer from there, so the
+ * pnpm overrides alone leave the demo on the published version.
+ */
+function workingTreeConfig(packages: PublishedPackage[]): string {
+  const folders = packages.map(({ name, folder }) => [name, folder]);
+  return `import base from "./${BASE_CONFIG}";
+
+const folders = new Map(${JSON.stringify(folders)});
+
+export default async (context) => {
+  const config = base instanceof Function ? await base(context) : base;
+  const modules = Object.entries(config.modules ?? {}).map(([id, entry]) => {
+    const folder = entry?.source?.type === "package" ? folders.get(entry.source.package) : undefined;
+    return [id, folder === undefined ? entry : { ...entry, source: { type: "local", path: folder } }];
+  });
+  return { ...config, modules: Object.fromEntries(modules) };
+};
+`;
+}
+
+/**
+ * Patches a checkout of the demo at `demo` to run the published packages of `root` from their folders: the
+ * {@link checkoutSettings} for its install, and an `antelope.config.ts` that loads those packages' modules locally.
+ */
 export function patchCheckout(demo: string, root: string): void {
   const manifestPath = join(demo, "package.json");
   const manifest = object(
@@ -179,4 +216,7 @@ export function patchCheckout(demo: string, root: string): void {
   const patched: JsonObject = { ...manifest, pnpm: settings.pnpm };
   writeFileSync(manifestPath, `${JSON.stringify(patched, null, 2)}\n`);
   writeFileSync(workspacePath, settings.workspace);
+  const configPath = join(demo, "antelope.config.ts");
+  copyFileSync(configPath, join(demo, BASE_CONFIG));
+  writeFileSync(configPath, workingTreeConfig(publishedPackages(root)));
 }

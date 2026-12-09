@@ -33,6 +33,7 @@ function repo(t: test.TestContext, manifests: JsonObject): string {
 test("the demo runs on the fixed instant, in UTC, without simulators", () => {
   assert.equal(DEMO_NOW, "2026-06-15T09:00:00Z");
   const env = demoEnvironment({
+    databaseUrl: "postgres://postgres@127.0.0.1:49153/docs",
     mongoUrl: "mongodb://127.0.0.1:27017",
     database: "docs",
     port: 3101,
@@ -40,6 +41,7 @@ test("the demo runs on the fixed instant, in UTC, without simulators", () => {
   assert.equal(env.HELIO_NOW, DEMO_NOW);
   assert.equal(env.HELIO_SIMULATORS, "off");
   assert.equal(env.TZ, "UTC");
+  assert.equal(env.DATABASE_URL, "postgres://postgres@127.0.0.1:49153/docs");
   assert.equal(env.MONGODB_URL, "mongodb://127.0.0.1:27017");
   assert.equal(env.MONGODB_DATABASE, "docs");
   assert.equal(env.PORT, "3101");
