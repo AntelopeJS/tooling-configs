@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.11.0
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.23...v0.11.0)
+
+### 🚀 Enhancements
+
+- **sync:** Run the shared CI gates from checks ([#604](https://github.com/AntelopeJS/tooling-configs/pull/604))
+- **sync:** Keep the Renovate and module-locks jobs in the template source only ([#608](https://github.com/AntelopeJS/tooling-configs/pull/608))
+- **knip:** Check a DMS module's frontend-vue by default ([#609](https://github.com/AntelopeJS/tooling-configs/pull/609))
+
+### 🩹 Fixes
+
+- **guardrails:** Run the TypeScript 7 install test without npm_config_* variables ([#605](https://github.com/AntelopeJS/tooling-configs/pull/605))
+- **consumers:** Release the consumers:lint lock on every exit and take over a stale one ([#606](https://github.com/AntelopeJS/tooling-configs/pull/606))
+- **capture:** Draw the working tree's packages and start a throwaway PostgreSQL ([#607](https://github.com/AntelopeJS/tooling-configs/pull/607))
+
+#### ⚠️ Breaking Changes
+
+- **knip:** Check a DMS module's frontend-vue by default ([#609](https://github.com/AntelopeJS/tooling-configs/pull/609))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.10.23
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.22...v0.10.23)
