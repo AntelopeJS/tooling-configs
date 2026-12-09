@@ -93,6 +93,7 @@
   "src/guardrails/ci-workflow-caller-inputs.test.ts": 0.2,
   "src/guardrails/ci-workflow-fixtures.test.ts": 0.5,
   "src/guardrails/ci-workflow-needs.test.ts": 12.7,
+  "src/guardrails/ci-workflow-template.test.ts": 0.5,
   "src/guardrails/ci-workflow-triggers.test.ts": 3.5,
   "src/guardrails/ci-workflow-verdict.test.ts": 4.4,
   "src/guardrails/ci-workflow.test.ts": 13,

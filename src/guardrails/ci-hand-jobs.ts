@@ -372,7 +372,8 @@ function insertConcurrency(root: YAMLMap): boolean {
   return true;
 }
 
-function setConcurrency(document: Document): boolean {
+/** Gives the workflow a top-level `concurrency` whose `cancel-in-progress` is {@link CANCEL_IN_PROGRESS}: inserts a missing one before `jobs:`, sets only a wrong `cancel-in-progress`, and leaves a right one. */
+export function setConcurrency(document: Document): boolean {
   const root = document.contents;
   if (!isMap(root)) return false;
   const concurrency = root.get("concurrency", true);

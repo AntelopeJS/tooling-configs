@@ -54,7 +54,11 @@ import { nextSyncArtifacts, releaseArtifacts } from "./release-workflow.ts";
 import { backendBoundaryArtifacts } from "./backend-boundary.ts";
 import { checkEntryOnlyConfiguration } from "./entry-only.ts";
 import { planDocs, type DocsPlan } from "./docs-compat.ts";
-import { isTemplateSource, planWritingSkills } from "./template-agent-layer.ts";
+import {
+  isTemplateSource,
+  planWritingSkills,
+  templateRole,
+} from "./template-agent-layer.ts";
 import { applyDocsSkillActions, verifySkillFolders } from "./docs-skills.ts";
 import { checkTypecheckCoverage } from "./typecheck-coverage.ts";
 import {
@@ -379,7 +383,10 @@ function repositoryContext(
       profile === "full" && current.has("package.json")
         ? planDocs(root, manager)
         : undefined,
-    ci: callerPlan(root, manifest),
+    ci: {
+      ...callerPlan(root, manifest),
+      template: templateRole(root, profile),
+    },
     captures: usesCaptures(root),
   };
 }

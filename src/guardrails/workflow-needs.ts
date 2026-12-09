@@ -53,13 +53,14 @@ export function referencedIds(job: YAMLMap): string[] {
 /**
  * Lists every `needs:` entry naming no job and every `needs.<id>` or `needs['<id>']` read in a job's `if:` or `${{ }}`
  * expressions whose id is not in that job's `needs:`. GitHub evaluates such a read to null, so a gate condition like
- * `needs.checks.result == 'skipped'` silently stops failing once the job it named was renamed. `removed` lists job ids
- * the caller just deleted, so a `needs:` on one gets a message that says it was removed, not renamed.
+ * `needs.checks.result == 'skipped'` silently stops failing once the job it named was renamed. `removed` maps each job
+ * id the caller just deleted to the message tail that says why and what to do, so a `needs:` on one reads as a removal,
+ * not a rename.
  */
 export function staleNeeds(
   document: Document,
   path: string,
-  removed: readonly string[] = [],
+  removed: Readonly<Record<string, (job: string, id: string) => string>> = {},
 ): string[] {
   const jobs = document.get("jobs", true);
   if (!isMap(jobs)) return [];
@@ -74,8 +75,8 @@ export function staleNeeds(
     for (const id of needed)
       if (!ids.has(id))
         problems.push(
-          removed.includes(id)
-            ? `${path}: job ${name} needs ${id}, but sync removes the job ${id} because it only re-aggregates ci, which already reports ci / checks. Replace ${id} with ci in the needs: of ${name}, then rerun antelopejs-sync.`
+          Object.hasOwn(removed, id)
+            ? `${path}: job ${name} needs ${id}, but sync removes the job ${id} ${removed[id](name, id)}`
             : `${path}: job ${name} needs ${id}, but no job ${id} exists. Replace it with the job id it was renamed to (the ci-node.yml caller is ci), then rerun antelopejs-sync --check.`,
         );
     const listed = `[${needed.join(", ")}]`;

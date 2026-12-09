@@ -11,6 +11,8 @@ export interface JobView {
   uses?: string;
   "runs-on"?: string;
   with?: Record<string, string | boolean>;
+  permissions?: Record<string, string>;
+  secrets?: string | Record<string, string>;
   strategy?: { matrix?: { os?: string[] } };
   steps?: { uses?: string; run?: string; if?: string }[];
 }

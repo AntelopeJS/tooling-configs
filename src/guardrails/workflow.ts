@@ -41,6 +41,12 @@ function pinSharedWorkflows(text: string): string {
   );
 }
 
+/** The `uses:` values that call the shared workflow `file` at any ref. */
+export function sharedWorkflowCall(file: string): RegExp {
+  const base = sharedWorkflow(file).replace(/@.*$/, "");
+  return new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}@\\S+$`);
+}
+
 const CI_NODE_PATTERN =
   /^AntelopeJS\/\.github\/\.github\/workflows\/ci-node\.yml@\S+$/;
 const CI_RENOVATE_SYNC_PATTERN =
