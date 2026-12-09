@@ -34,12 +34,15 @@ const DMS_MODULE = {
     dependencies: { vue: "^3.5.0", "@antelopejs/interface-dms": "~0.18.0" },
   }),
   "frontend-vue/dms.frontend.ts": `import type { DmsFrontendModule } from "#dms/frontend-module";
+import type { TableColumn } from "@nuxt/ui";
 import { label } from "./app/utils/format.ts";
 
 const components = import.meta.glob("./app/components/**/*.vue");
 
+const columns: TableColumn<unknown>[] = [];
+
 const frontendModule: DmsFrontendModule = {
-  setup: () => [label, Object.keys(components)],
+  setup: () => [label, columns, Object.keys(components)],
 };
 
 export default frontendModule;

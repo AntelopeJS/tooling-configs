@@ -86,6 +86,13 @@ const FRONTEND_VITEST = {
 /** The aliases the DMS loader resolves when it builds the front end, such as `#dms/frontend-module` and `#dms-ui/*`. */
 const DMS_ALIASES = /^#dms(?:-[a-z]+)?\//;
 
+/**
+ * The DMS supplies `@nuxt/ui` to a front end, as the runtime supplies the
+ * `@antelopejs/*` modules: `.dms-types/tsconfig.json` maps it through `paths`
+ * to the DMS's own patched copy, and the build erases its type-only imports.
+ */
+const FRONTEND_IGNORE_DEPENDENCIES = ["@nuxt/ui"];
+
 /** `build.registerAutoImports([...])` in a front end's build file. */
 const AUTO_IMPORTS_CALL = /registerAutoImports\(\s*\[([^\]]*)\]/g;
 
@@ -156,6 +163,7 @@ export function antelopeKnipConfig(
       ".": root,
       [FRONTEND_DIR]: {
         entry: [...FRONTEND_ENTRY, ...autoImportEntries()],
+        ignoreDependencies: FRONTEND_IGNORE_DEPENDENCIES,
         ignoreUnresolved: [DMS_ALIASES],
         vite: true,
         vitest: FRONTEND_VITEST,
