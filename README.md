@@ -535,6 +535,9 @@ Any other file, in `app/components`, `app/composables`, `app/utils` or elsewhere
 To add workspaces of your own, merge them with the preset's:
 
 ```ts
+// knip.config.ts
+import { antelopeKnipConfig } from "@antelopejs/tooling-configs/knip";
+
 const config = antelopeKnipConfig();
 
 export default {
