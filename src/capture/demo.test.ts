@@ -1,18 +1,21 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { parse } from "yaml";
 
-import type { JsonObject } from "../garden/json.ts";
+import { child, object, parseJson, type JsonObject } from "../garden/json.ts";
 
 import {
   checkoutSettings,
   demoEnvironment,
   packageOverrides,
   parseCaptureArgs,
+  patchCheckout,
   DEMO_NOW,
   workspaceWithOverrides,
 } from "./demo.ts";
@@ -30,6 +33,7 @@ function repo(t: test.TestContext, manifests: JsonObject): string {
 test("the demo runs on the fixed instant, in UTC, without simulators", () => {
   assert.equal(DEMO_NOW, "2026-06-15T09:00:00Z");
   const env = demoEnvironment({
+    databaseUrl: "postgres://postgres@127.0.0.1:49153/docs",
     mongoUrl: "mongodb://127.0.0.1:27017",
     database: "docs",
     port: 3101,
@@ -37,6 +41,7 @@ test("the demo runs on the fixed instant, in UTC, without simulators", () => {
   assert.equal(env.HELIO_NOW, DEMO_NOW);
   assert.equal(env.HELIO_SIMULATORS, "off");
   assert.equal(env.TZ, "UTC");
+  assert.equal(env.DATABASE_URL, "postgres://postgres@127.0.0.1:49153/docs");
   assert.equal(env.MONGODB_URL, "mongodb://127.0.0.1:27017");
   assert.equal(env.MONGODB_DATABASE, "docs");
   assert.equal(env.PORT, "3101");
@@ -158,6 +163,96 @@ test("checkoutSettings works for a demo without a pnpm field or a workspace file
   const settings = checkoutSettings({}, "", root);
   assert.deepEqual(parse(settings.workspace), {
     overrides: { "@antelopejs/mollie": `file:${root}` },
+  });
+});
+
+const DEMO_MODULES = `{
+  "template-dms-demo": { source: { type: "local", path: "." } },
+  dms: {
+    source: { type: "package", package: "@antelopejs/dms", version: "0.26.0" },
+    config: { homepage: "/home" },
+  },
+  api: { source: { type: "package", package: "@antelopejs/api", version: "1.7.13" } },
+}`;
+
+/** A checkout of the demo whose `antelope.config.ts` default-exports `config`, patched for the packages of `root`. */
+function patchedDemo(
+  t: test.TestContext,
+  root: string,
+  config: string,
+): string {
+  const demo = mkdtempSync(join(tmpdir(), "capture-checkout-"));
+  t.after(() => rmSync(demo, { recursive: true, force: true }));
+  writeFileSync(
+    join(demo, "package.json"),
+    JSON.stringify({ name: "template-dms-demo", type: "module" }),
+  );
+  writeFileSync(
+    join(demo, "antelope.config.ts"),
+    `export default ${config};\n`,
+  );
+  patchCheckout(demo, root);
+  return demo;
+}
+
+const READ_CONFIG =
+  "import(process.argv[1]).then(async ({ default: config }) => process.stdout.write(JSON.stringify(config instanceof Function ? await config({ env: 'default' }) : config)))";
+
+/** The config @antelopejs/core reads from the checkout's `antelope.config.ts`: its default export, called with the environment when it is a function. */
+function loadedConfig(demo: string): JsonObject {
+  const printed = execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      READ_CONFIG,
+      pathToFileURL(join(demo, "antelope.config.ts")).href,
+    ],
+    { encoding: "utf8" },
+  );
+  return object(parseJson(printed), "antelope.config.ts");
+}
+
+test("a patched checkout runs the repository's published packages from their folders, not from the registry", (t) => {
+  const root = repo(t, {
+    ".": { name: "dms-workspace", private: true },
+    "packages/dms": { name: "@antelopejs/dms" },
+  });
+  const demo = patchedDemo(
+    t,
+    root,
+    `{ name: "demo", modules: ${DEMO_MODULES} }`,
+  );
+  assert.deepEqual(loadedConfig(demo), {
+    name: "demo",
+    modules: {
+      "template-dms-demo": { source: { type: "local", path: "." } },
+      dms: {
+        source: { type: "local", path: join(root, "packages/dms") },
+        config: { homepage: "/home" },
+      },
+      api: {
+        source: {
+          type: "package",
+          package: "@antelopejs/api",
+          version: "1.7.13",
+        },
+      },
+    },
+  });
+});
+
+test("a patched checkout passes the environment to a demo config that is a function", (t) => {
+  const root = repo(t, { ".": { name: "@antelopejs/api" } });
+  const demo = patchedDemo(
+    t,
+    root,
+    `async ({ env }) => ({ name: env, modules: ${DEMO_MODULES} })`,
+  );
+  const config = loadedConfig(demo);
+  assert.equal(config.name, "default");
+  assert.deepEqual(child(child(config, "modules"), "api"), {
+    source: { type: "local", path: root },
   });
 });
 
