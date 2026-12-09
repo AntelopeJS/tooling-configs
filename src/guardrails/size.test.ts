@@ -153,6 +153,56 @@ test("size rejects disable directives without a rule list, in line and block for
   assert.equal(bin(root, "check-size", ["--staged", "block.ts"]).status, 1);
 });
 
+test("size rejects every disable of a dms rule, in a Vue template, a described directive, a lint config and a staged blob, but not other rules or dms text in a string", (t) => {
+  const root = testRepo(t);
+  const disable = "eslint-disable-next-line";
+  put(
+    root,
+    "ok.vue",
+    `<template>\n  <!-- ${disable} vue/no-v-html -- sanitised upstream -->\n  <div v-html="html" />\n</template>\n`,
+  );
+  put(
+    root,
+    "quoted.ts",
+    `export const note = "// ${disable} dms/no-raw-control";\n`,
+  );
+  assert.equal(bin(root, "check-size").status, 0);
+  put(
+    root,
+    "page.vue",
+    `<template>\n  <!-- ${disable} dms/no-raw-control -->\n  <button />\n</template>\n`,
+  );
+  put(
+    root,
+    "colour.ts",
+    `// ${disable} dms/no-hard-colour -- brand red\nexport const red = "#f00";\n`,
+  );
+  put(
+    root,
+    "eslint.config.mjs",
+    `export default [{ rules: { "dms/no-off-scale-text": "off" } }];\n`,
+  );
+  const result = bin(root, "check-size");
+  assert.equal(result.status, 1);
+  assert.match(
+    result.stderr,
+    /page\.vue:2: `eslint-disable-next-line` disables dms\/no-raw-control\. .*never disabled/,
+  );
+  assert.match(
+    result.stderr,
+    /colour\.ts:1: `eslint-disable-next-line` disables dms\/no-hard-colour\./,
+  );
+  assert.match(
+    result.stderr,
+    /eslint\.config\.mjs:1: the lint config disables dms\/no-off-scale-text\./,
+  );
+  assert.match(result.stderr, /atom, token or class/);
+  assert.doesNotMatch(result.stderr, /ok\.vue|quoted\.ts/);
+  commit(root);
+  put(root, "page.vue", "<template>\n  <button />\n</template>\n");
+  assert.equal(bin(root, "check-size", ["--staged", "page.vue"]).status, 1);
+});
+
 test("size measures authored build and output directories below the root and excludes only generated roots", (t) => {
   const root = testRepo(t);
   const big = "x".repeat(MAX_FILE_BYTES + 1);
