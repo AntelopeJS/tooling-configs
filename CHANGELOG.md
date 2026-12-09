@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.11.1
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.0...v0.11.1)
+
+### 🚀 Enhancements
+
+- **size:** Reject every disable of a dms/* rule in check-size ([#611](https://github.com/AntelopeJS/tooling-configs/pull/611))
+- **checks:** Fail a pull request that raises a guardrails.budgets.json number without a Budget-Raise reason ([#612](https://github.com/AntelopeJS/tooling-configs/pull/612))
+
+### 🩹 Fixes
+
+- **knip:** Count dms.email.ts and dms.server.ts as entries, never load frontend-vue's vitest config and ignore @nuxt/ui ([#610](https://github.com/AntelopeJS/tooling-configs/pull/610))
+- **lockfile:** Run the frozen lockfile installs one after another ([#614](https://github.com/AntelopeJS/tooling-configs/pull/614))
+- **knip:** Ignore the generated .dms-types*/** folders in frontend-vue ([#613](https://github.com/AntelopeJS/tooling-configs/pull/613))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.0
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.10.23...v0.11.0)
