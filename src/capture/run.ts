@@ -4,13 +4,7 @@ import {
   spawn,
   spawnSync,
 } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,10 +13,10 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import { chromium, type Browser } from "playwright-core";
 import sharp from "sharp";
 
-import { child, object, parseJson, type JsonObject } from "../garden/json.ts";
+import { parseJson } from "../garden/json.ts";
 import { playwrightScenes } from "./browser.ts";
 import { assertBuilt } from "./built.ts";
-import { type CaptureArgs, checkoutSettings, demoEnvironment } from "./demo.ts";
+import { type CaptureArgs, demoEnvironment, patchCheckout } from "./demo.ts";
 import { keepDemoLogs } from "./logs.ts";
 import { playScenes } from "./play.ts";
 import { settle } from "./settle.ts";
@@ -65,20 +59,7 @@ function checkoutDemo(root: string, ref: string, demo: string): void {
     ["clone", "--quiet", "--depth", "1", "--branch", ref, url, demo],
     dirname(demo),
   );
-  const manifestPath = join(demo, "package.json");
-  const manifest = object(
-    parseJson(readFileSync(manifestPath, "utf8")),
-    "package.json",
-  );
-  const workspacePath = join(demo, "pnpm-workspace.yaml");
-  const settings = checkoutSettings(
-    child(manifest, "pnpm"),
-    existsSync(workspacePath) ? readFileSync(workspacePath, "utf8") : "",
-    root,
-  );
-  const patched: JsonObject = { ...manifest, pnpm: settings.pnpm };
-  writeFileSync(manifestPath, `${JSON.stringify(patched, null, 2)}\n`);
-  writeFileSync(workspacePath, settings.workspace);
+  patchCheckout(demo, root);
   run("pnpm", ["install", "--no-frozen-lockfile"], demo);
 }
 

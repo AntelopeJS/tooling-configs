@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -161,4 +161,22 @@ export function checkoutSettings(
       strings(pnpm, "onlyBuiltDependencies"),
     ),
   };
+}
+
+/** Patches a checkout of the demo at `demo` with the {@link checkoutSettings} for the packages of `root`. */
+export function patchCheckout(demo: string, root: string): void {
+  const manifestPath = join(demo, "package.json");
+  const manifest = object(
+    parseJson(readFileSync(manifestPath, "utf8")),
+    "package.json",
+  );
+  const workspacePath = join(demo, "pnpm-workspace.yaml");
+  const settings = checkoutSettings(
+    child(manifest, "pnpm"),
+    existsSync(workspacePath) ? readFileSync(workspacePath, "utf8") : "",
+    root,
+  );
+  const patched: JsonObject = { ...manifest, pnpm: settings.pnpm };
+  writeFileSync(manifestPath, `${JSON.stringify(patched, null, 2)}\n`);
+  writeFileSync(workspacePath, settings.workspace);
 }
