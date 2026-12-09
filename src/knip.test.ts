@@ -50,6 +50,7 @@ export default defineDmsFrontendBuild((build) => {
   build.registerAutoImports(["app/composables"]);
 });
 `,
+  "frontend-vue/dms.email.ts": "export default { appConfig: {} };\n",
   "frontend-vue/app/components/StatusCard.vue": COMPONENT,
   "frontend-vue/app/views/Orphan.vue": COMPONENT,
   "frontend-vue/app/utils/format.ts":

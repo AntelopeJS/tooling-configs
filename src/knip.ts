@@ -66,6 +66,7 @@ const FRONTEND_BUILD = "dms.frontend.build.ts";
 const FRONTEND_ENTRY = [
   "dms.frontend.ts",
   FRONTEND_BUILD,
+  "dms.email.ts",
   "{,layers/*/}app/app.config.ts",
   "{,layers/*/}app/config/shortcuts-registry.{ts,js}",
   "**/vitest.config.ts",
