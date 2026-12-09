@@ -525,7 +525,7 @@ The defaults declare what Knip cannot infer for an AntelopeJS module:
 
 When the directory Knip runs in holds a `frontend-vue/` folder, the preset checks the DMS front end in it. It returns the module's config under `workspaces["."]` and adds a `frontend-vue` workspace. The entry points of that workspace are the files the DMS loads itself, and the tests:
 
-- `dms.frontend.ts`, `dms.frontend.build.ts` and `dms.email.ts`;
+- `dms.frontend.ts`, `dms.frontend.build.ts`, `dms.email.ts` and `dms.server.ts`;
 - `app/app.config.ts` and `app/config/shortcuts-registry.{ts,js}`, in the folder or in each `layers/*`;
 - each folder that `build.registerAutoImports([...])` names in `dms.frontend.build.ts`, read from its string literals;
 - `**/vitest.config.ts` and `**/tests/**`, as entries of Knip's Vitest plugin. Knip reads the config's imports but never loads it: loading goes through the front end's tsconfig, which extends the generated `.dms-types/tsconfig.json`, and fails both with that folder and without it.

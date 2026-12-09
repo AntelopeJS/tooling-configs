@@ -54,6 +54,7 @@ export default defineDmsFrontendBuild((build) => {
 });
 `,
   "frontend-vue/dms.email.ts": "export default { appConfig: {} };\n",
+  "frontend-vue/dms.server.ts": "export default { routes: [] };\n",
   "frontend-vue/app/components/StatusCard.vue": COMPONENT,
   "frontend-vue/app/views/Orphan.vue": COMPONENT,
   "frontend-vue/app/utils/format.ts":
