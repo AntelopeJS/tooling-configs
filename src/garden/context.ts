@@ -339,20 +339,22 @@ export class GardenContext {
     });
   }
 
-  /** Completed runs of a workflow file on a branch, newest first; undefined when the workflow does not exist. */
+  /** Runs of a workflow file on a branch in a status (completed by default, any when empty), newest first; undefined when the workflow does not exist. */
   workflowRuns(
     repo: GardenRepo,
     workflow: string,
     branch: string,
     event = "push",
+    status = "completed",
   ): Promise<WorkflowRun[] | undefined> {
     return this.runs.get(
-      `${repo.name}:${workflow}:${branch}:${event}`,
+      `${repo.name}:${workflow}:${branch}:${event}:${status}`,
       async () => {
         try {
           const filter = event === "" ? "" : `&event=${event}`;
+          const state = status === "" ? "" : `&status=${status}`;
           const body = await this.api.json(
-            `/repos/${ORG}/${repo.name}/actions/workflows/${workflow}/runs?branch=${branch}${filter}&status=completed&per_page=100`,
+            `/repos/${ORG}/${repo.name}/actions/workflows/${workflow}/runs?branch=${branch}${filter}${state}&per_page=100`,
           );
           return children(object(body, "runs"), "workflow_runs").map((run) =>
             workflowRun(run),

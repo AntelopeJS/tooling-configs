@@ -355,6 +355,19 @@ test("a branch that reports verdict / verdict is judged by it, where a check tha
     );
 });
 
+test("a ci.yml run still in progress with no ci / checks yet is not reported as checks-context", async () => {
+  const pending = conformant(world()).ci(
+    "mongodb",
+    [{ ...run(1, "", 0), status: "in_progress", conclusion: null }],
+    [],
+  );
+  assert.deepEqual(subjects(await conformance.run(pending.context())), []);
+  const done = conformant(world()).ci("mongodb", [run(1, "success", 0)], []);
+  assert.deepEqual(subjects(await conformance.run(done.context())), [
+    "checks-context",
+  ]);
+});
+
 test("the newest nightly run's checks are judged, so a check that reads only push runs falls back to the branch head", async () => {
   const nightly = conformant(world())
     .ci(
