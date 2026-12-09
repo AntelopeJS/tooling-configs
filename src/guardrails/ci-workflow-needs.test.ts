@@ -8,7 +8,7 @@ import {
   CI_CALLER,
   CI_NODE_REF,
   CI_RENOVATE_SYNC_REF,
-  RENOVATE_SYNC_SECRETS_YAML,
+  RELEASE_APP_SECRETS_YAML,
   ciTriggers,
   ciWorkflow,
 } from "./ci-workflow.ts";
@@ -90,7 +90,7 @@ jobs:
     permissions:
       contents: write
     uses: ${CI_RENOVATE_SYNC_REF}
-${RENOVATE_SYNC_SECRETS_YAML}  formal:
+${RELEASE_APP_SECRETS_YAML}  formal:
     runs-on: ${RUNS_ON.linux}
     strategy:
       matrix:

@@ -4,18 +4,25 @@ import {
   isScalar,
   parseDocument,
   type Document,
-  type Node,
   type YAMLMap,
 } from "yaml";
 
 import { affectedTestsFit } from "./affected-tests.ts";
 import { ciProfile, DEFAULT_PROFILE, type CiProfile } from "./ci-profile.ts";
-import {
-  hasRedundantAggregator,
-  LEGACY_AGGREGATOR_ID,
-} from "./ci-aggregator.ts";
 import { setCallersDocsFiles, type DocsFilesPlan } from "./ci-docs-files.ts";
 import { formalPlan, type FormalPlan } from "./ci-formal.ts";
+import {
+  callersOf,
+  CI_RENOVATE_SYNC_REF,
+  grant,
+  keptJobs,
+  RELEASE_APP_SECRETS_YAML,
+  RENOVATE_SYNC,
+  RENOVATE_SYNC_JOB_ID,
+  settleJobs,
+  type MaintenanceJob,
+} from "./ci-maintenance.ts";
+import { setConcurrency } from "./ci-hand-jobs.ts";
 import { settleHandWritten } from "./ci-hand-written.ts";
 import { dropWindows } from "./ci-windows.ts";
 import {
@@ -23,10 +30,9 @@ import {
   CI_JOB_ID,
   DISPATCH_TRIGGER,
   NIGHTLY_INPUT,
-  setVerdict,
-  VERDICT_JOB_ID,
   verdictJob,
 } from "./ci-verdict.ts";
+import type { TemplateRole } from "./template-agent-layer.ts";
 import { sharedWorkflow } from "./workflow.ts";
 import { renameJobReferences, staleNeeds } from "./workflow-needs.ts";
 import { restoreEmptyValueComments } from "./yaml-comments.ts";
@@ -37,21 +43,8 @@ export const CI_PATH = ".github/workflows/ci.yml";
 export const CI_NODE_JOB_ID = "checks";
 /** The status context GitHub derives from the caller job id and the shared workflow's `checks` job. */
 export const CI_CONTEXT = `${CI_JOB_ID} / ${CI_NODE_JOB_ID}`;
-const RENOVATE_SYNC_JOB_ID = "renovate-sync";
-const RENOVATE_SYNC_GRANTS = { contents: "write" };
+export { CI_RENOVATE_SYNC_REF, RELEASE_APP_SECRETS_YAML };
 export const CI_NODE_REF = sharedWorkflow("ci-node.yml");
-export const CI_RENOVATE_SYNC_REF = sharedWorkflow("ci-renovate-sync.yml");
-/** The secrets the `renovate-sync` job forwards, so ci-renovate-sync.yml pushes with the release app's token and the push starts the pull request's checks. */
-const RENOVATE_SYNC_SECRETS = {
-  RELEASE_APP_ID: "${{ secrets.RELEASE_APP_ID }}",
-  RELEASE_APP_PRIVATE_KEY: "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
-};
-/** {@link RENOVATE_SYNC_SECRETS} as the `secrets:` block of the `renovate-sync` job in `ci.yml`. */
-export const RENOVATE_SYNC_SECRETS_YAML = `    secrets:\n${Object.entries(
-  RENOVATE_SYNC_SECRETS,
-)
-  .map(([name, value]) => `      ${name}: ${value}\n`)
-  .join("")}`;
 
 /**
  * The triggers of the trunk-based CI: ci-node.yml picks the tier from the event, so a caller declares pull requests
@@ -102,15 +95,7 @@ jobs:
       renovate-sync: false
       test-job: true
       nightly: ${NIGHTLY_INPUT}
-  ${RENOVATE_SYNC_JOB_ID}:
-    if: >-
-      github.event_name == 'pull_request'
-      && startsWith(github.head_ref, 'renovate/')
-      && github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: write
-    uses: ${CI_RENOVATE_SYNC_REF}
-${RENOVATE_SYNC_SECRETS_YAML}${verdictJob([CI_JOB_ID, RENOVATE_SYNC_JOB_ID])}`;
+${RENOVATE_SYNC.yaml}${verdictJob([CI_JOB_ID, RENOVATE_SYNC_JOB_ID])}`;
 
 function triggersOf(document: Document): string {
   const node = document.get("on", true);
@@ -128,26 +113,6 @@ function setTriggers(document: Document, profile: CiProfile): boolean {
   );
   const after = root.items[at + 1]?.key;
   if (isNode(after)) after.spaceBefore = true;
-  return true;
-}
-
-function grants(job: YAMLMap, expected: Record<string, string>): boolean {
-  const granted = job.get("permissions", true);
-  const names = Object.keys(expected);
-  return (
-    isMap(granted) &&
-    granted.items.length === names.length &&
-    names.every((name) => granted.get(name) === expected[name])
-  );
-}
-
-function grant(
-  document: Document,
-  job: YAMLMap,
-  expected: Record<string, string>,
-): boolean {
-  if (grants(job, expected)) return false;
-  job.set("permissions", document.createNode(expected));
   return true;
 }
 
@@ -170,12 +135,30 @@ function pinRefs(
 function pinCallerRefs(
   jobs: YAMLMap,
   callers: readonly { id: string }[],
-  syncCallers: readonly { id: string }[],
+  kept: readonly MaintenanceJob[],
   profile: CiProfile,
 ): boolean {
   const windows = !profile.windowsOnPullRequests && dropWindows(jobs, callers);
   const node = pinRefs(jobs, callers, CI_NODE_REF);
-  return pinRefs(jobs, syncCallers, CI_RENOVATE_SYNC_REF) || node || windows;
+  const maintenance = kept.map((job) =>
+    pinRefs(
+      jobs,
+      callersOf(jobs, job).map((id) => ({ id })),
+      job.ref,
+    ),
+  );
+  return maintenance.includes(true) || node || windows;
+}
+
+/** Sets the triggers of `profile`, and the pull request `concurrency` of a template repository. */
+function setHeader(
+  document: Document,
+  profile: CiProfile,
+  template: TemplateRole | undefined,
+): boolean {
+  const triggers = setTriggers(document, profile);
+  const concurrency = template !== undefined && setConcurrency(document);
+  return triggers || concurrency;
 }
 
 function skipsRenovateSync(job: YAMLMap): boolean {
@@ -275,49 +258,6 @@ export function placeholderTestScript(script: string | undefined): boolean {
   );
 }
 
-function canonicalSyncJob(): Node {
-  const job = parseDocument(CI_CALLER).getIn(
-    ["jobs", RENOVATE_SYNC_JOB_ID],
-    true,
-  );
-  if (!isMap(job)) throw new Error("CI_CALLER has no renovate-sync job");
-  return job;
-}
-
-/** Has `job` forward each of {@link RENOVATE_SYNC_SECRETS} it does not pass yet; `secrets: inherit` already passes them. */
-function forwardSyncSecrets(document: Document, job: YAMLMap): boolean {
-  const secrets = job.get("secrets", true);
-  if (isScalar(secrets) && secrets.value === "inherit") return false;
-  if (!isMap(secrets)) {
-    job.set("secrets", document.createNode(RENOVATE_SYNC_SECRETS));
-    return true;
-  }
-  const missing = Object.entries(RENOVATE_SYNC_SECRETS).filter(
-    ([name]) => !secrets.has(name),
-  );
-  for (const [name, value] of missing) secrets.set(name, value);
-  return missing.length > 0;
-}
-
-function ensureSyncJob(
-  document: Document,
-  jobs: YAMLMap,
-  syncCallers: { id: string }[],
-): boolean {
-  if (!syncCallers.length) {
-    jobs.add(document.createPair(RENOVATE_SYNC_JOB_ID, canonicalSyncJob()));
-    return true;
-  }
-  let changed = false;
-  for (const { id } of syncCallers) {
-    const job = jobs.get(id, true);
-    if (!isMap(job)) continue;
-    changed = grant(document, job, RENOVATE_SYNC_GRANTS) || changed;
-    changed = forwardSyncSecrets(document, job) || changed;
-  }
-  return changed;
-}
-
 function assertNoClash(
   jobs: YAMLMap,
   callerId: string,
@@ -333,34 +273,6 @@ function assertNoClash(
       ? `${CI_PATH}: the job ${RENOVATE_SYNC_JOB_ID} calls ci-node.yml, but that id is reserved for the job calling ci-renovate-sync.yml. Rename it, then rerun antelopejs-sync.`
       : `${CI_PATH}: a job named ${RENOVATE_SYNC_JOB_ID} already exists and does not call ci-renovate-sync.yml. Rename or merge it, then rerun antelopejs-sync.`,
   );
-}
-
-function dropRedundantAggregator(
-  jobs: YAMLMap,
-  syncCallers: { id: string }[],
-): string[] {
-  const keep = new Set([
-    CI_JOB_ID,
-    VERDICT_JOB_ID,
-    ...(syncCallers.length
-      ? syncCallers.map(({ id }) => id)
-      : [RENOVATE_SYNC_JOB_ID]),
-  ]);
-  if (!hasRedundantAggregator(jobs, CI_JOB_ID, keep)) return [];
-  jobs.delete(LEGACY_AGGREGATOR_ID);
-  return [LEGACY_AGGREGATOR_ID];
-}
-
-/** Adds a missing Renovate sync job and drops the redundant aggregator, then has the verdict need every job left. */
-function settleJobs(
-  document: Document,
-  jobs: YAMLMap,
-  syncCallers: { id: string }[],
-) {
-  const added = ensureSyncJob(document, jobs, syncCallers);
-  const removed = dropRedundantAggregator(jobs, syncCallers);
-  const verdict = setVerdict(document, jobs);
-  return { changed: added || removed.length > 0 || verdict, removed };
 }
 
 function renameCaller(
@@ -390,6 +302,8 @@ export interface CiPlan {
   affectedTests?: boolean;
   /** The repository's formal skills; absent, the workflow's formal jobs and `formal-checks` input stay as they are. */
   formal?: FormalPlan;
+  /** The role of a template-profile repository: its CI is the template source's, or a scaffold's. Absent in the full profile. */
+  template?: TemplateRole;
 }
 
 /** What the repository at `root` tells the caller: whether its `test` script only stands in for tests, the profile its name selects, whether its affected tests fit, and its formal check skills. */
@@ -409,6 +323,13 @@ export function callerPlan(
  * Keeps the shared CI caller on the job id `ci` with no `name`, so the shared workflow reports `ci / checks`,
  * dispatchable and read-only, with the Renovate sync it would otherwise run turned off. The write permissions the sync
  * needs to push and dispatch the caller live on a separate job calling ci-renovate-sync.yml, which is added when missing.
+ * Template profile: a `plan.template` of `source` keeps the org-only maintenance jobs, the `renovate-sync` job and a
+ * `module-locks` job calling module-locks-renovate.yml (added when missing, its ref pinned, its permissions
+ * `contents: read` and `actions: read`, the release app secrets forwarded unless it passes `secrets: inherit`), and
+ * the pull request `concurrency` that cancels superseded runs; `scaffold` deletes every job calling ci-renovate-sync.yml
+ * or module-locks-renovate.yml, at any ref, since a project scaffolded from the template has no AntelopeJS App secrets,
+ * never adds them back, and keeps the same `concurrency`. A hand-written job that needs a deleted job is an error.
+ * Without `plan.template`, the full profile, the Renovate sync is kept and a `module-locks` job is left as it is.
  * A caller without a `test-job` input gets `test-job: true`, which ci-node.yml v2 accepts and ignores, or `false` when
  * `placeholderTests` says the `test` script only stands in for tests; that case also turns an existing `true` off. Any
  * other explicit value is left as the repository set it. A caller that passes the `NOTION_TOKEN` secret, which ci-node.yml v2
@@ -434,7 +355,7 @@ export function ciWorkflow(
   syncCallers: { id: string }[],
   plan: CiPlan = {},
 ): CiWorkflowResult {
-  const { docsFiles, profile = DEFAULT_PROFILE } = plan;
+  const { docsFiles, profile = DEFAULT_PROFILE, template } = plan;
   const placeholderTests = plan.placeholderTests === true;
   if (current === undefined)
     return ciWorkflow(
@@ -460,7 +381,8 @@ export function ciWorkflow(
   );
   if (!pair || !isMap(pair.value)) return { content: current, advisories: [] };
   let changed = setCallersDocsFiles(document, jobs, callers, docsFiles);
-  changed = pinCallerRefs(jobs, callers, syncCallers, profile) || changed;
+  changed =
+    pinCallerRefs(jobs, callers, keptJobs(template), profile) || changed;
   changed =
     renameCaller(document, { key: pair.key, value: pair.value }, caller) ||
     changed;
@@ -468,7 +390,7 @@ export function ciWorkflow(
   changed = skipRenovateSync(document, pair.value) || changed;
   changed =
     setCallerInputs(document, pair.value, placeholderTests, plan) || changed;
-  const triggers = setTriggers(document, profile);
+  const header = setHeader(document, profile, template);
   const hand = settleHandWritten(
     document,
     jobs,
@@ -476,8 +398,8 @@ export function ciWorkflow(
     plan.formal,
     CI_PATH,
   );
-  const settled = settleJobs(document, jobs, syncCallers);
-  changed = triggers || settled.changed || changed;
+  const settled = settleJobs(document, jobs, template);
+  changed = header || settled.changed || changed;
   const stale = staleNeeds(document, CI_PATH, settled.removed);
   if (stale.length) throw new Error(stale.join("\n"));
   const { advisories } = hand;

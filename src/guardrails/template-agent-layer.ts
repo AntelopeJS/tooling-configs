@@ -28,3 +28,15 @@ export function planWritingSkills(
     return { actions: [], errors: [] };
   return planDocsSkills(root, profile);
 }
+
+/** What a template-profile repository is to its CI: the template source, or a project scaffolded from it. */
+export type TemplateRole = "source" | "scaffold";
+
+/** The {@link TemplateRole} of the repository at `root`; absent outside the template profile. */
+export function templateRole(
+  root: string,
+  profile: AgentsBlockContext["profile"],
+): TemplateRole | undefined {
+  if (profile !== "template") return undefined;
+  return isTemplateSource(root, profile) ? "source" : "scaffold";
+}
