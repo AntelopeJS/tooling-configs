@@ -116,7 +116,7 @@ async function frozenFailure(
 
 /**
  * Fails when a lockfile pnpm installs from, one of {@link frozenLockRoots}, no longer matches its manifests: runs
- * `pnpm install --frozen-lockfile --lockfile-only --ignore-scripts` in each folder, with `--ignore-workspace` in a folder
+ * `pnpm install --frozen-lockfile --lockfile-only --ignore-scripts` in each folder one after another, so two runs never write the same nested lockfile, with `--ignore-workspace` in a folder
  * that holds no `pnpm-workspace.yaml`, so pnpm reads that folder's lockfile and not the enclosing workspace's. pnpm runs
  * at the version a folder's `packageManager` pins. Puts back the bytes of a lockfile or a `package.json` pnpm rewrote, so a run leaves every
  * file as it found it. Returns what failed, empty when every lockfile matches.
@@ -125,8 +125,8 @@ export async function checkFrozenLockfiles(
   root: string,
   signal: AbortSignal | undefined,
 ): Promise<string> {
-  const failures = await Promise.all(
-    frozenLockRoots(root).map((found) => frozenFailure(root, found, signal)),
-  );
-  return failures.join("");
+  let failures = "";
+  for (const found of frozenLockRoots(root))
+    failures += await frozenFailure(root, found, signal);
+  return failures;
 }

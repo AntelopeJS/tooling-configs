@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
@@ -214,5 +214,30 @@ test("checks runs lockfile:frozen and names its failure under the step, which a 
   assert.match(
     result.stdout,
     /^\[lockfile:frozen\]\nplayground\/pnpm-lock\.yaml is out of date with its manifests/,
+  );
+});
+
+test("never runs two lock roots' installs at once, which a run of every root together lets both write a nested lockfile", async (t) => {
+  const root = workspaceRepo(t);
+  const log = join(root, "install-order.log");
+  const hook = `const fs = require("node:fs");
+module.exports = { hooks: { updateConfig(config) {
+  fs.appendFileSync(${JSON.stringify(log)}, "start\\n");
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+  fs.appendFileSync(${JSON.stringify(log)}, "end\\n");
+  return config;
+} } };
+`;
+  put(root, ".pnpmfile.cjs", hook);
+  put(root, "playground/.pnpmfile.cjs", hook);
+  lock(root, ".", false);
+  lock(root, "playground", true);
+  rmSync(log, { force: true });
+
+  assert.equal(await checkFrozenLockfiles(root, undefined), "");
+  const events = read(root, "install-order.log").trim().split("\n");
+  assert.ok(events.length >= 4, events.join(","));
+  events.forEach((event, index) =>
+    assert.equal(event, index % 2 === 0 ? "start" : "end", events.join(",")),
   );
 });
