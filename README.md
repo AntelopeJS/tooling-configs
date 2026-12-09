@@ -525,12 +525,12 @@ The defaults declare what Knip cannot infer for an AntelopeJS module:
 
 When the directory Knip runs in holds a `frontend-vue/` folder, the preset checks the DMS front end in it. It returns the module's config under `workspaces["."]` and adds a `frontend-vue` workspace. The entry points of that workspace are the files the DMS loads itself, and the tests:
 
-- `dms.frontend.ts` and `dms.frontend.build.ts`;
+- `dms.frontend.ts`, `dms.frontend.build.ts`, `dms.email.ts` and `dms.server.ts`;
 - `app/app.config.ts` and `app/config/shortcuts-registry.{ts,js}`, in the folder or in each `layers/*`;
 - each folder that `build.registerAutoImports([...])` names in `dms.frontend.build.ts`, read from its string literals;
-- `**/vitest.config.ts` and `**/tests/**`.
+- `**/vitest.config.ts` and `**/tests/**`, as entries of Knip's Vitest plugin. Knip reads the config's imports but never loads it: loading goes through the front end's tsconfig, which extends the generated `.dms-types/tsconfig.json`, and fails both with that folder and without it.
 
-Any other file, in `app/components`, `app/composables`, `app/utils` or elsewhere, counts as used only when an entry point reaches it. The `import.meta.glob` of `dms.frontend.ts` reaches `app/components/**`: the preset turns on Knip's Vite plugin, which follows it, even when the front end's `package.json` does not list Vite. Knip reports an unused `.vue` file outside the glob, and an export nothing imports. The `@antelopejs/*` dependency ignore covers the front end too, and imports of the `#dms/*` and `#dms-<layer>/*` aliases, which the DMS loader resolves, are not reported as unresolved.
+Any other file, in `app/components`, `app/composables`, `app/utils` or elsewhere, counts as used only when an entry point reaches it. The `import.meta.glob` of `dms.frontend.ts` reaches `app/components/**`: the preset turns on Knip's Vite plugin, which follows it, even when the front end's `package.json` does not list Vite. Knip reports an unused `.vue` file outside the glob, and an export nothing imports. The `@antelopejs/*` dependency ignore covers the front end too. The front end also ignores `@nuxt/ui`, which the DMS supplies: `.dms-types/tsconfig.json` maps it to the DMS's own patched copy, and the build erases its type-only imports. Imports of the `#dms/*` and `#dms-<layer>/*` aliases, which the DMS loader resolves, are not reported as unresolved.
 
 To add workspaces of your own, merge them with the preset's:
 

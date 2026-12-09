@@ -34,12 +34,15 @@ const DMS_MODULE = {
     dependencies: { vue: "^3.5.0", "@antelopejs/interface-dms": "~0.18.0" },
   }),
   "frontend-vue/dms.frontend.ts": `import type { DmsFrontendModule } from "#dms/frontend-module";
+import type { TableColumn } from "@nuxt/ui";
 import { label } from "./app/utils/format.ts";
 
 const components = import.meta.glob("./app/components/**/*.vue");
 
+const columns: TableColumn<unknown>[] = [];
+
 const frontendModule: DmsFrontendModule = {
-  setup: () => [label, Object.keys(components)],
+  setup: () => [label, columns, Object.keys(components)],
 };
 
 export default frontendModule;
@@ -50,6 +53,8 @@ export default defineDmsFrontendBuild((build) => {
   build.registerAutoImports(["app/composables"]);
 });
 `,
+  "frontend-vue/dms.email.ts": "export default { appConfig: {} };\n",
+  "frontend-vue/dms.server.ts": "export default { routes: [] };\n",
   "frontend-vue/app/components/StatusCard.vue": COMPONENT,
   "frontend-vue/app/views/Orphan.vue": COMPONENT,
   "frontend-vue/app/utils/format.ts":
@@ -120,6 +125,59 @@ function knipFindings(files: Record<string, string>): string[] {
 
 test("knip reports the dead files and exports of a DMS module's front end, and nothing the DMS loads", () => {
   assert.deepEqual(knipFindings(DMS_MODULE).sort(), [
+    "exports frontend-vue/app/utils/format.ts dead",
+    "files frontend-vue/app/views/Orphan.vue",
+  ]);
+});
+
+/**
+ * A front end with a Vitest config whose tsconfig extends the `.dms-types/tsconfig.json`
+ * that `ajs-dms` generates. Loading the config through that tsconfig fails: its `paths`
+ * resolve `@vitejs/plugin-vue` to a declaration file, and a fresh checkout has no `.dms-types`.
+ */
+const VITEST_FRONTEND = {
+  ...DMS_MODULE,
+  "frontend-vue/package.json": JSON.stringify({
+    name: "fixture-module-frontend-vue",
+    private: true,
+    type: "module",
+    dependencies: { vue: "^3.5.0", "@antelopejs/interface-dms": "~0.18.0" },
+    devDependencies: { "@vitejs/plugin-vue": "^6.0.0", vitest: "^4.1.0" },
+  }),
+  "frontend-vue/tsconfig.json": JSON.stringify({
+    extends: "./.dms-types/tsconfig.json",
+  }),
+  "frontend-vue/vitest.config.ts": `import vue from "@vitejs/plugin-vue";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({ plugins: [vue()] });
+`,
+};
+
+const DMS_TYPES = {
+  "frontend-vue/.dms-types/tsconfig.json": JSON.stringify({
+    compilerOptions: {
+      paths: {
+        "@vitejs/plugin-vue": ["./plugin-vue.d.mts"],
+        "vitest/config": ["./vitest-config.d.mts"],
+      },
+    },
+  }),
+  "frontend-vue/.dms-types/plugin-vue.d.mts":
+    "export default function vue(): unknown;\n",
+  "frontend-vue/.dms-types/vitest-config.d.mts":
+    "export function defineConfig<T>(config: T): T;\n",
+};
+
+test("knip never loads the front end's Vitest config, which fails through the paths of .dms-types", () => {
+  assert.deepEqual(knipFindings({ ...VITEST_FRONTEND, ...DMS_TYPES }).sort(), [
+    "exports frontend-vue/app/utils/format.ts dead",
+    "files frontend-vue/app/views/Orphan.vue",
+  ]);
+});
+
+test("knip never loads the front end's Vitest config, which fails without .dms-types in a fresh checkout", () => {
+  assert.deepEqual(knipFindings(VITEST_FRONTEND).sort(), [
     "exports frontend-vue/app/utils/format.ts dead",
     "files frontend-vue/app/views/Orphan.vue",
   ]);
