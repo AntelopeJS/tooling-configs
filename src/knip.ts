@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { KnipConfiguration } from "knip";
 
 /**
@@ -28,9 +30,8 @@ export interface AntelopeKnipOptions {
  * {@link DEFAULT_IGNORE} does not hide it. Listing it here is reported as a
  * redundant pattern instead.
  *
- * The front end is absent too: {@link DEFAULT_PROJECT} only reaches `src/`, so
- * `frontend-vue/` is outside the analysis unless a repository opts it in
- * through Knip's `workspaces`, which an ignore here would then override.
+ * The front end is absent too: it is a workspace of its own, see
+ * {@link FRONTEND_ENTRY}.
  *
  * - `src/interfaces/**`: the public API, imported through the package's `exports` subpaths.
  * - `src/test/**`: the test tree run by `ajs module test`, which Knip has no plugin for.
@@ -46,11 +47,58 @@ const DEFAULT_ENTRY = [
 
 const DEFAULT_PROJECT = ["src/**/*.ts", "scripts/**/*.{ts,mts,mjs}"];
 
-const DEFAULT_IGNORE = ["dist/**", "playground/**", ".antelope/**"];
+const DEFAULT_IGNORE = [
+  "dist/**",
+  "playground/**",
+  "e2e/playground/**",
+  ".antelope/**",
+];
+
+const FRONTEND_DIR = "frontend-vue";
+
+const FRONTEND_BUILD = "dms.frontend.build.ts";
 
 /**
- * `typecheck` is a script in the front end's own manifest, outside the analysed
- * project, and every front end's CI runs it.
+ * The files of a DMS module's front end that the DMS loads itself, and its
+ * tests. Every other file counts as used only when one of these reaches it:
+ * the `import.meta.glob` of `dms.frontend.ts` reaches `app/components/**`.
+ */
+const FRONTEND_ENTRY = [
+  "dms.frontend.ts",
+  FRONTEND_BUILD,
+  "{,layers/*/}app/app.config.ts",
+  "{,layers/*/}app/config/shortcuts-registry.{ts,js}",
+  "**/vitest.config.ts",
+  "**/tests/**",
+];
+
+/** The aliases the DMS loader resolves when it builds the front end, such as `#dms/frontend-module` and `#dms-ui/*`. */
+const DMS_ALIASES = /^#dms(?:-[a-z]+)?\//;
+
+/** `build.registerAutoImports([...])` in a front end's build file. */
+const AUTO_IMPORTS_CALL = /registerAutoImports\(\s*\[([^\]]*)\]/g;
+
+const STRING_LITERAL = /(["'`])([^"'`]+)\1/g;
+
+/**
+ * The directories the front end's build file auto-imports, as entry globs:
+ * the DMS imports their files into every component without an import Knip
+ * can follow.
+ */
+function autoImportEntries(): string[] {
+  const path = join(FRONTEND_DIR, FRONTEND_BUILD);
+  if (!existsSync(path)) return [];
+  const source = readFileSync(path, "utf8");
+  return [...source.matchAll(AUTO_IMPORTS_CALL)].flatMap(([, list = ""]) =>
+    [...list.matchAll(STRING_LITERAL)].map(
+      ([, , directory]) => `${directory}/**`,
+    ),
+  );
+}
+
+/**
+ * `typecheck` is a script in the front end's own manifest, and every front
+ * end's CI runs it.
  *
  * The AntelopeJS CLIs are deliberately absent: a repository that invokes `ajs`
  * or `ajs-dms` declares the package providing it, so Knip resolves them and an
@@ -61,14 +109,24 @@ const DEFAULT_IGNORE_BINARIES = ["typecheck"];
 /**
  * The AntelopeJS runtime loads modules by name, from the antelope config rather
  * than through an import, so nothing in the source points at them and Knip reads
- * every one as dead weight.
+ * every one as dead weight. Knip applies the root's ignores to every workspace,
+ * the front end included.
  */
 const DEFAULT_IGNORE_DEPENDENCIES = ["@antelopejs/.*"];
 
+/**
+ * The Knip config of the AntelopeJS module in the current directory. When a
+ * `frontend-vue/` folder sits beside its package.json, the module's config
+ * moves to the `.` workspace, since Knip reads a top-level `entry` and
+ * `project` as unused once `workspaces` is set, and `frontend-vue` becomes a
+ * workspace whose entry points are {@link FRONTEND_ENTRY}. Its Vite plugin is
+ * on, since Knip follows `import.meta.glob` only through it and the DMS builds
+ * the front end with Vite whether or not its manifest lists it.
+ */
 export function antelopeKnipConfig(
   options: AntelopeKnipOptions = {},
 ): KnipConfiguration {
-  return {
+  const root = {
     entry: [...DEFAULT_ENTRY, ...(options.entry ?? [])],
     project: [...DEFAULT_PROJECT, ...(options.project ?? [])],
     ignore: [...DEFAULT_IGNORE, ...(options.ignore ?? [])],
@@ -80,5 +138,16 @@ export function antelopeKnipConfig(
       ...DEFAULT_IGNORE_BINARIES,
       ...(options.ignoreBinaries ?? []),
     ],
+  };
+  if (!existsSync(FRONTEND_DIR)) return root;
+  return {
+    workspaces: {
+      ".": root,
+      [FRONTEND_DIR]: {
+        entry: [...FRONTEND_ENTRY, ...autoImportEntries()],
+        ignoreUnresolved: [DMS_ALIASES],
+        vite: true,
+      },
+    },
   };
 }
