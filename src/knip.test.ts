@@ -106,8 +106,7 @@ function knipFindings(files: Record<string, string>): string[] {
       ],
       { cwd: module, encoding: "utf8" },
     );
-    // SAFETY: the json reporter prints `{ issues }`, one entry per file with an array per issue type.
-    const { issues } = JSON.parse(output) as { issues: KnipIssue[] };
+    const { issues }: { issues: KnipIssue[] } = JSON.parse(output);
     return issues.flatMap((issue) => [
       ...(issue.files.length > 0 ? [`files ${issue.file}`] : []),
       ...NAMED_ISSUE_TYPES.flatMap((type) =>
