@@ -8,9 +8,11 @@ import {
 const DMS_FIX =
   "The finding is fixed, never disabled: use the atom, token or class its message names.";
 
-function disableFailure(suppression: Suppression): string | undefined {
+function disableFailures(suppression: Suppression): string[] {
   if (suppression.kind === "rule" && suppression.rule === "*")
-    return `${suppression.file}:${suppression.line}: \`${suppression.directive}\` without a rule list disables every rule, the comment ban included. Name the rule(s) and give a reason, for example: oxlint-disable-next-line no-debugger -- debugging this operation.`;
+    return [
+      `${suppression.file}:${suppression.line}: \`${suppression.directive}\` without a rule list disables every rule, the comment ban included. Name the rule(s) and give a reason, for example: oxlint-disable-next-line no-debugger -- debugging this operation.`,
+    ];
   if (
     (suppression.kind === "rule" || suppression.kind === "config") &&
     suppression.rule.startsWith("dms/")
@@ -19,9 +21,11 @@ function disableFailure(suppression: Suppression): string | undefined {
       suppression.kind === "rule"
         ? `\`${suppression.directive}\``
         : "the lint config";
-    return `${suppression.file}:${suppression.line}: ${by} disables ${suppression.rule}. ${DMS_FIX}`;
+    return [
+      `${suppression.file}:${suppression.line}: ${by} disables ${suppression.rule}. ${DMS_FIX}`,
+    ];
   }
-  return undefined;
+  return [];
 }
 
 /**
@@ -39,8 +43,5 @@ export function checkDisables(
   const suppressions = staged
     ? revisionSuppressions(root, "", authored)
     : worktreeSuppressions(root, authored);
-  return suppressions.flatMap((suppression) => {
-    const failure = disableFailure(suppression);
-    return failure === undefined ? [] : [failure];
-  });
+  return suppressions.flatMap(disableFailures);
 }
