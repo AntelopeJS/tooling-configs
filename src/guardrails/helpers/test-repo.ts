@@ -106,6 +106,7 @@ export function usePreset(root: string, typeAware = false): void {
 function binEnv(env: Record<string, string | undefined>) {
   const {
     GITHUB_BASE_REF: _base,
+    GITHUB_EVENT_PATH: _event,
     GITHUB_HEAD_REF: _head,
     [CHECKS_SKIP_ENV]: _skip,
     [CI_TIER_ENV]: _tier,
