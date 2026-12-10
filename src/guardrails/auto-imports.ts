@@ -1,14 +1,6 @@
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  globSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, isAbsolute, join, posix } from "node:path";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 import ts from "../typescript6.ts";
 
 import {
@@ -18,6 +10,7 @@ import {
   presetModules,
   sourceSpecifier,
 } from "./auto-import-globals.ts";
+import { BUILD_FILE, autoImportedFiles } from "./auto-import-files.ts";
 import { normalizeBundle } from "./declaration-order.ts";
 import { resolveRevision } from "./files.ts";
 import { compareRevisions } from "./revisions.ts";
@@ -33,15 +26,6 @@ interface ProofHalf {
   different: boolean;
   output: string;
 }
-
-/** The file in which a DMS frontend module declares the directories the generated Vite config auto-imports. */
-const BUILD_FILE = "dms.frontend.build.ts";
-
-/** A module's private code, which the frontend build never auto-imports, whatever its declaration says. */
-const PRIVATE_DIRECTORY = /(?:^|\/)app\/build(?:\/|$)/u;
-
-/** The extensions unimport's directory scan reads exports from. */
-const SCANNED_FILE = /\.(?:mts|cts|ts|tsx|mjs|cjs|js|jsx)$/u;
 
 const HINT =
   "Auto-imports: every export of a file under a directory that dms.frontend.build.ts passes to registerAutoImports is auto-imported into every frontend module, so a removed, added or changed name above changes what those modules compile against. @internal does not hide an auto-import and --allow-added does not apply to one. Keep removed and changed names (or release the change as breaking), and move a helper that must stay private under app/build/, which is never auto-imported.\n";
@@ -60,74 +44,6 @@ function moduleRoots(root: string, revision: string): string[] {
     )
     .map((file) => dirname(file))
     .sort();
-}
-
-/** The directories a build declaration passes to `registerAutoImports`, read without running it; only string literals can be read. */
-function declaredDirectories(
-  compiler: Compiler,
-  file: string,
-  label: string,
-): string[] {
-  const source = compiler.createSourceFile(
-    file,
-    readFileSync(file, "utf8"),
-    compiler.ScriptTarget.Latest,
-    true,
-  );
-  const directories: string[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      compiler.isCallExpression(node) &&
-      compiler.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === "registerAutoImports"
-    ) {
-      const [entries] = node.arguments;
-      const elements =
-        entries !== undefined && compiler.isArrayLiteralExpression(entries)
-          ? entries.elements
-          : undefined;
-      if (
-        elements === undefined ||
-        !elements.every((element) => compiler.isStringLiteralLike(element))
-      )
-        throw new Error(
-          `${label}: registerAutoImports is not given an array of string literals, so api-diff cannot read which directories are auto-imported. Write the directories inline, as in registerAutoImports(["app/composables", ...]).`,
-        );
-      for (const element of elements)
-        if (compiler.isStringLiteralLike(element))
-          directories.push(element.text);
-    }
-    compiler.forEachChild(node, visit);
-  };
-  visit(source);
-  return directories;
-}
-
-/** Whether the frontend build scans a declared directory: inside the module and outside `app/build/`, as `@antelopejs/dms-frontend` decides. */
-function isScanned(directory: string): boolean {
-  const path = posix.normalize(directory.split("\\").join("/"));
-  return (
-    !isAbsolute(directory) &&
-    path !== ".." &&
-    !path.startsWith("../") &&
-    !PRIVATE_DIRECTORY.test(path)
-  );
-}
-
-function scannedFiles(moduleRoot: string, directories: string[]): string[] {
-  const files = new Set<string>();
-  for (const directory of directories.filter(isScanned))
-    for (const file of globSync(`${directory}/**/*`, { cwd: moduleRoot })) {
-      const path = file.split("\\").join("/");
-      if (
-        SCANNED_FILE.test(path) &&
-        !PRIVATE_DIRECTORY.test(path) &&
-        !path.split("/").includes("node_modules") &&
-        statSync(join(moduleRoot, path)).isFile()
-      )
-        files.add(join(moduleRoot, path));
-    }
-  return [...files].sort();
 }
 
 /** The `#<layer>/*` specifiers the frontend workspace maps to each `layers/<layer>` directory. */
@@ -318,13 +234,10 @@ function describe(
 /** The auto-import surface of one frontend module: one sorted line per name and meaning that unimport would expose from its scanned files. Exports are read with the module's compiler, so `export *` and inferred types resolve as the frontend workspace types them. */
 function moduleSurface(worktree: string, directory: string): string[] {
   const moduleRoot = join(worktree, directory);
-  const files = scannedFiles(
+  const files = autoImportedFiles(
+    ts,
     moduleRoot,
-    declaredDirectories(
-      ts,
-      join(moduleRoot, BUILD_FILE),
-      posix.join(directory, BUILD_FILE),
-    ),
+    posix.join(directory, BUILD_FILE),
   );
   const options = compilerOptions(ts, moduleRoot);
   const presets = presetModules(ts, moduleRoot, options);

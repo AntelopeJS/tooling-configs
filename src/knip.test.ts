@@ -22,6 +22,18 @@ const count = ref(0);
 </template>
 `;
 
+/** A component that calls the auto-imported `useCount` in its template, without importing it. */
+const STATUS_CARD = `<script setup lang="ts">
+import { ref } from "vue";
+
+const count = ref(0);
+</script>
+
+<template>
+  <span>{{ count + useCount() }}</span>
+</template>
+`;
+
 /** A DMS module whose front end holds one file nothing reaches and one export nothing imports. */
 const DMS_MODULE = {
   "package.json": JSON.stringify({ name: "fixture-module", type: "module" }),
@@ -55,7 +67,7 @@ export default defineDmsFrontendBuild((build) => {
 `,
   "frontend-vue/dms.email.ts": "export default { appConfig: {} };\n",
   "frontend-vue/dms.server.ts": "export default { routes: [] };\n",
-  "frontend-vue/app/components/StatusCard.vue": COMPONENT,
+  "frontend-vue/app/components/StatusCard.vue": STATUS_CARD,
   "frontend-vue/app/views/Orphan.vue": COMPONENT,
   "frontend-vue/app/utils/format.ts":
     'export const label = "fixture";\n\nexport function dead(): number {\n  return 1;\n}\n',
@@ -128,6 +140,55 @@ test("knip reports the dead files and exports of a DMS module's front end, and n
     "exports frontend-vue/app/utils/format.ts dead",
     "files frontend-vue/app/views/Orphan.vue",
   ]);
+});
+
+test("knip reports an auto-imported export no front-end file names, and none a template names", () => {
+  assert.deepEqual(
+    knipFindings({
+      ...DMS_MODULE,
+      "frontend-vue/app/composables/useCount.ts":
+        "export function useCount(): number {\n  return 1;\n}\n\nexport function useUnnamed(): number {\n  return useCount();\n}\n",
+    }).sort(),
+    [
+      "exports frontend-vue/app/composables/useCount.ts useUnnamed",
+      "exports frontend-vue/app/utils/format.ts dead",
+      "files frontend-vue/app/views/Orphan.vue",
+    ],
+  );
+});
+
+test("knip reads a script's use of an auto-import as a use, and a default export under the name the DMS gives it", () => {
+  assert.deepEqual(
+    knipFindings({
+      ...DMS_MODULE,
+      "frontend-vue/app/composables/format-total.ts":
+        'export default function (): string {\n  return "total";\n}\n',
+      "frontend-vue/app/utils/format.ts":
+        "export const label = formatTotal();\n\nexport function dead(): number {\n  return 1;\n}\n",
+    }).sort(),
+    [
+      "exports frontend-vue/app/utils/format.ts dead",
+      "files frontend-vue/app/views/Orphan.vue",
+    ],
+  );
+});
+
+test("knip reads a use of a name an auto-imported barrel re-exports through export * as a use", () => {
+  assert.deepEqual(
+    knipFindings({
+      ...DMS_MODULE,
+      "frontend-vue/app/composables/index.ts":
+        'export * from "../shared/total.ts";\n',
+      "frontend-vue/app/shared/total.ts":
+        "export function useTotal(): number {\n  return 1;\n}\n",
+      "frontend-vue/app/utils/format.ts":
+        "export const label = useTotal();\n\nexport function dead(): number {\n  return 1;\n}\n",
+    }).sort(),
+    [
+      "exports frontend-vue/app/utils/format.ts dead",
+      "files frontend-vue/app/views/Orphan.vue",
+    ],
+  );
 });
 
 /**
