@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.11.2
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.1...v0.11.2)
+
+### 🩹 Fixes
+
+- **knip:** Skip the frontend-vue workspace in the @antelopejs/dms package ([#615](https://github.com/AntelopeJS/tooling-configs/pull/615))
+- **sync:** Pin actions/setup-node to v7.2.0 in the generated ci.yml ([#616](https://github.com/AntelopeJS/tooling-configs/pull/616))
+- **garden:** Skip checks-context while the newest ci.yml run is in progress ([#617](https://github.com/AntelopeJS/tooling-configs/pull/617))
+- **docs:** Extract the Vale zip with PowerShell when unzip is missing ([#619](https://github.com/AntelopeJS/tooling-configs/pull/619))
+
+### 🏡 Chore
+
+- **deps:** Update dependency @antelopejs/interface-database to v0.4.6 ([#618](https://github.com/AntelopeJS/tooling-configs/pull/618))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.1
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.0...v0.11.1)
