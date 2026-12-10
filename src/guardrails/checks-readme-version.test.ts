@@ -116,9 +116,15 @@ test("a README example of a package outside @antelopejs does not run the step, c
   assert.equal(result.stdout, "Checks: 0 passed, 0 failed, 10 skipped.\n");
 });
 
-/** Serves `latest` as the newest published version of `@antelopejs/mongodb`, and a 404 for any other package. */
-function registry(t: TestContext, latest: string): Promise<string> {
-  return stubRegistry(t, { "@antelopejs/mongodb": latest });
+/** Serves `latest` as the newest published version of `@antelopejs/mongodb`, listing `earlier` before it, and a 404 for any other package. */
+function registry(
+  t: TestContext,
+  latest: string,
+  earlier: readonly string[] = [],
+): Promise<string> {
+  return stubRegistry(t, { "@antelopejs/mongodb": latest }, {}, [], {
+    "@antelopejs/mongodb": earlier,
+  });
 }
 
 function checksWith(root: string, registryUrl: string, tier?: string) {
@@ -130,14 +136,37 @@ function checksWith(root: string, registryUrl: string, tier?: string) {
   });
 }
 
-test("an example of another @antelopejs package on an older minor than its newest release fails, caught by an implementation that checks only the repository's own package", async (t) => {
+test("an example of another @antelopejs package stays passing when that package releases a newer minor, caught by an implementation that demands its newest release", async (t) => {
   const root = moduleRepo(t, "0.0.9", example("~1.3.0", "@antelopejs/mongodb"));
-  const result = await checksWith(root, await registry(t, "1.4.2"));
+  const result = await checksWith(
+    root,
+    await registry(t, "1.4.2", ["1.3.0", "1.3.1"]),
+  );
+  assert.equal(result.status, 0, result.stdout);
+  assert.equal(result.stdout, "Checks: 1 passed, 0 failed, 10 skipped.\n");
+});
+
+test("an example of another @antelopejs package on a minor with no published release fails, caught by an implementation that checks only the repository's own package", async (t) => {
+  const root = moduleRepo(t, "0.0.9", example("~1.2.0", "@antelopejs/mongodb"));
+  const result = await checksWith(
+    root,
+    await registry(t, "1.4.2", ["1.1.0", "1.3.0"]),
+  );
   assert.equal(result.status, 1, result.stdout);
   assert.equal(
     result.stdout,
-    '[readme:version]\nREADME.md:10 gives @antelopejs/mongodb the version range "~1.3.0", which does not stop below the next minor of 1.4.2, its newest published version. Use "~1.4.2".\nChecks: 0 passed, 1 failed, 10 skipped.\n',
+    '[readme:version]\nREADME.md:10 gives @antelopejs/mongodb the version range "~1.2.0", which does not stop below the next minor of a published release it admits. Use "~1.4.2", on its newest published version.\nChecks: 0 passed, 1 failed, 10 skipped.\n',
   );
+});
+
+test("an example of another @antelopejs package on a minor only a preview was published on fails, caught by an implementation that counts a prerelease as a release", async (t) => {
+  const root = moduleRepo(t, "0.0.9", example("~1.5.0", "@antelopejs/mongodb"));
+  const result = await checksWith(
+    root,
+    await registry(t, "1.4.2", ["1.5.0-next.3.gabc1234"]),
+  );
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /"~1\.5\.0", which does not stop below/);
 });
 
 test("an example of another 0.x @antelopejs package with a caret open past its next minor fails, caught by an implementation that only checks the range admits the newest release", async (t) => {
@@ -148,7 +177,7 @@ test("an example of another 0.x @antelopejs package with a caret open past its n
   );
   const result = await checksWith(root, await registry(t, "0.4.1"));
   assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stdout, /Use "~0\.4\.1"\./);
+  assert.match(result.stdout, /Use "~0\.4\.1"/);
 });
 
 test("an example of another @antelopejs package with a tilde on its newest minor passes, caught by an implementation that demands the newest release as the floor", async (t) => {
@@ -185,7 +214,7 @@ test("an example of an @antelopejs package the registry does not list fails and 
   assert.match(
     result.stdout,
     new RegExp(
-      `"~1\\.0\\.0", but its newest published version could not be read from ${url}\\.`,
+      `"~1\\.0\\.0", but its published versions could not be read from ${url}\\.`,
     ),
   );
 });

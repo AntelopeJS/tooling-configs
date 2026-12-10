@@ -13,27 +13,40 @@ interface StubRelease {
   dependencies: Readonly<Record<string, string>>;
 }
 
+/** The packument the stub serves for a package: its `latest` dist-tag and the versions it lists. */
+interface StubPackument {
+  "dist-tags": { latest: string };
+  versions: Record<string, { version: string }>;
+}
+
 /**
- * Serves each package `latest` names its `latest` dist-tag, each package `releases` names that manifest as its
- * `latest` release, a 503 for the `latest` release of each package `failing` names, and a 404 for any other; returns
- * the registry URL, ending in `/`.
+ * Serves each package `latest` names its `latest` dist-tag, listing that version and those `earlier` names for it as
+ * its published versions, each package `releases` names that manifest as its `latest` release, a 503 for the `latest`
+ * release of each package `failing` names, and a 404 for any other; returns the registry URL, ending in `/`.
  */
 export async function stubRegistry(
   t: TestContext,
   latest: Readonly<Record<string, string>>,
   releases: Readonly<Record<string, StubRelease>> = {},
   failing: readonly string[] = [],
+  earlier: Readonly<Record<string, readonly string[]>> = {},
 ): Promise<string> {
-  const document = (
-    path: string,
-  ): StubRelease | { "dist-tags": { latest: string } } | undefined => {
+  const document = (path: string): StubRelease | StubPackument | undefined => {
     if (path.endsWith(RELEASE_SUFFIX)) {
       const name = path.slice(0, -RELEASE_SUFFIX.length);
       return Object.hasOwn(releases, name) ? releases[name] : undefined;
     }
-    return Object.hasOwn(latest, path)
-      ? { "dist-tags": { latest: latest[path] } }
-      : undefined;
+    if (!Object.hasOwn(latest, path)) return undefined;
+    const versions = [
+      ...(Object.hasOwn(earlier, path) ? earlier[path] : []),
+      latest[path],
+    ];
+    return {
+      "dist-tags": { latest: latest[path] },
+      versions: Object.fromEntries(
+        versions.map((version) => [version, { version }]),
+      ),
+    };
   };
   const server = createServer((request, response) => {
     const path = decodeURIComponent(request.url?.slice(1) ?? "");
