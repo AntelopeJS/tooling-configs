@@ -138,6 +138,7 @@
   "src/guardrails/sync-init-bare-js.test.ts": 43.1,
   "src/guardrails/sync-init-catalog.test.ts": 6,
   "src/guardrails/sync-init.test.ts": 37.1,
+  "src/guardrails/sync-interface-consumers.test.ts": 1.6,
   "src/guardrails/sync-no-files.test.ts": 1.5,
   "src/guardrails/sync-packed.test.ts": 6.4,
   "src/guardrails/sync-pnpm-workspace-roots.test.ts": 29,
