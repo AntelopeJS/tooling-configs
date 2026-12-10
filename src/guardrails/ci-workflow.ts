@@ -11,6 +11,7 @@ import { affectedTestsFit } from "./affected-tests.ts";
 import { ciProfile, DEFAULT_PROFILE, type CiProfile } from "./ci-profile.ts";
 import { setCallersDocsFiles, type DocsFilesPlan } from "./ci-docs-files.ts";
 import { formalPlan, type FormalPlan } from "./ci-formal.ts";
+import { settleInterfaceConsumers } from "./ci-interface-consumers.ts";
 import {
   callersOf,
   CI_RENOVATE_SYNC_REF,
@@ -22,6 +23,7 @@ import {
   settleJobs,
   type MaintenanceJob,
 } from "./ci-maintenance.ts";
+import { workspaceDirectories } from "./docs-compat.ts";
 import { setConcurrency } from "./ci-hand-jobs.ts";
 import { settleHandWritten } from "./ci-hand-written.ts";
 import { dropWindows } from "./ci-windows.ts";
@@ -287,6 +289,17 @@ function renameCaller(
   return true;
 }
 
+function settleAllJobs(document: Document, jobs: YAMLMap, plan: CiPlan) {
+  const consumers = settleInterfaceConsumers(
+    document,
+    jobs,
+    plan.interfaceDirectories ?? [],
+    CI_PATH,
+  );
+  const settled = settleJobs(document, jobs, plan.template);
+  return { ...settled, changed: consumers || settled.changed };
+}
+
 /** The ci.yml text sync wants, and the findings it only reports. */
 export interface CiWorkflowResult {
   content: string;
@@ -304,6 +317,26 @@ export interface CiPlan {
   formal?: FormalPlan;
   /** The role of a template-profile repository: its CI is the template source's, or a scaffold's. Absent in the full profile. */
   template?: TemplateRole;
+  /** The directories of the repository's interface packages relative to the root, `.` for the root package. Absent, no interface-consumers.yml job is added. */
+  interfaceDirectories?: readonly string[];
+}
+
+const INTERFACE_WORKSPACE = /^packages\/interface-[^/]+$/;
+
+function interfaceDirectories(
+  root: string,
+  name: string | undefined,
+): string[] {
+  const unscoped = name?.replace(/^@[^/]+\//, "");
+  const isInterface =
+    unscoped !== undefined &&
+    (unscoped.startsWith("interface-") || unscoped === "interfaces");
+  return [
+    ...(isInterface ? ["."] : []),
+    ...workspaceDirectories(root).filter((directory) =>
+      INTERFACE_WORKSPACE.test(directory),
+    ),
+  ];
 }
 
 /** What the repository at `root` tells the caller: whether its `test` script only stands in for tests, the profile its name selects, whether its affected tests fit, and its formal check skills. */
@@ -316,6 +349,7 @@ export function callerPlan(
     profile: ciProfile(manifest.name),
     affectedTests: affectedTestsFit(root),
     formal: formalPlan(root),
+    interfaceDirectories: interfaceDirectories(root, manifest.name),
   };
 }
 
@@ -347,6 +381,7 @@ export function callerPlan(
  * ref it had. A workflow with no caller job is repository-specific CI and is left as it is.
  * When `docsFiles` computes paths, every caller's `docs-files` input lists them first, then keeps its hand-listed paths
  * that still exist, so sync never drops coverage.
+ * Each of `plan.interfaceDirectories` gets a job calling interface-consumers.yml, per {@link settleInterfaceConsumers}.
  * The jobs with no job-level `uses` follow {@link settleHandWritten}.
  */
 export function ciWorkflow(
@@ -398,7 +433,7 @@ export function ciWorkflow(
     plan.formal,
     CI_PATH,
   );
-  const settled = settleJobs(document, jobs, template);
+  const settled = settleAllJobs(document, jobs, plan);
   changed = header || settled.changed || changed;
   const stale = staleNeeds(document, CI_PATH, settled.removed);
   if (stale.length) throw new Error(stale.join("\n"));
