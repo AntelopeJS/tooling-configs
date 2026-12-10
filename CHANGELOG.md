@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.11.4
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.3...v0.11.4)
+
+### 🚀 Enhancements
+
+- **sync:** Write an interface-consumers job per interface package ([#621](https://github.com/AntelopeJS/tooling-configs/pull/621))
+- **knip:** Report auto-imported exports no front-end file names ([#623](https://github.com/AntelopeJS/tooling-configs/pull/623))
+
+### 🩹 Fixes
+
+- **docs:** Extract the Windows Vale zip with PowerShell only ([#622](https://github.com/AntelopeJS/tooling-configs/pull/622))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.3
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.2...v0.11.3)
