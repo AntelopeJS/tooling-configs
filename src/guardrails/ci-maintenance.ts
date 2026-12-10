@@ -85,7 +85,7 @@ export function keptJobs(
 /** The ids of the jobs of `jobs` that call the shared workflow of `maintenance`, at any ref. */
 export function callersOf(
   jobs: YAMLMap,
-  maintenance: MaintenanceJob,
+  maintenance: Pick<MaintenanceJob, "call">,
 ): string[] {
   return jobs.items.flatMap(({ key, value: job }) => {
     const uses = isMap(job) ? job.get("uses", true) : undefined;
@@ -117,7 +117,7 @@ export function grant(
   return true;
 }
 
-function canonicalJob({ id, yaml }: MaintenanceJob): Node {
+function canonicalJob({ id, yaml }: Pick<MaintenanceJob, "id" | "yaml">): Node {
   const job = parseDocument(`jobs:\n${yaml}`).getIn(["jobs", id], true);
   if (!isMap(job)) throw new Error(`The canonical ${id} job is not a map`);
   return job;
@@ -138,6 +138,23 @@ function forwardSecrets(document: Document, job: YAMLMap): boolean {
   return missing.length > 0;
 }
 
+/** Adds the job `added` to `jobs`, before the verdict when `beforeVerdict` and there is one, else last. */
+export function addJob(
+  document: Document,
+  jobs: YAMLMap,
+  added: Pick<MaintenanceJob, "id" | "yaml">,
+  beforeVerdict: boolean,
+): void {
+  const pair = document.createPair(added.id, canonicalJob(added));
+  const verdict = beforeVerdict
+    ? jobs.items.findIndex(
+        ({ key }) => isScalar(key) && key.value === VERDICT_JOB_ID,
+      )
+    : -1;
+  if (verdict === -1) jobs.add(pair);
+  else jobs.items.splice(verdict, 0, pair);
+}
+
 /** Adds `maintenance` when no job calls its shared workflow, before the verdict when `beforeVerdict` and there is one; else gives each caller the grants it needs and the secrets it forwards. */
 function ensureJob(
   document: Document,
@@ -147,14 +164,7 @@ function ensureJob(
 ): boolean {
   const callers = callersOf(jobs, maintenance);
   if (!callers.length) {
-    const pair = document.createPair(maintenance.id, canonicalJob(maintenance));
-    const verdict = beforeVerdict
-      ? jobs.items.findIndex(
-          ({ key }) => isScalar(key) && key.value === VERDICT_JOB_ID,
-        )
-      : -1;
-    if (verdict === -1) jobs.add(pair);
-    else jobs.items.splice(verdict, 0, pair);
+    addJob(document, jobs, maintenance, beforeVerdict);
     return true;
   }
   let changed = false;
