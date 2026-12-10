@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { it } from "node:test";
 import { promisify } from "node:util";
+import { zipFixture } from "./fixtures.mjs";
 
 const SCRIPT = fileURLToPath(new URL("install-vale.sh", import.meta.url));
 const WINDOWS = process.platform === "win32";
@@ -87,3 +94,30 @@ it("exits non-zero and names the HTTP status when every attempt fails", async (t
     /Vale download failed::HTTP 504 \(curl exit 22\) from /,
   );
 });
+
+it(
+  "extracts a zip on Windows when unzip is absent",
+  { skip: !WINDOWS },
+  async (t) => {
+    const root = mkdtempSync(join(tmpdir(), "install-vale-zip-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const body = zipFixture(t, BINARY);
+    const { url } = await serve(t, [200], body);
+    const sha256 = createHash("sha256").update(body).digest("hex");
+    const path = (process.env.PATH ?? "")
+      .split(delimiter)
+      .filter((dir) => !existsSync(join(dir, "unzip.exe")))
+      .join(delimiter);
+    const target = join(root, "bin");
+    const { stdout } = await promisify(execFile)("bash", [SCRIPT, target], {
+      env: {
+        ...process.env,
+        PATH: path,
+        VALE_DOWNLOAD_URL: url.replace("vale.tar.gz", "vale.zip"),
+        VALE_DOWNLOAD_SHA256: sha256,
+      },
+    });
+    assert.equal(stdout, `${target}/${BINARY}\n`);
+    assert.ok(existsSync(join(target, BINARY)));
+  },
+);
