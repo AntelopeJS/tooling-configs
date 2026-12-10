@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { validRange } from "semver";
+import { prerelease, validRange } from "semver";
 
 import { cappedReplacement } from "./dependency-ranges.ts";
 import { workspaceDirectories } from "./docs-compat.ts";
 import { parseManifest } from "./package.ts";
-import { publishedVersion, registry } from "./registry.ts";
+import { packument, registry } from "./registry.ts";
 
 /** An object literal holding no other, such as a config example's `source: { package, version }`. */
 const FLAT_OBJECT = /\{[^{}]*\}/g;
@@ -28,11 +28,13 @@ interface ReadmeExample {
   owner: OwnPackage | undefined;
 }
 
-/** The newest version of a package and where it was read, as the check names it. */
-interface Newest {
-  version: string;
-  source: string;
-}
+/**
+ * What a README range of a package is checked against: the version of a package of the repository, or the `latest`
+ * dist-tag and the stable releases the registry lists for any other.
+ */
+type Reference =
+  | ({ kind: "own" } & OwnPackage)
+  | { kind: "published"; latest: string; releases: readonly string[] };
 
 function stringField(body: string, key: string): RegExpExecArray | null {
   return new RegExp(
@@ -89,28 +91,24 @@ export function readmeExamples(root: string): ReadmeExample[] {
   );
 }
 
-async function newestVersions(
+async function published(name: string): Promise<Reference | undefined> {
+  const read = await packument(name);
+  const latest = read?.tags.get("latest");
+  if (read === undefined || latest === undefined) return undefined;
+  const releases = [...read.releases.keys()].filter(
+    (version) => prerelease(version) === null,
+  );
+  return { kind: "published", latest, releases };
+}
+
+async function references(
   examples: readonly ReadmeExample[],
-): Promise<Map<string, Newest | undefined>> {
+): Promise<Map<string, Reference | undefined>> {
   const names = [...new Set(examples.map(({ name }) => name))];
   const entries = await Promise.all(
-    names.map(async (name): Promise<[string, Newest | undefined]> => {
+    names.map(async (name): Promise<[string, Reference | undefined]> => {
       const owner = examples.find((example) => example.name === name)?.owner;
-      if (owner)
-        return [
-          name,
-          {
-            version: owner.version,
-            source: `the version in ${owner.manifest}`,
-          },
-        ];
-      const version = await publishedVersion(name);
-      return [
-        name,
-        version === undefined
-          ? undefined
-          : { version, source: "its newest published version" },
-      ];
+      return [name, owner ? { kind: "own", ...owner } : await published(name)];
     }),
   );
   return new Map(entries);
@@ -118,27 +116,40 @@ async function newestVersions(
 
 function describe(
   { readme, line, name, range }: ReadmeExample,
-  newest: Newest | undefined,
+  reference: Reference | undefined,
 ): string {
-  if (newest === undefined)
-    return `${readme}:${line} gives ${name} the version range "${range}", but its newest published version could not be read from ${registry()}.\n`;
-  const expected = cappedReplacement(range, newest.version);
-  if (expected === undefined) return "";
-  return `${readme}:${line} gives ${name} the version range "${range}", which does not stop below the next minor of ${newest.version}, ${newest.source}. Use "${expected}".\n`;
+  const example = `${readme}:${line} gives ${name} the version range "${range}"`;
+  if (reference === undefined)
+    return `${example}, but its published versions could not be read from ${registry()}.\n`;
+  if (reference.kind === "own") {
+    const expected = cappedReplacement(range, reference.version);
+    if (expected === undefined) return "";
+    return `${example}, which does not stop below the next minor of ${reference.version}, the version in ${reference.manifest}. Use "${expected}".\n`;
+  }
+  const expected = cappedReplacement(range, reference.latest);
+  if (
+    expected === undefined ||
+    reference.releases.some(
+      (release) => cappedReplacement(range, release) === undefined,
+    )
+  )
+    return "";
+  return `${example}, which does not stop below the next minor of a published release it admits. Use "${expected}", on its newest published version.\n`;
 }
 
 /**
- * Fails for each README config example whose `@antelopejs/*` `version` range does not stop below the next minor of the
- * package's newest version and admit it, naming the README line and the range to use. The newest version is the one in
- * the repository's own `package.json` for its own packages, and the registry's `latest` dist-tag for any other. A value
- * that is not a range, such as a dist-tag, passes.
+ * Fails for each README config example whose `@antelopejs/*` `version` range does not stop below the next minor of a
+ * version it admits, naming the README line and the range to use. For a package of the repository that version is the
+ * one in its `package.json`. For any other it is any stable release the registry lists, so a newer release of a
+ * dependency leaves a README that names an older minor passing, and the range to use is the tilde on its `latest`
+ * dist-tag. A value that is not a range, such as a dist-tag, passes.
  */
 export async function checkReadmeVersion(root: string): Promise<string> {
   const examples = readmeExamples(root).filter(
     ({ range }) => validRange(range) !== null,
   );
-  const newest = await newestVersions(examples);
+  const reference = await references(examples);
   return examples
-    .map((example) => describe(example, newest.get(example.name)))
+    .map((example) => describe(example, reference.get(example.name)))
     .join("");
 }
