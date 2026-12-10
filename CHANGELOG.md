@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.11.3
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.2...v0.11.3)
+
+### 🩹 Fixes
+
+- **readme-version:** Accept a dependency range that admits any stable release ([#620](https://github.com/AntelopeJS/tooling-configs/pull/620))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.2
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.1...v0.11.2)
