@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
+    inputs:
+      nightly:
+        description: Run the nightly tier, with the Windows jobs
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -20,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'schedule') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'schedule' || inputs.nightly) && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     defaults:
       run:
         shell: bash
@@ -52,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'schedule') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'schedule' || inputs.nightly) && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
@@ -129,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'schedule') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'schedule' || inputs.nightly) && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
         node: ["22.18.0", "24"]
     defaults:
       run:
