@@ -28,17 +28,13 @@ status=$(curl --fail --silent --show-error --location --output "$archive" \
 echo "$sha256  $archive" | sha256sum --check --quiet >&2
 case "$url" in
   *.zip)
-    if command -v unzip > /dev/null 2>&1; then
-      unzip -q -o "$archive" "$binary" -d "$target"
-    else
-      zip_path="$archive.zip"
-      mv "$archive" "$zip_path"
-      archive=$zip_path
-      VALE_ZIP=$(cygpath -w "$archive") VALE_DEST=$(cygpath -w "$target") \
-        powershell.exe -NoProfile -NonInteractive -Command \
-        'Expand-Archive -LiteralPath $env:VALE_ZIP -DestinationPath $env:VALE_DEST -Force'
-      [ -f "$target/$binary" ]
-    fi
+    zip_path="$archive.zip"
+    mv "$archive" "$zip_path"
+    archive=$zip_path
+    VALE_ZIP=$(cygpath -w "$archive") VALE_DEST=$(cygpath -w "$target") \
+      powershell.exe -NoProfile -NonInteractive -Command \
+      'Expand-Archive -LiteralPath $env:VALE_ZIP -DestinationPath $env:VALE_DEST -Force'
+    [ -f "$target/$binary" ]
     ;;
   *) (cd "$target" && tar --extract --gzip --file vale.archive "$binary") ;;
 esac

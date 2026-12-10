@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   rmSync,
   writeFileSync,
@@ -96,7 +97,7 @@ it("exits non-zero and names the HTTP status when every attempt fails", async (t
 });
 
 it(
-  "extracts a zip on Windows when unzip is absent",
+  "extracts the Windows zip without calling unzip",
   { skip: !WINDOWS },
   async (t) => {
     const root = mkdtempSync(join(tmpdir(), "install-vale-zip-"));
@@ -104,10 +105,12 @@ it(
     const body = zipFixture(t, BINARY);
     const { url } = await serve(t, [200], body);
     const sha256 = createHash("sha256").update(body).digest("hex");
-    const path = (process.env.PATH ?? "")
-      .split(delimiter)
-      .filter((dir) => !existsSync(join(dir, "unzip.exe")))
-      .join(delimiter);
+    const stubs = join(root, "stubs");
+    mkdirSync(stubs);
+    writeFileSync(join(stubs, "unzip"), "#!/bin/sh\nexit 127\n", {
+      mode: 0o755,
+    });
+    const path = [stubs, process.env.PATH ?? ""].join(delimiter);
     const target = join(root, "bin");
     const { stdout } = await promisify(execFile)("bash", [SCRIPT, target], {
       env: {
