@@ -1,5 +1,7 @@
+import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
+  readFileSync,
   mkdtempSync,
   rmSync,
   symlinkSync,
@@ -79,4 +81,17 @@ export function typescript7Fixture(t, text, files = {}) {
     ...TYPESCRIPT_7_FILES,
     ...files,
   });
+}
+
+/** Zips a one-line file named `name` with PowerShell and returns the zip bytes; Windows only. */
+export function zipFixture(t, name) {
+  const { root, write } = fixture(t, {});
+  write(name, "echo stub-vale\n");
+  const zip = join(root, "fixture.zip");
+  execFileSync("powershell.exe", [
+    "-NoProfile",
+    "-Command",
+    `Compress-Archive -LiteralPath '${join(root, name)}' -DestinationPath '${zip}'`,
+  ]);
+  return readFileSync(zip);
 }
