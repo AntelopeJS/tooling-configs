@@ -1,6 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, globSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { KnipConfiguration } from "knip";
+import { exportedNames } from "./guardrails/auto-import-globals.ts";
+import {
+  BUILD_FILE,
+  autoImportedFiles,
+} from "./guardrails/auto-import-files.ts";
+import ts from "./typescript6.ts";
 
 /**
  * Knip finds files, exports and dependencies nothing reaches any more. Its
@@ -59,8 +65,6 @@ const FRONTEND_DIR = "frontend-vue";
 /** The package whose own `frontend-vue/` is the DMS front end, not a module's. */
 const DMS_CORE_PACKAGE = "@antelopejs/dms";
 
-const FRONTEND_BUILD = "dms.frontend.build.ts";
-
 /**
  * The files of a DMS module's front end that the DMS loads itself, and its
  * tests. Every other file counts as used only when one of these reaches it:
@@ -68,7 +72,7 @@ const FRONTEND_BUILD = "dms.frontend.build.ts";
  */
 const FRONTEND_ENTRY = [
   "dms.frontend.ts",
-  FRONTEND_BUILD,
+  BUILD_FILE,
   "dms.email.ts",
   "dms.server.ts",
   "{,layers/*/}app/app.config.ts",
@@ -105,24 +109,58 @@ const DMS_ALIASES = /^#dms(?:-[a-z]+)?\//;
  */
 const FRONTEND_IGNORE_DEPENDENCIES = ["@nuxt/ui"];
 
-/** `build.registerAutoImports([...])` in a front end's build file. */
-const AUTO_IMPORTS_CALL = /registerAutoImports\(\s*\[([^\]]*)\]/g;
+/** The front end's files that can name an auto-import: its scripts, and its Vue components, template included. */
+const FRONTEND_SOURCES = "**/*.{vue,ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 
-const STRING_LITERAL = /(["'`])([^"'`]+)\1/g;
+/** Dependencies, and generated folders such as `.dms-types`, which name auto-imports without using them. */
+const NOT_SOURCES = ["**/node_modules", "**/.*"];
+
+const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
+
+/** An auto-imported file and the name one of its exports has there. */
+interface Exporter {
+  file: string;
+  imported: string;
+}
 
 /**
- * The directories the front end's build file auto-imports, as entry globs:
- * the DMS imports their files into every component without an import Knip
- * can follow.
+ * One import Knip can follow for each export of an auto-imported file that
+ * another front-end file names, in a script or a template. The DMS injects
+ * the import where a file uses the name, so the source holds none: without
+ * these, Knip would see every auto-imported export as unused.
  */
-function autoImportEntries(): string[] {
-  const path = join(FRONTEND_DIR, FRONTEND_BUILD);
-  if (!existsSync(path)) return [];
-  const source = readFileSync(path, "utf8");
-  return [...source.matchAll(AUTO_IMPORTS_CALL)].flatMap(([, list = ""]) =>
-    [...list.matchAll(STRING_LITERAL)].map(
-      ([, , directory]) => `${directory}/**`,
-    ),
+function autoImportUses(frontend: string): string[] {
+  const files = autoImportedFiles(ts, frontend, BUILD_FILE);
+  const program = ts.createProgram(files, {
+    allowJs: true,
+    noEmit: true,
+    noLib: true,
+    types: [],
+  });
+  const checker = program.getTypeChecker();
+  const exporters = new Map<string, Exporter[]>();
+  for (const file of files) {
+    const source = program.getSourceFile(file);
+    if (source === undefined) continue;
+    for (const { name, symbol } of exportedNames(checker, source))
+      exporters.set(name, [
+        ...(exporters.get(name) ?? []),
+        { file, imported: symbol.name },
+      ]);
+  }
+  const used = new Set<Exporter>();
+  for (const path of globSync(FRONTEND_SOURCES, {
+    cwd: frontend,
+    exclude: NOT_SOURCES,
+  })) {
+    const file = join(frontend, path);
+    for (const [name] of readFileSync(file, "utf8").matchAll(IDENTIFIER))
+      for (const exporter of exporters.get(name) ?? [])
+        if (exporter.file !== file) used.add(exporter);
+  }
+  return [...used].map(
+    ({ file, imported }, index) =>
+      `import { ${imported} as _${index} } from ${JSON.stringify(file)};`,
   );
 }
 
@@ -158,7 +196,10 @@ function isDmsCore(): boolean {
  * `frontend-vue/` folder sits beside its package.json, the module's config
  * moves to the `.` workspace, since Knip reads a top-level `entry` and
  * `project` as unused once `workspaces` is set, and `frontend-vue` becomes a
- * workspace whose entry points are {@link FRONTEND_ENTRY}. Its Vite plugin is
+ * workspace whose entry points are {@link FRONTEND_ENTRY}. Knip compiles its
+ * `dms.frontend.build.ts` with the imports {@link autoImportUses} returns
+ * appended, so an auto-imported export counts as used once a front-end file
+ * names it, and is reported otherwise. The front end's Vite plugin is
  * on, since Knip follows `import.meta.glob` only through it and the DMS builds
  * the front end with Vite whether or not its manifest lists it. The
  * `@antelopejs/dms` package keeps the root config alone: its `frontend-vue/` is
@@ -181,11 +222,18 @@ export function antelopeKnipConfig(
     ],
   };
   if (!existsSync(FRONTEND_DIR) || isDmsCore()) return root;
+  const frontend = resolve(FRONTEND_DIR);
+  const build = join(frontend, BUILD_FILE);
+  const uses = existsSync(build) ? autoImportUses(frontend).join("\n") : "";
   return {
+    compilers: {
+      ts: (source, path) =>
+        resolve(path) === build ? `${source}\n${uses}\n` : source,
+    },
     workspaces: {
       ".": root,
       [FRONTEND_DIR]: {
-        entry: [...FRONTEND_ENTRY, ...autoImportEntries()],
+        entry: FRONTEND_ENTRY,
         ignore: FRONTEND_IGNORE,
         ignoreDependencies: FRONTEND_IGNORE_DEPENDENCIES,
         ignoreUnresolved: [DMS_ALIASES],
