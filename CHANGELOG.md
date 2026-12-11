@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.11.7
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.6...v0.11.7)
+
+### 🚀 Enhancements
+
+- **guardrails:** Let a CI profile keep extra push branches, preview in template-dms-demo ([#633](https://github.com/AntelopeJS/tooling-configs/pull/633))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.6
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.5...v0.11.6)
