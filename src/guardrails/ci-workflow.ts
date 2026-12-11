@@ -53,37 +53,30 @@ export { CI_RENOVATE_SYNC_REF, RELEASE_APP_SECRETS_YAML };
 export const CI_NODE_REF = sharedWorkflow("ci-node.yml");
 
 /**
- * The triggers of the trunk-based CI: ci-node.yml picks the tier from the event, so a caller declares pull requests
- * (draft to ready included), the merge queue's `merge_group` run that gates every merge into `main`, pushes to `main`,
- * a nightly run and manual dispatch. A label change reruns, so `ci:full` applies.
+ * The triggers of CI: ci-node.yml picks the tier from the event, so a caller declares pull requests (draft to ready
+ * included, and label changes, so `ci:full` applies), the merge queue's `merge_group` run that gates every merge, pushes
+ * to each of `branches`, a nightly run and manual dispatch.
  */
-export const ciTriggers = `on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
-  merge_group:
-  push:
-    branches: [main]
-  schedule:
-    - cron: "17 2 * * *"
-${DISPATCH_TRIGGER}`;
-
-/** The triggers of a repository with an integration branch: pull requests (label changes included, so `ci:full` applies), `merge_group`, pushes to `branch`, a nightly run and manual dispatch; a push to `main` runs nothing. */
-function integrationTriggers(branch: string): string {
+function triggers(branches: readonly string[]): string {
   return `on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   merge_group:
   push:
-    branches: [${branch}]
+    branches: [${branches.join(", ")}]
   schedule:
     - cron: "17 2 * * *"
 ${DISPATCH_TRIGGER}`;
 }
 
-function triggersFor({ integrationBranch }: CiProfile): string {
-  return integrationBranch === undefined
-    ? ciTriggers
-    : integrationTriggers(integrationBranch);
+/** The triggers of the trunk-based CI: the merge queue gates `main`, and pushes to `main` run the full set. */
+export const ciTriggers = triggers(["main"]);
+
+function triggersFor({
+  integrationBranch,
+  extraPushBranches,
+}: CiProfile): string {
+  return triggers([integrationBranch ?? "main", ...(extraPushBranches ?? [])]);
 }
 
 export const CI_CALLER = `name: ci
@@ -402,7 +395,7 @@ export function callerPlan(
  * reports `ci / checks` and each `needs` hop adds to the critical path. A gate that also covers repository-specific
  * jobs is kept. The caller forwards the dispatch `nightly` input, and a `verdict` job needs every other job.
  * The workflow declares exactly the `ciTriggers` of the trunk-based CI: pull requests, the merge queue, pushes to `main`, the nightly run and dispatch;
- * a profile with an `integrationBranch` pushes on that branch instead, and keeps `merge_group`. Unless
+ * a profile with an `integrationBranch` pushes on that branch instead, and keeps `merge_group`; its `extraPushBranches` follow it. Unless
  * `profile.windowsOnPullRequests` lets the repository ask for Windows on pull requests, no caller passes
  * `windows-pull-requests` or a `windows` other than the opt-out `false`. Sync writes neither input.
  * Every job calling ci-node.yml or ci-renovate-sync.yml calls it at `CI_NODE_REF` or `CI_RENOVATE_SYNC_REF`, whatever

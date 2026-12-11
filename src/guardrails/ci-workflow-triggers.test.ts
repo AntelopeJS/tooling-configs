@@ -105,6 +105,19 @@ test("cloud keeps its develop integration branch and gets the merge_group trigge
   assert.deepEqual(triggers(rewrite(CI_CALLER)), TRUNK_TRIGGERS);
 });
 
+test("template-dms-demo pushes on main and preview and keeps them on a second rewrite, while a package without the entry keeps main alone, so a sync that ignores extraPushBranches, replaces main with them, or adds them everywhere fails", () => {
+  const demo = ciProfile("template-dms-demo");
+  const withPreview: TriggersView = {
+    ...TRUNK_TRIGGERS,
+    push: { branches: ["main", "preview"] },
+  };
+  const rewritten = rewrite(CI_CALLER, demo);
+  assert.deepEqual(triggers(rewritten), withPreview);
+  assert.equal(rewrite(rewritten, demo), rewritten);
+  assert.deepEqual(triggers(rewrite(rewritten)), TRUNK_TRIGGERS);
+  assert.deepEqual(triggers(rewrite(CI_CALLER)), TRUNK_TRIGGERS);
+});
+
 test("a second rewrite of the trunk triggers changes nothing, so a merge_group with a null value that does not round-trip fails", () => {
   const once = rewrite(
     "on: push\njobs:\n  ci:\n    uses: " + CI_NODE_REF + "\n",
