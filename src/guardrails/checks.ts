@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -24,6 +25,7 @@ import {
   stopServices,
 } from "./services.ts";
 import { checkSingletonPackages, pnpmLockfiles } from "./singleton-packages.ts";
+import { suppressionBase } from "./suppression-base.ts";
 import { typecheckWrites } from "./typecheck-writes.ts";
 
 /** The step running the shared CI gates a CI run leaves to its own jobs. */
@@ -211,7 +213,7 @@ export const CHECKS_SKIP_ENV = "ANTELOPEJS_CHECKS_SKIP";
 /** The environment variable holding the CI tier the shared workflow picked: `fast`, `full`, `queue` or `nightly`, or the legacy `draft`. */
 export const CI_TIER_ENV = "ANTELOPEJS_CI_TIER";
 
-/** The steps that read the npm registry, which the pull request tiers leave to the merge queue and the nightly run. */
+/** The steps that read the npm registry, which a pull request tier leaves to the merge queue and the nightly run unless the pull request changes what they read. */
 const REGISTRY_STEPS = [
   "lockfile:module-peers",
   "dependency:ranges",
@@ -219,26 +221,29 @@ const REGISTRY_STEPS = [
   "published:types",
 ];
 
-const TIER_SKIPS = new Map([
-  ["draft", REGISTRY_STEPS],
-  ["fast", REGISTRY_STEPS],
-  ["full", REGISTRY_STEPS],
-]);
+const PULL_REQUEST_TIERS = new Set(["draft", "fast", "full"]);
 
-/** The environment variable GitHub Actions sets to the head branch of a pull request. */
-export const HEAD_REF_ENV = "GITHUB_HEAD_REF";
+/** A path the registry steps read: a `package.json`, a lockfile, a `README.md` or an `antelope.config.ts`, at the root or in any folder. */
+const REGISTRY_INPUT =
+  /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?|README\.md|antelope\.config\.ts)$/;
 
-/** The registry step a pull request from a Renovate branch runs on every tier, since that pull request changes the ranges it reads. */
-const RENOVATE_STEP = "dependency:ranges";
+/** Whether the working tree changes a registry input against the pull request base; false without a base. */
+function changesRegistryInput(root: string): boolean {
+  const base = suppressionBase(root);
+  if (base === undefined) return false;
+  return execFileSync(
+    "git",
+    ["diff", "--name-only", "--no-renames", "-z", base],
+    { cwd: root, encoding: "utf8" },
+  )
+    .split("\0")
+    .some((path) => REGISTRY_INPUT.test(path));
+}
 
-function tierSkips(
-  tier: string | undefined,
-  headRef: string | undefined,
-): string[] {
-  const skips = TIER_SKIPS.get(tier ?? "") ?? [];
-  return headRef?.startsWith("renovate/")
-    ? skips.filter((step) => step !== RENOVATE_STEP)
-    : skips;
+function tierSkips(root: string, tier: string | undefined): string[] {
+  return PULL_REQUEST_TIERS.has(tier ?? "") && !changesRegistryInput(root)
+    ? REGISTRY_STEPS
+    : [];
 }
 
 function ciSkips(ci: boolean | undefined): string[] {
@@ -252,11 +257,10 @@ function skippedNames(setting: string): string[] {
     .filter(Boolean);
 }
 
-/** Options of `runChecks`: the `ANTELOPEJS_CHECKS_SKIP` value, the `ANTELOPEJS_CI_TIER` value, the `GITHUB_HEAD_REF` value, whether to manage the compose services, whether the run is in CI, and an abort signal whose reason is the signal name that interrupted the run. */
+/** Options of `runChecks`: the `ANTELOPEJS_CHECKS_SKIP` value, the `ANTELOPEJS_CI_TIER` value, whether to manage the compose services, whether the run is in CI, and an abort signal whose reason is the signal name that interrupted the run. */
 export interface ChecksOptions {
   skipSetting?: string;
   tier?: string;
-  headRef?: string;
   services?: boolean;
   /** Whether CI runs this, where the shared workflow runs the `ci:gates` gates in jobs of its own: `ci:gates` is then skipped and counted as skipped. */
   ci?: boolean;
@@ -354,30 +358,24 @@ function summary(
  * `ANTELOPEJS_CHECKS_SKIP`: the steps it names are not run and are counted as skipped, never as passed, and a name that
  * is not a step fails the run before any step starts so a typo cannot skip nothing. On the `draft`, `fast` and `full` tiers of
  * `tier`, the steps that read the npm registry, `lockfile:module-peers`, `dependency:ranges`, `readme:version` and `published:types`, are skipped the same way,
- * except `dependency:ranges` when `headRef` is a `renovate/` branch; the `queue` and `nightly` tiers, and no tier, run them. Unless `services` is false, the
+ * unless the working tree changes a `package.json`, a lockfile, a `README.md` or an `antelope.config.ts` against the pull request base (see `suppressionBase`); the `queue` and
+ * `nightly` tiers, and no tier, run them. Unless `services` is false, the
  * services of `.github/compose.yml` are started before the steps when `test` runs, and removed after them if the run created them, also when a step fails or
  * `signal` aborts the run; an aborted run stops every running step and reports `interrupted`. The `ci:gates` step runs the
  * `ci:gates` package script, the shared CI gates other than `checks`, and only when the manifest has that script; with `ci` set, CI
  * runs those gates in jobs of its own and the step is skipped and counted as skipped.
  */
 export async function runChecks(root: string, options: ChecksOptions = {}) {
-  const {
-    skipSetting = "",
-    tier,
-    headRef,
-    services = true,
-    ci,
-    signal,
-  } = options;
+  const { skipSetting = "", tier, services = true, ci, signal } = options;
   const requested = skippedNames(skipSetting);
   const unknown = requested.filter((name) => !CHECK_STEPS.includes(name));
-  requested.push(...tierSkips(tier, headRef), ...ciSkips(ci));
   if (unknown.length)
     return {
       failed: 1,
       interrupted: false,
       output: `[${CHECKS_SKIP_ENV}]\nUnknown step ${unknown.map((name) => `"${name}"`).join(", ")}. Valid steps: ${CHECK_STEPS.join(", ")}.\nChecks: 0 passed, 1 failed.\n`,
     };
+  requested.push(...tierSkips(root, tier), ...ciSkips(ci));
   const manifest = parseManifest(
     readFileSync(join(root, "package.json"), "utf8"),
   );
