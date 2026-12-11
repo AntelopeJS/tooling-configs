@@ -18,6 +18,9 @@ import {
 } from "../oxc/shared.ts";
 import { MAX_FILE_BYTES } from "./ceilings.ts";
 
+/** The folders that hold test data, such as the manifests a lint rule's tests read, rather than code or packages a repository ships. */
+export const FIXTURE_PATTERNS = ["**/fixtures/**", "**/__fixtures__/**"];
+
 const SIZE_EXCLUSIONS = [
   {
     kind: "generated",
@@ -29,7 +32,7 @@ const SIZE_EXCLUSIONS = [
       "**/__snapshots__/**",
     ],
   },
-  { kind: "fixtures", patterns: ["**/fixtures/**", "**/__fixtures__/**"] },
+  { kind: "fixtures", patterns: FIXTURE_PATTERNS },
   { kind: "data", patterns: ["**/*.{json,jsonc,json5}"] },
   {
     kind: "lockfiles",
