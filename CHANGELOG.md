@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.11.5
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.4...v0.11.5)
+
+### 🚀 Enhancements
+
+- **guardrails:** Refuse a value import of an optionalDependencies package (ANT-4160) ([#625](https://github.com/AntelopeJS/tooling-configs/pull/625))
+- **knip:** Read the .vue files of a front end that lists no vue (ANT-4174) ([#628](https://github.com/AntelopeJS/tooling-configs/pull/628))
+- **guardrails:** Accept the Renovate preset's own repo and skip reusable workflows in the size check ([#630](https://github.com/AntelopeJS/tooling-configs/pull/630))
+
+### 🩹 Fixes
+
+- **checks:** Run the registry steps on a pull request that changes a manifest, lockfile, README or antelope.config.ts ([#626](https://github.com/AntelopeJS/tooling-configs/pull/626))
+- **lease:** Stop the flaky mongod-per-lease test on Windows runners ([#627](https://github.com/AntelopeJS/tooling-configs/pull/627))
+- **guardrails:** Accept oxfmt 0.82 and oxlint 1.97 (W0f87289b-25) ([#629](https://github.com/AntelopeJS/tooling-configs/pull/629))
+- **guardrails:** Skip test files in no-optional-dependency-value-import ([#631](https://github.com/AntelopeJS/tooling-configs/pull/631))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.4
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.3...v0.11.4)
