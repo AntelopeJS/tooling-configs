@@ -14,6 +14,8 @@ interface Manifest {
   exports: Json | undefined;
   /** Names declared in `dependencies`, `devDependencies`, `peerDependencies` and `optionalDependencies`. */
   dependencyNames: string[];
+  /** Names declared in `optionalDependencies`, which an install may skip. */
+  optionalDependencyNames: string[];
   /** Whether `antelopeJs.test` is set, which makes `ajs module test` run the tests and bind package names through its own module resolver instead of `node_modules`. */
   testedByAjs: boolean;
 }
@@ -52,6 +54,9 @@ function readManifest(directory: string): Manifest | undefined {
     name: parsed.name,
     exports: parsed.exports,
     dependencyNames,
+    optionalDependencyNames: isObject(parsed.optionalDependencies)
+      ? Object.keys(parsed.optionalDependencies)
+      : [],
     testedByAjs: isObject(antelopeJs) && isText(antelopeJs.test),
   };
 }

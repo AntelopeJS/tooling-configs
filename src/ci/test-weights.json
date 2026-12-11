@@ -201,6 +201,7 @@
   "src/oxc/guardrails/rules/no-inherited-key-lookup.parameter-keys.test.ts": 1.4,
   "src/oxc/guardrails/rules/no-inherited-key-lookup.test.ts": 1.3,
   "src/oxc/guardrails/rules/no-interface-instanceof.test.ts": 0.2,
+  "src/oxc/guardrails/rules/no-optional-dependency-value-import.test.ts": 0.2,
   "src/oxc/guardrails/rules/no-presence-only-type-guard.test.ts": 0.2,
   "src/oxc/guardrails/rules/no-read-then-insert.callers.test.ts": 1.6,
   "src/oxc/guardrails/rules/no-read-then-insert.calls.test.ts": 0.7,
