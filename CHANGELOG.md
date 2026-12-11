@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.11.6
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.5...v0.11.6)
+
+### 🩹 Fixes
+
+- **guardrails:** Add the interface-consumers job only to interface packages with a version ([#632](https://github.com/AntelopeJS/tooling-configs/pull/632))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.5
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.4...v0.11.5)
