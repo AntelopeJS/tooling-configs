@@ -288,3 +288,21 @@ test("a caller sets a plugin key on the result without a cast", () => {
   config.vitest = { config: ["vitest.config.ts"] };
   assert.deepEqual(config.vitest, { config: ["vitest.config.ts"] });
 });
+
+/** A front end whose manifest lists neither `vue` nor `vite`: the DMS supplies both. */
+const DMS_SUPPLIED_FRONTEND = {
+  ...DMS_MODULE,
+  "frontend-vue/package.json": JSON.stringify({
+    name: "fixture-module-frontend-vue",
+    private: true,
+    type: "module",
+    dependencies: { "@antelopejs/interface-dms": "~0.18.0" },
+  }),
+};
+
+test("knip reads the .vue files of a front end that lists no vue, and reports neither vue nor vite unlisted", () => {
+  assert.deepEqual(knipFindings(DMS_SUPPLIED_FRONTEND).sort(), [
+    "exports frontend-vue/app/utils/format.ts dead",
+    "files frontend-vue/app/views/Orphan.vue",
+  ]);
+});
