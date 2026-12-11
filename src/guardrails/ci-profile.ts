@@ -2,6 +2,8 @@
 export interface CiProfile {
   /** The branch that collects changes before `main` and whose pushes run the full set, `develop` in cloud; absent on trunk, where the merge queue gates `main`. */
   integrationBranch?: string;
+  /** Branches a push to which also runs CI, after `main` or the integration branch, `preview` in template-dms-demo. */
+  extraPushBranches?: readonly string[];
   /** Whether the caller may keep the `windows: true` and `windows-pull-requests` inputs that ask ci-node.yml for Windows on pull requests. */
   windowsOnPullRequests: boolean;
   /** Whether ci-node.yml may run checks and tests in one job; `false` for a repository whose tests take minutes, so its caller passes `single-job: false`. */
@@ -18,6 +20,7 @@ const PROFILES = new Map<string, Partial<CiProfile>>([
   ["@antelopejs/core", { windowsOnPullRequests: true, singleJob: false }],
   ["cloud-sdk-workspace", { windowsOnPullRequests: true }],
   ["@antelopejs-private/cloud", { integrationBranch: "develop" }],
+  ["template-dms-demo", { extraPushBranches: ["preview"] }],
   ["dms-workspace", { singleJob: false }],
   ["@antelopejs/dms-frontend", { singleJob: false }],
   ["@antelopejs/mongodb", { singleJob: false }],
