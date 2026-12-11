@@ -35,7 +35,7 @@ import {
   type ParsedRecord,
 } from "./protocol.ts";
 
-const LOCK_WAIT_MS = 15_000;
+const LOCK_WAIT_MS = 60_000;
 const RECORD_FILE = "lease.json";
 const RUNS_DIR = "runs";
 
@@ -192,7 +192,7 @@ export function mongodPaths(dir: string): MongodPaths {
 
 /**
  * Runs `body` holding the registry lock: a listener on 127.0.0.1:{@link LOCK_PORT}. The kernel
- * frees it when its holder exits, crash included, so the lock never goes stale. Waits up to 15 s.
+ * frees it when its holder exits, crash included, so the lock never goes stale. Waits up to 60 s, which a holder on a loaded Windows runner needs: each of its PowerShell calls may compile the helper first.
  */
 export async function withRegistryLock<T>(body: () => Promise<T>): Promise<T> {
   const deadline = Date.now() + LOCK_WAIT_MS;

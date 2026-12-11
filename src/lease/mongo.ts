@@ -237,8 +237,6 @@ async function holder(port: number): Promise<string> {
 
 /** The command lines of the processes this user may read. */
 function commandLines(): string[] {
-  if (process.platform === "win32")
-    return windowsProcesses().map((entry) => entry.command);
   if (process.platform === "linux")
     return readdirSync("/proc")
       .filter((name) => /^\d+$/u.test(name))
@@ -253,7 +251,17 @@ function commandLines(): string[] {
   }
 }
 
-function starting(dbpath: string): boolean {
+/**
+ * Whether a process is starting mongod on `dbpath`. On Windows `launched`, the pid this call started, counts while it
+ * lives: a process just created has no command line to read yet, so a check of command lines alone calls it absent.
+ */
+function starting(dbpath: string, launched: number | undefined): boolean {
+  if (process.platform === "win32") {
+    const argument = ` --dbpath ${quoteWindows(dbpath)} `;
+    return windowsProcesses().some(
+      (entry) => entry.pid === launched || entry.command.includes(argument),
+    );
+  }
   const argument = `--dbpath ${dbpath} `;
   return commandLines().some((line) => line.includes(argument));
 }
@@ -269,13 +277,14 @@ async function ready(
   port: number,
   paths: MongodPaths,
   exited: () => boolean,
+  launched?: number,
 ): Promise<void> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (exited()) {
       const pid = mongodPid(paths.dbpath);
       if (pid !== undefined && (await listensOn(pid, port))) return;
-      if (pid === undefined && !starting(paths.dbpath)) break;
+      if (pid === undefined && !starting(paths.dbpath, launched)) break;
     }
     await sleep(POLL_MS);
   }
@@ -320,8 +329,8 @@ export async function ensureMongod(
     "0.25",
   ];
   if (process.platform === "win32") {
-    windowsStart(resolve(binary), args, paths.dbpath);
-    return ready(port, paths, () => true);
+    const launched = windowsStart(resolve(binary), args, paths.dbpath);
+    return ready(port, paths, () => true, launched);
   }
   const started = spawn(binary, [...args, "--fork"], {
     detached: true,
