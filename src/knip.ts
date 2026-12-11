@@ -109,6 +109,44 @@ const DMS_ALIASES = /^#dms(?:-[a-z]+)?\//;
  */
 const FRONTEND_IGNORE_DEPENDENCIES = ["@nuxt/ui"];
 
+/**
+ * The DMS builds the front end with Vue and Vite, so a module's front end
+ * lists neither. Knip then reads no `.vue` file and reports both as unlisted.
+ */
+const FRONTEND_SUPPLIED_DEPENDENCIES = ["vue", "vite"];
+
+/** The manifest dependencies for which Knip's Vue plugin registers its own `.vue` compiler. */
+const VUE_COMPILER_DEPENDENCIES = [
+  "vue",
+  "nuxt",
+  "unplugin-vue",
+  "@vitejs/plugin-vue",
+];
+
+const VUE_SCRIPT = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
+
+/** The script blocks of a `.vue` file: the only part of it Knip reads imports from. */
+function vueScripts(source: string): string {
+  return [...source.matchAll(VUE_SCRIPT)].map((match) => match[1]).join("\n");
+}
+
+/** Whether the front end's manifest lists a dependency that makes Knip read `.vue` files. */
+function listsVueCompiler(frontend: string): boolean {
+  try {
+    const manifest: {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    } = JSON.parse(readFileSync(join(frontend, "package.json"), "utf8"));
+    const listed = {
+      ...manifest.dependencies,
+      ...manifest.devDependencies,
+    };
+    return VUE_COMPILER_DEPENDENCIES.some((name) => name in listed);
+  } catch {
+    return false;
+  }
+}
+
 /** The front end's files that can name an auto-import: its scripts, and its Vue components, template included. */
 const FRONTEND_SOURCES = "**/*.{vue,ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 
@@ -225,17 +263,22 @@ export function antelopeKnipConfig(
   const frontend = resolve(FRONTEND_DIR);
   const build = join(frontend, BUILD_FILE);
   const uses = existsSync(build) ? autoImportUses(frontend).join("\n") : "";
+  const compilers: NonNullable<KnipConfiguration["compilers"]> = {
+    ts: (source, path) =>
+      resolve(path) === build ? `${source}\n${uses}\n` : source,
+  };
+  if (!listsVueCompiler(frontend)) compilers.vue = vueScripts;
   return {
-    compilers: {
-      ts: (source, path) =>
-        resolve(path) === build ? `${source}\n${uses}\n` : source,
-    },
+    compilers,
     workspaces: {
       ".": root,
       [FRONTEND_DIR]: {
         entry: FRONTEND_ENTRY,
         ignore: FRONTEND_IGNORE,
-        ignoreDependencies: FRONTEND_IGNORE_DEPENDENCIES,
+        ignoreDependencies: [
+          ...FRONTEND_IGNORE_DEPENDENCIES,
+          ...FRONTEND_SUPPLIED_DEPENDENCIES,
+        ],
         ignoreUnresolved: [DMS_ALIASES],
         vite: true,
         vitest: FRONTEND_VITEST,
