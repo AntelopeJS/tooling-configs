@@ -1,5 +1,6 @@
 import { defineRule } from "@oxlint/plugins";
 
+import { nodeAtIndex } from "../../anti-slop/shared/node-at-index.ts";
 import { JSDOC_TYPED_FILE } from "../../anti-slop/shared/type-guards.ts";
 
 import type { Comment, ESTree, SourceCode } from "@oxlint/plugins";
@@ -125,8 +126,7 @@ function documentsDeclaration(
   const token = documentedToken(sourceCode, comment);
   if (token === null) return false;
   let node: ESTree.Node | null =
-    decorators.get(token.range[0]) ??
-    sourceCode.getNodeByRangeIndex(token.range[0]);
+    decorators.get(token.range[0]) ?? nodeAtIndex(sourceCode, token.range[0]);
   while (node !== null && node.range[0] >= comment.range[1]) {
     const scope = DOCUMENTED_KINDS.get(node.type);
     const parent: ESTree.Node | null = node.parent;
