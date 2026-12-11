@@ -1,5 +1,6 @@
 import { defineRule } from "@oxlint/plugins";
 
+import { nodeAtIndex } from "../shared/node-at-index.ts";
 import { JSDOC_TYPED_FILE, jsDocTagType } from "../shared/type-guards.ts";
 
 import type { Comment, ESTree, SourceCode, Token } from "@oxlint/plugins";
@@ -78,7 +79,7 @@ function jsDocCast(sourceCode: SourceCode, comment: Comment): JsDocCast | null {
   if (type === null || type.trim() === "const") return null;
   const paren = sourceCode.getTokenAfter(comment);
   if (paren?.type !== "Punctuator" || paren.value !== "(") return null;
-  const owner = sourceCode.getNodeByRangeIndex(paren.range[0]);
+  const owner = nodeAtIndex(sourceCode, paren.range[0]);
   if (owner === null) return null;
   const annotatesArrow =
     owner.type === "ArrowFunctionExpression" && owner.range[0] === paren.range[0];

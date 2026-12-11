@@ -10,6 +10,9 @@ const detached = { messageId: "detachedDoc" };
 
 tester.run("antelopejs/no-comments", noCommentsRule, {
   valid: [
+    '/** Documents the module. */ declare module "pkg" {}',
+    "/** Documents the namespace. */ namespace Inner { export const value = 1; }",
+    'declare module "pkg" {\n  /** Documents the member. */\n  export function run(): void;\n}',
     "/** Public API documentation. */ export function run() {}",
     "// oxlint-disable-next-line no-debugger\ndebugger;",
     "/* eslint-enable no-alert */",
