@@ -150,6 +150,21 @@ test("an optional interface range on the newest published minor passes checks, w
   assert.equal(result.status, 0, result.stdout);
 });
 
+test("a range in a fixtures folder behind the newest published release passes checks, where a step that reads every tracked manifest turns a lint rule's test data red on each registry release", async (t) => {
+  const root = repoWithRange(t, "~0.7.0", "dependencies", AUTOMATION);
+  put(
+    root,
+    "src/rules/fixtures/dependent/package.json",
+    JSON.stringify({ dependencies: { [AUTOMATION]: "~0.6.0" } }),
+  );
+  commit(root);
+  const result = await checks(
+    root,
+    await stubRegistry(t, { [AUTOMATION]: "0.7.0" }),
+  );
+  assert.equal(result.status, 0, result.stdout);
+});
+
 test("an unreachable registry leaves a capped interface range passing, where a step that fails on an unread release turns a registry outage into a red build", async (t) => {
   const root = repoWithRange(t, "~0.6.0", "dependencies", AUTOMATION);
   const result = await checks(root, `http://127.0.0.1:${await freePort()}/`);

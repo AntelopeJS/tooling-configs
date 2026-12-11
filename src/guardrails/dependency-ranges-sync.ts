@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, matchesGlob } from "node:path";
 
 import {
   gtr,
@@ -26,7 +26,7 @@ import {
   type MovedRange,
   moveSourceVersions,
 } from "./config-source-versions.ts";
-import { trackedManifests, trackedNamed } from "./files.ts";
+import { FIXTURE_PATTERNS, trackedManifests, trackedNamed } from "./files.ts";
 import {
   packageManager,
   parseManifest,
@@ -54,9 +54,11 @@ interface TrackedManifest {
   manifest: Manifest;
 }
 
-/** Each tracked manifest that parses; a fixture that is not JSON is not a package this repository releases. */
+/** Each tracked manifest outside a fixtures folder that parses: test data, JSON or not, is not a package this repository releases. */
 export function tracked(root: string): TrackedManifest[] {
   return trackedManifests(root).flatMap((path) => {
+    if (FIXTURE_PATTERNS.some((pattern) => matchesGlob(path, pattern)))
+      return [];
     try {
       const text = readFileSync(join(root, path), "utf8");
       return [{ path, text, manifest: parseManifest(text) }];
