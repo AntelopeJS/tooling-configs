@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -133,4 +134,20 @@ test("a falsy renovate key in package.json counts as no config, as Renovate read
   const result = syncRepository(root, TEMPLATE_SOURCE);
   assert.deepEqual(result.errors, []);
   assert.ok(result.paths.includes("renovate.json"));
+});
+
+test("the preset's own repository passes without extending itself, and any other renovate.json5 still fails", (t) => {
+  const root = testRepo(t);
+  markTemplateSource(root);
+  put(root, "renovate.json5", '{ extends: ["config:recommended"] }\n');
+  const other = syncRepository(root, TEMPLATE_SOURCE);
+  assert.match(other.errors.join("\n"), /renovate\.json5: extend/);
+  execFileSync(
+    "git",
+    ["remote", "add", "origin", "https://github.com/AntelopeJS/.github.git"],
+    { cwd: root },
+  );
+  const own = syncRepository(root, TEMPLATE_SOURCE);
+  assert.deepEqual(own.errors, []);
+  assert.ok(!own.paths.includes("renovate.json"));
 });
