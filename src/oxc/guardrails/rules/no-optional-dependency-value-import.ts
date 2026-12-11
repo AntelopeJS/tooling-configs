@@ -1,7 +1,10 @@
 import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
+import { minimatch } from "minimatch";
+import { relative } from "node:path";
 import { enclosingPackage } from "../self-package.ts";
+import { TEST_FILE_GLOBS } from "../shared.ts";
 
 function packageNameOf(specifier: string): string | undefined {
   if (
@@ -30,7 +33,13 @@ function isGuarded(node: ESTree.Node): boolean {
   return false;
 }
 
-/** A value import of a package the importing package lists under `optionalDependencies` loads at module load, which throws when the install skipped it. */
+/** A test runs only where the development install has the optional package, so the import cannot throw there. */
+function isTestPath(directory: string, file: string): boolean {
+  const path = relative(directory, file).replaceAll("\\", "/");
+  return TEST_FILE_GLOBS.some((glob) => minimatch(path, glob));
+}
+
+/** A value import of a package the importing package lists under `optionalDependencies` loads at module load, which throws when the install skipped it. Test files and helpers are skipped. */
 export const noOptionalDependencyValueImportRule = defineRule({
   meta: {
     type: "problem",
@@ -49,6 +58,7 @@ export const noOptionalDependencyValueImportRule = defineRule({
       if (name === undefined) return;
       const owner = enclosingPackage(context.filename);
       if (!owner?.manifest.optionalDependencyNames.includes(name)) return;
+      if (isTestPath(owner.directory, context.filename)) return;
       context.report({ node, messageId: "valueImport", data: { name } });
     }
     function checkLazy(node: ESTree.Node, specifier: string): void {

@@ -8,6 +8,7 @@ In a file, a static `import`, `export … from`, `import x = require()`, or a `r
 
 These pass:
 
+- Test files and helpers: `*.test.*`, `*.spec.*` and anything under `test`, `tests` or `__tests__` directories. A test runs only where the development install has the optional package.
 - `import type` and imports whose specifiers are all type-only.
 - A dynamic `import()` or `require()` inside a function, or inside a `try` block.
 

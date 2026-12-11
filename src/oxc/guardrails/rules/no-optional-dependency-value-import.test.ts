@@ -16,6 +16,14 @@ writeFileSync(
   }),
 );
 const filename = join(base, "src/index.ts");
+const testFiles = [
+  "src/clock.test.ts",
+  "src/a.spec.ts",
+  "src/test/helpers/automation.ts",
+  "test/helpers/automation.ts",
+  "tests/run.test.ts",
+  "src/__tests__/x.ts",
+].map((file) => join(base, file));
 
 const tester = new RuleTester({
   languageOptions: { parserOptions: { lang: "ts" } },
@@ -27,6 +35,11 @@ tester.run(
   noOptionalDependencyValueImportRule,
   {
     valid: [
+      ...testFiles.map((file) => ({
+        name: `a value import in the test file ${file.slice(base.length + 1)}`,
+        code: `import sharp from "sharp";`,
+        filename: file,
+      })),
       { code: `import sharp from "required-pkg";`, filename },
       { code: `import { x } from "./sharp";`, filename },
       { code: `import { x } from "sharp-extras";`, filename },
@@ -54,6 +67,12 @@ tester.run(
       },
     ],
     invalid: [
+      {
+        name: "production source whose name merely contains test is still checked",
+        code: `import sharp from "sharp";`,
+        filename: join(base, "src/contest.ts"),
+        errors: [error],
+      },
       {
         name: "dms-media#286: a top-level value import of an optional package",
         code: `import sharp from "sharp";`,
