@@ -178,6 +178,7 @@ export function guardrailsRules() {
       "antelopejs/no-comments": "error",
       "antelopejs/no-inherited-key-lookup": "error",
       "antelopejs/no-interface-instanceof": "error",
+      "antelopejs/no-optional-dependency-value-import": "error",
       "antelopejs/no-presence-only-type-guard": "error",
       "antelopejs/no-read-then-insert": "error",
       "antelopejs/refusal-key-in-locales": "error",
