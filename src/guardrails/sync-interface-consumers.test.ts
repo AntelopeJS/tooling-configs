@@ -9,8 +9,10 @@ import { syncRepository } from "./sync.ts";
 const CONSUMERS =
   "AntelopeJS/.github/.github/workflows/interface-consumers.yml";
 
-function manifest(name: string): string {
-  return `${JSON.stringify({ name, type: "module", packageManager: "npm@11.0.0" }, null, 2)}\n`;
+function manifest(name: string, version: string | null = "1.0.0"): string {
+  const fields = version === null ? { private: true } : { version };
+  return `${JSON.stringify({ name, ...fields, type: "module", packageManager: "npm@11.0.0" }, null, 2)}
+`;
 }
 
 function repo(t: TestContext, name: string, workspaces: string[] = []): string {
@@ -126,4 +128,22 @@ test("a hand-written caller at another ref is matched by its directory, keeps it
     ],
   ]);
   assert.ok(verdictNeeds(text).includes("consumers-of-a"));
+});
+
+test("a private registry named interfaces with no version gets no interface-consumers job and sync:check reports no drift, where a sync that decides from the name alone fails", (t) => {
+  const root = testRepo(t, false);
+  put(root, "package.json", manifest("interfaces", null));
+  commit(root);
+  assert.deepEqual(syncRepository(root).errors, []);
+  assert.deepEqual(callers(read(root, CI_PATH)), []);
+  commit(root);
+  assert.deepEqual(syncRepository(root, { check: true }).paths, []);
+});
+
+test("an interface workspace package with no version gets no job, where a sync that ignores workspace versions fails", (t) => {
+  const root = repo(t, "workspace-root", ["packages/interface-a"]);
+  put(root, "packages/interface-a/package.json", manifest("interface-a", null));
+  commit(root);
+  assert.deepEqual(syncRepository(root).errors, []);
+  assert.deepEqual(callers(read(root, CI_PATH)), []);
 });

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import {
   isMap,
   isNode,
@@ -23,6 +26,7 @@ import {
   settleJobs,
   type MaintenanceJob,
 } from "./ci-maintenance.ts";
+import { parseManifest } from "./package.ts";
 import { workspaceDirectories } from "./docs-compat.ts";
 import { setConcurrency } from "./ci-hand-jobs.ts";
 import { settleHandWritten } from "./ci-hand-written.ts";
@@ -323,18 +327,34 @@ export interface CiPlan {
 
 const INTERFACE_WORKSPACE = /^packages\/interface-[^/]+$/;
 
+function hasVersion(directory: string): boolean {
+  try {
+    const { version } = parseManifest(
+      readFileSync(join(directory, "package.json"), "utf8"),
+    );
+    return Boolean(version);
+  } catch {
+    return false;
+  }
+}
+
+/** The interface packages of the repository: those whose name says so and whose package.json has a `version`, because the job packs the package and `pnpm pack` fails without one. */
 function interfaceDirectories(
   root: string,
   name: string | undefined,
+  version: string | undefined,
 ): string[] {
   const unscoped = name?.replace(/^@[^/]+\//, "");
   const isInterface =
     unscoped !== undefined &&
-    (unscoped.startsWith("interface-") || unscoped === "interfaces");
+    (unscoped.startsWith("interface-") || unscoped === "interfaces") &&
+    Boolean(version);
   return [
     ...(isInterface ? ["."] : []),
-    ...workspaceDirectories(root).filter((directory) =>
-      INTERFACE_WORKSPACE.test(directory),
+    ...workspaceDirectories(root).filter(
+      (directory) =>
+        INTERFACE_WORKSPACE.test(directory) &&
+        hasVersion(join(root, directory)),
     ),
   ];
 }
@@ -342,14 +362,22 @@ function interfaceDirectories(
 /** What the repository at `root` tells the caller: whether its `test` script only stands in for tests, the profile its name selects, whether its affected tests fit, and its formal check skills. */
 export function callerPlan(
   root: string,
-  manifest: { name?: string; scripts?: Record<string, string> },
+  manifest: {
+    name?: string;
+    version?: string;
+    scripts?: Record<string, string>;
+  },
 ): CiPlan {
   return {
     placeholderTests: placeholderTestScript(manifest.scripts?.test),
     profile: ciProfile(manifest.name),
     affectedTests: affectedTestsFit(root),
     formal: formalPlan(root),
-    interfaceDirectories: interfaceDirectories(root, manifest.name),
+    interfaceDirectories: interfaceDirectories(
+      root,
+      manifest.name,
+      manifest.version,
+    ),
   };
 }
 
