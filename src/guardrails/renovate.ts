@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -35,6 +36,19 @@ const RENOVATE_JSON = `{
 }
 `;
 
+/** Whether `file` is the preset itself: the root `renovate.json5` of the repository whose origin is AntelopeJS/.github, which cannot extend itself. */
+function isPresetSource(root: string, file: string | undefined): boolean {
+  if (file !== "renovate.json5") return false;
+  const origin = spawnSync("git", ["config", "--get", "remote.origin.url"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  return (
+    origin.status === 0 &&
+    /[:/]AntelopeJS\/\.github(?:\.git)?\/?$/iu.test(origin.stdout.trim())
+  );
+}
+
 /**
  * Writes `renovate.json` when the repository has no Renovate config, keeps an existing one byte for byte,
  * and fails one that does not extend the AntelopeJS preset, since rewriting it would drop the repository's settings.
@@ -63,7 +77,8 @@ export function renovateArtifacts(
         mode: undefined,
       },
     ];
-  if (RENOVATE_PRESET.test(text)) return [{ kind: "unchanged", path }];
+  if (RENOVATE_PRESET.test(text) || isPresetSource(root, file))
+    return [{ kind: "unchanged", path }];
   return [
     {
       kind: "error",

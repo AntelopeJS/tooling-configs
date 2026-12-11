@@ -1,6 +1,15 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { closeSync, existsSync, lstatSync, openSync, readSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+} from "node:fs";
 import { dirname, join, matchesGlob, relative, resolve } from "node:path";
+
+import { parse } from "yaml";
 
 import {
   AGENT_IGNORE_PATTERNS,
@@ -207,4 +216,37 @@ export function authoredSizes(
     if (size !== undefined) sizes.set(file, size);
   }
   return sizes;
+}
+
+/** Whether `file` is a reusable workflow: a `.github/workflows` YAML file whose `on` has `workflow_call`. It cannot be split without renaming the check contexts its callers require. */
+export function isReusableWorkflow(
+  root: string,
+  file: string,
+  staged = false,
+): boolean {
+  if (!/^\.github\/workflows\/[^/]+\.ya?ml$/u.test(file)) return false;
+  try {
+    const text = staged
+      ? execFileSync("git", ["show", `:${file}`], {
+          cwd: root,
+          encoding: "utf8",
+          maxBuffer: 1 << 28,
+        })
+      : readFileSync(join(root, file), "utf8");
+    const document: unknown = parse(text);
+    const trigger = isRecord(document) ? document.on : undefined;
+    if (trigger === "workflow_call") return true;
+    if (Array.isArray(trigger)) return trigger.includes("workflow_call");
+    return isRecord(trigger) && "workflow_call" in trigger;
+  } catch {
+    return false;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return (
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.prototype.toString.call(value) === "[object Object]"
+  );
 }

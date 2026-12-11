@@ -255,3 +255,23 @@ test("size measures an authored file named after a lockfile, where a lockfile na
   assert.match(result.stderr, /^yarn\.lock\.ts: /mu);
   assert.match(result.stderr, /^src\/pnpm-lock\.yaml\.ts: /mu);
 });
+
+test("size skips a reusable workflow and still fails an ordinary workflow over the limit", (t) => {
+  const root = testRepo(t);
+  const pad = `# ${"x".repeat(MAX_FILE_BYTES)}\n`;
+  put(root, ".github/workflows/reusable.yml", `on:\n  workflow_call:\n${pad}`);
+  put(
+    root,
+    ".github/workflows/listed.yml",
+    `on: [push, workflow_call]\n${pad}`,
+  );
+  put(root, ".github/workflows/plain.yml", `on:\n  push:\n${pad}`);
+  put(root, ".github/workflows/bare.yml", `on: workflow_call\n${pad}`);
+  commit(root);
+  const result = bin(root, "check-size");
+  assert.equal(result.status, 1);
+  const flagged = [...result.stderr.matchAll(/^(\S+): \d+ bytes/gmu)].map(
+    ([, file]) => file,
+  );
+  assert.deepEqual(flagged, [".github/workflows/plain.yml"]);
+});
