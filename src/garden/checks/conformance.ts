@@ -158,6 +158,7 @@ async function renovateConfig(
   const path = RENOVATE_CONFIGS.find((candidate) => tree.includes(candidate));
   const text = path === undefined ? undefined : await context.file(repo, path);
   if (text !== undefined && RENOVATE_PRESET.test(text)) return [];
+  if (path === "renovate.json5" && repo.name === ".github") return [];
   return [
     problem(
       repo,
