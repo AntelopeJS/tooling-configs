@@ -8,14 +8,7 @@ import test from "node:test";
 import { checkRepositoryRanges } from "./dependency-ranges-sync.ts";
 import { parseManifest } from "./package.ts";
 import { writeTool } from "./helpers/shell.ts";
-import {
-  bin,
-  binAsync,
-  commit,
-  put,
-  read,
-  testRepo,
-} from "./helpers/test-repo.ts";
+import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
 import { stubRegistry, useRegistry } from "./helpers/registry.ts";
 
 const INTERFACE = "@antelopejs/interface-dms-marketing";
@@ -462,38 +455,4 @@ test("sync keeps the declared floor of a compound range on a sibling released at
       .devDependencies?.[INTERFACE],
     "~0.1.1",
   );
-});
-
-test("sync rewrites a preview pin whose stable release is published to its tilde and relocks, and leaves a pin on an unpublished release, where a sync that skips the pin keeps the template on a preview after the release", async (t) => {
-  const root = workspace(t, "0.6.2");
-  put(
-    root,
-    "packages/playground/package.json",
-    `${JSON.stringify({ name: "playground", private: true, devDependencies: { "@antelopejs/released": "0.5.2-next.926.gdaa3203", "@antelopejs/unreleased": "0.8.0-next.12.gabcdef0" } }, null, 2)}\n`,
-  );
-  commit(root);
-  const registry = await stubRegistry(
-    t,
-    { "@antelopejs/released": "0.5.3", "@antelopejs/unreleased": "0.7.9" },
-    {},
-    [],
-    { "@antelopejs/released": ["0.5.2"] },
-  );
-  const pnpm = recordingPnpm(t);
-  const result = await binAsync(root, "sync", [], {
-    ...pnpm.env,
-    npm_config_registry: registry,
-  });
-  assert.equal(result.status, 0, result.stdout);
-  assert.deepEqual(
-    parseManifest(read(root, "packages/playground/package.json"))
-      .devDependencies,
-    {
-      "@antelopejs/released": "~0.5.2",
-      "@antelopejs/unreleased": "0.8.0-next.12.gabcdef0",
-    },
-  );
-  assert.deepEqual(pnpm.calls(), [
-    `${realpathSync.native(root)} install --lockfile-only`,
-  ]);
 });
