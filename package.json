@@ -84,6 +84,7 @@
     "ci:weights": "node src/ci/refresh-weights.ts",
     "ci:weights:check": "node src/ci/check-weights.ts",
     "consumers:lint": "node src/consumers/run.ts",
+    "registry:drift": "node src/consumers/run.ts --registry",
     "ci:gates": "npx -y --loglevel=error github:AntelopeJS/.github#v2 docs skills extra module-locks secrets"
   },
   "dependencies": {

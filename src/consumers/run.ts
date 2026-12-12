@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { runCliAsync } from "../guardrails/cli.ts";
 import {
+  type ConsumerMode,
   checkConsumers,
   discoverConsumers,
   enclosingNodeModules,
@@ -20,10 +21,11 @@ function defaultDirectory(): string {
   return join(base, "antelopejs-consumers");
 }
 
-/** Lints every repo of the AntelopeJS org that depends on this package against the packed, unreleased build; exits non-zero when one is not clean. */
-async function lintConsumers(): Promise<number> {
+/** Checks every repo of the AntelopeJS org that depends on this package against the packed, unreleased build, in the lint run or, with `--registry`, the registry run; exits non-zero when one is not clean. */
+async function checkAllConsumers(): Promise<number> {
   const { values } = parseArgs({
     options: {
+      registry: { type: "boolean", default: false },
       dir: { type: "string", default: defaultDirectory() },
       repo: { type: "string", multiple: true, default: [] },
     },
@@ -49,17 +51,18 @@ async function lintConsumers(): Promise<number> {
   };
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
+  const mode: ConsumerMode = values.registry ? "registry" : "lint";
   let verdicts;
   try {
     const tarball = await packTarball(root);
-    verdicts = await checkConsumers(consumers, dir, tarball);
+    verdicts = await checkConsumers(consumers, dir, tarball, mode);
     rmSync(dirname(tarball), { recursive: true, force: true });
   } finally {
     release();
   }
-  const lines = reportLines(verdicts);
+  const lines = reportLines(verdicts, mode);
   if (lines.length) process.stdout.write(`${lines.join("\n")}\n`);
   return lines.length ? 1 : 0;
 }
 
-await runCliAsync(lintConsumers);
+await runCliAsync(checkAllConsumers);

@@ -47,6 +47,7 @@ const QUERY =
 
 type Failure =
   | "violations"
+  | "registry drift"
   | "checkout failed"
   | "install failed"
   | "required check lost";
@@ -101,8 +102,47 @@ export function parseConsumers(pages: JsonValue): string[] {
   return consumers.toSorted((a, b) => a.localeCompare(b));
 }
 
-/** The report for the verdicts: a header and the indented output per failing repo, then a summary line. Empty when all are clean. */
-export function reportLines(verdicts: Verdict[]): string[] {
+/** The two runs over the consumers: `lint` lints each against the packed, unreleased build, and `registry` reads the drift of each from the npm registry. */
+export type ConsumerMode = "lint" | "registry";
+
+/** What differs between the two runs over the consumers. */
+interface ConsumerRun {
+  /** The arguments of each consumer's own `antelopejs-checks`. */
+  args: string[];
+  /** The steps of `antelopejs-checks` the run leaves out, passed as its skip setting. */
+  skip: string[];
+  /** Whether a consumer whose CI the packed build would stop reporting a required check of fails the run before the install. */
+  checksRequiredContexts: boolean;
+  /** The kind of a consumer whose `antelopejs-checks` fails. */
+  failure: Failure;
+  /** The last line of the report, from the failing repos and the count of all repos. */
+  summary: (names: string[], total: number) => string;
+}
+
+const CONSUMER_RUNS: Record<ConsumerMode, ConsumerRun> = {
+  lint: {
+    args: [],
+    skip: CHECK_STEPS.filter((step) => step !== "typecheck" && step !== "lint"),
+    checksRequiredContexts: true,
+    failure: "violations",
+    summary: (names, total) =>
+      `${names.length} of ${total} consumers need a fix before release: ${names.join(", ")}.`,
+  },
+  registry: {
+    args: ["--registry"],
+    skip: [],
+    checksRequiredContexts: false,
+    failure: "registry drift",
+    summary: (names, total) =>
+      `${names.length} of ${total} consumers drift from the registry: ${names.join(", ")}. Run antelopejs-sync in each.`,
+  },
+};
+
+/** The report for the verdicts of a `mode` run: a header and the indented output per failing repo, then a summary line. Empty when all are clean. */
+export function reportLines(
+  verdicts: Verdict[],
+  mode: ConsumerMode = "lint",
+): string[] {
   const names: string[] = [];
   const lines = verdicts.flatMap((verdict) => {
     if (verdict.kind === "clean") return [];
@@ -114,9 +154,7 @@ export function reportLines(verdicts: Verdict[]): string[] {
     ];
   });
   if (!names.length) return [];
-  lines.push(
-    `${names.length} of ${verdicts.length} consumers need a fix before release: ${names.join(", ")}.`,
-  );
+  lines.push(CONSUMER_RUNS[mode].summary(names, verdicts.length));
   return lines;
 }
 
@@ -279,16 +317,20 @@ export function lostCheckVerdict(
     : undefined;
 }
 
-/** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, then the build's own `antelopejs-checks` limited to `typecheck` and `lint`, which runs `checks:prepare` and a `typecheck` that builds what `lint` reads first. */
+/** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, then the build's own `antelopejs-checks` as `CONSUMER_RUNS[mode]` sets it: for `lint`, limited to `typecheck` and `lint`, which runs `checks:prepare` and a `typecheck` that builds what `lint` reads first. */
 async function checkConsumer(
   repo: string,
   dir: string,
   tarball: string,
+  mode: ConsumerMode,
 ): Promise<Verdict> {
+  const consumerRun = CONSUMER_RUNS[mode];
   const cloned = await checkout(dir, repo);
   if (cloned.status !== 0)
     return { repo, kind: "checkout failed", output: cloned.output };
-  const lost = lostCheckVerdict(repo, dir);
+  const lost = consumerRun.checksRequiredContexts
+    ? lostCheckVerdict(repo, dir)
+    : undefined;
   if (lost !== undefined) return lost;
   const installed = await install(dir);
   if (installed.status !== 0)
@@ -296,27 +338,29 @@ async function checkConsumer(
   const swapped = await swapPackage(dir, tarball);
   if (swapped.status !== 0)
     return { repo, kind: "install failed", output: swapped.output };
-  const checked = await run("pnpm", ["exec", "antelopejs-checks"], dir, {
-    [CHECKS_SKIP_ENV]: CHECK_STEPS.filter(
-      (step) => step !== "typecheck" && step !== "lint",
-    ).join(","),
-  });
+  const checked = await run(
+    "pnpm",
+    ["exec", "antelopejs-checks", ...consumerRun.args],
+    dir,
+    { [CHECKS_SKIP_ENV]: consumerRun.skip.join(",") },
+  );
   return checked.status === 0
     ? { repo, kind: "clean" }
-    : { repo, kind: "violations", output: checked.output };
+    : { repo, kind: consumerRun.failure, output: checked.output };
 }
 
-/** Checks every consumer against the tarball, `CONCURRENCY` at a time, with each checkout under `dir` named for its repo. */
+/** Checks every consumer against the tarball in the `mode` run, `CONCURRENCY` at a time, with each checkout under `dir` named for its repo. */
 export async function checkConsumers(
   consumers: string[],
   dir: string,
   tarball: string,
+  mode: ConsumerMode,
 ): Promise<Verdict[]> {
   const verdicts: Verdict[] = [];
   const queue = [...consumers];
   const worker = async () => {
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-      verdicts.push(await checkConsumer(next, join(dir, next), tarball));
+      verdicts.push(await checkConsumer(next, join(dir, next), tarball, mode));
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));

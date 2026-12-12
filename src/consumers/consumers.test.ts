@@ -86,6 +86,26 @@ test("reportLines lists each failing repo with its indented output and counts fa
   );
 });
 
+test("reportLines of a registry run names each drifting repo with its indented output and ends on the drift sentence, which the lint summary would not", () => {
+  assert.deepEqual(
+    reportLines(
+      [
+        { repo: "a", kind: "clean" },
+        { repo: "b", kind: "registry drift", output: "range\n" },
+        { repo: "c", kind: "registry drift", output: "peer" },
+      ],
+      "registry",
+    ),
+    [
+      "b: registry drift",
+      "  range",
+      "c: registry drift",
+      "  peer",
+      "2 of 3 consumers drift from the registry: b, c. Run antelopejs-sync in each.",
+    ],
+  );
+});
+
 test("enclosingNodeModules finds the nearest node_modules in the checkout dir or above it, which looking only in the dir or only above it would not", (t) => {
   const root = mkdtempSync(join(tmpdir(), "consumers-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
