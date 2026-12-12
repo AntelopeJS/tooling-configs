@@ -84,6 +84,7 @@
     "ci:weights": "node src/ci/refresh-weights.ts",
     "ci:weights:check": "node src/ci/check-weights.ts",
     "consumers:lint": "node src/consumers/run.ts",
+    "registry:drift": "node src/consumers/run.ts --registry",
     "ci:gates": "npx -y --loglevel=error github:AntelopeJS/.github#v2 docs skills extra module-locks secrets"
   },
   "dependencies": {
@@ -123,8 +124,8 @@
     "eslint-plugin-perfectionist": ">=5.0.0",
     "knip": ">=6.0.0",
     "mongodb-memory-server": ">=10.0.0",
-    "oxfmt": "^0.66.0 || ^0.77.0 || ^0.79.0 || ^0.80.0 || ^0.81.0 || ^0.82.0",
-    "oxlint": "1.81.0 || 1.94.0 || 1.95.0 || 1.96.0 || 1.97.0",
+    "oxfmt": ">=0.66.0 <1.0.0",
+    "oxlint": ">=1.81.0 <2.0.0",
     "pixelmatch": ">=7.0.0",
     "playwright-core": ">=1.56.0",
     "sharp": ">=0.34.0"

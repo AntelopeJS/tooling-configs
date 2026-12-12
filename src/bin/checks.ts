@@ -1,11 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-import {
-  CHECKS_SKIP_ENV,
-  CI_TIER_ENV,
-  runChecks,
-} from "../guardrails/checks.ts";
+import { CHECKS_SKIP_ENV, runChecks } from "../guardrails/checks.ts";
 import { runCliAsync } from "../guardrails/cli.ts";
 import { repositoryRoot } from "../guardrails/files.ts";
 
@@ -17,7 +13,10 @@ const SIGNAL_EXIT = new Map<NodeJS.Signals, number>([
 
 runCliAsync(async () => {
   const { values } = parseArgs({
-    options: { "no-services": { type: "boolean" } },
+    options: {
+      "no-services": { type: "boolean" },
+      registry: { type: "boolean" },
+    },
   });
   const controller = new AbortController();
   let exitCode = 1;
@@ -29,7 +28,7 @@ runCliAsync(async () => {
     });
   const result = await runChecks(repositoryRoot(), {
     skipSetting: process.env[CHECKS_SKIP_ENV],
-    tier: process.env[CI_TIER_ENV],
+    registry: values.registry,
     services: !values["no-services"] && process.env.GITHUB_ACTIONS !== "true",
     ci: process.env.GITHUB_ACTIONS === "true",
     signal: controller.signal,

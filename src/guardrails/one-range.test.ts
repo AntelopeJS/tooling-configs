@@ -56,7 +56,7 @@ test("two ranges on one package across manifests fail checks naming each range a
     ">=0.9.3 <0.10.0",
     ">=0.9.3 <0.10.0",
   ]);
-  const result = bin(root, "checks", [], { ANTELOPEJS_CI_TIER: "fast" });
+  const result = bin(root, "checks");
   assert.equal(result.status, 1, result.stdout);
   assert.match(
     result.stdout,

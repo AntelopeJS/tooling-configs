@@ -5,8 +5,10 @@ import { join } from "node:path";
 import test from "node:test";
 
 import type { JsonValue } from "../garden/json.ts";
+import { commit, put, testRepo } from "../guardrails/helpers/test-repo.ts";
 import {
   enclosingNodeModules,
+  ownRegistryVerdict,
   parseConsumers,
   reportLines,
 } from "./consumers.ts";
@@ -84,6 +86,48 @@ test("reportLines lists each failing repo with its indented output and counts fa
       "2 of 3 consumers need a fix before release: b, c.",
     ],
   );
+});
+
+test("reportLines of a registry run names each drifting repo with its indented output and ends on the drift sentence, which the lint summary would not", () => {
+  assert.deepEqual(
+    reportLines(
+      [
+        { repo: "a", kind: "clean" },
+        { repo: "b", kind: "registry drift", output: "range\n" },
+        { repo: "c", kind: "registry drift", output: "peer" },
+      ],
+      "registry",
+    ),
+    [
+      "b: registry drift",
+      "  range",
+      "c: registry drift",
+      "  peer",
+      "2 of 3 repos drift from the registry: b, c. Run antelopejs-sync in each.",
+    ],
+  );
+});
+
+test("ownRegistryVerdict reports the drift of the registry steps on the package's own checkout, caught by an implementation that runs the default steps or leaves its own repo out", async (t) => {
+  const root = testRepo(t);
+  put(
+    root,
+    "package.json",
+    JSON.stringify({
+      name: "@antelopejs/brevo",
+      version: "0.0.9",
+      scripts: { lint: 'node -e "process.exit(1)"' },
+    }),
+  );
+  put(
+    root,
+    "README.md",
+    '```ts\nsource: { type: "package", package: "@antelopejs/brevo", version: "^0.0.6" }\n```\n',
+  );
+  commit(root);
+  const verdict = await ownRegistryVerdict("brevo", root);
+  assert.ok(verdict.kind === "registry drift", JSON.stringify(verdict));
+  assert.match(verdict.output, /^\[readme:version\]\nREADME\.md:2 /);
 });
 
 test("enclosingNodeModules finds the nearest node_modules in the checkout dir or above it, which looking only in the dir or only above it would not", (t) => {
