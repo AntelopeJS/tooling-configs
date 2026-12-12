@@ -10,6 +10,7 @@ import {
   checkConsumers,
   discoverConsumers,
   enclosingNodeModules,
+  ownRegistryVerdict,
   packTarball,
   reportLines,
 } from "./consumers.ts";
@@ -56,6 +57,8 @@ async function checkAllConsumers(): Promise<number> {
   try {
     const tarball = await packTarball(root);
     verdicts = await checkConsumers(consumers, dir, tarball, mode);
+    if (mode === "registry")
+      verdicts.unshift(await ownRegistryVerdict("tooling-configs", root));
     rmSync(dirname(tarball), { recursive: true, force: true });
   } finally {
     release();

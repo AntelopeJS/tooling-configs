@@ -583,9 +583,9 @@ When the package sits in the same repository, as in a DMS monorepo, its range mu
 
 `pnpm run registry:drift` runs the four registry steps of `antelopejs-checks` over every consumer: `lockfile:module-peers`, `dependency:ranges`, `readme:version` and `published:types`. They read the npm registry, so they drift when another package releases, and a pull request never runs them. The Gardener runs this command nightly in a checkout of this repository.
 
-It finds each repository of the AntelopeJS organization that depends on this package, as `pnpm run consumers:lint` does. It clones or updates each one under `~/.cache/antelopejs-consumers`, installs it, swaps the packed build of this checkout in, and runs that build's `antelopejs-checks --registry`. `--dir` moves the clones and `--repo <name>` runs only the repositories you name. Unlike `consumers:lint`, it does not check the required contexts of the ruleset first.
+It finds each repository of the AntelopeJS organization that depends on this package, as `pnpm run consumers:lint` does. It clones or updates each one under `~/.cache/antelopejs-consumers`, installs it, swaps the packed build of this checkout in, and runs that build's `antelopejs-checks --registry`. `--dir` moves the clones and `--repo <name>` runs only the repositories you name. Unlike `consumers:lint`, it does not check the required contexts of the ruleset first. It also runs `antelopejs-checks --registry` on the checkout it runs from and reports it as `tooling-configs`, since this repository depends on no released build of itself. That checkout needs a root install.
 
-It prints the output of each repository that drifted, under a `<repo>: registry drift` line, then `N of M consumers drift from the registry: a, b. Run antelopejs-sync in each.` It exits 1 when one drifted and prints nothing when none did. `antelopejs-sync` fixes what it reports.
+It prints the output of each repository that drifted, under a `<repo>: registry drift` line, then `N of M repos drift from the registry: a, b. Run antelopejs-sync in each.` It exits 1 when one drifted and prints nothing when none did. `antelopejs-sync` fixes what it reports.
 
 ## Vendored anti-slop
 

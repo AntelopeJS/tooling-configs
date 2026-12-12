@@ -10,7 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { CHECK_STEPS, CHECKS_SKIP_ENV } from "../guardrails/checks.ts";
+import {
+  CHECK_STEPS,
+  CHECKS_SKIP_ENV,
+  runChecks,
+} from "../guardrails/checks.ts";
 import { type CommandResult, runCommand } from "../guardrails/run-command.ts";
 import {
   type ReadRequired,
@@ -134,7 +138,7 @@ const CONSUMER_RUNS: Record<ConsumerMode, ConsumerRun> = {
     checksRequiredContexts: false,
     failure: "registry drift",
     summary: (names, total) =>
-      `${names.length} of ${total} consumers drift from the registry: ${names.join(", ")}. Run antelopejs-sync in each.`,
+      `${names.length} of ${total} repos drift from the registry: ${names.join(", ")}. Run antelopejs-sync in each.`,
   },
 };
 
@@ -347,6 +351,17 @@ async function checkConsumer(
   return checked.status === 0
     ? { repo, kind: "clean" }
     : { repo, kind: consumerRun.failure, output: checked.output };
+}
+
+/** The verdict of the registry steps on the checkout of this package's own repo at `root`, which `discoverConsumers` leaves out, named `repo`. */
+export async function ownRegistryVerdict(
+  repo: string,
+  root: string,
+): Promise<Verdict> {
+  const result = await runChecks(root, { registry: true, services: false });
+  return result.failed
+    ? { repo, kind: "registry drift", output: result.output }
+    : { repo, kind: "clean" };
 }
 
 /** Checks every consumer against the tarball in the `mode` run, `CONCURRENCY` at a time, with each checkout under `dir` named for its repo. */
