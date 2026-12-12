@@ -162,7 +162,7 @@ Three anti-slop rules skip a value at its boundary. `no-runtime-typeof` also cou
 
 `no-runtime-typeof` also reports a `typeof` that only fills in the text of a message, such as ``throw new Error(`received ${typeof value}`)`` or ``assert(ok, `received ${typeof value}`)``: one file cannot see what catches, compares or records the message.
 
-No rule warns. oxlint reports `correctness` as warnings by default, and warnings never fail the command, so the preset raises it to error.
+The one warning the preset allows is an `anti-slop` or `antelopejs` rule in its first 7 days (see [Rule rollout](#rule-rollout)). oxlint reports `correctness` as warnings by default, and warnings never fail the command, so the preset raises it to error, and every other rule is an error.
 
 Each `anti-slop` and `antelopejs` rule has a page under [`docs/rules`](docs/rules/), shipped in the package: what it flags, the accepted fix and an example. Every message of the rule ends with the path of its page in `node_modules`, and [`antelopejs-lint-summary`](#antelopejs-lint-summary) prints that path once per rule.
 
@@ -512,7 +512,7 @@ export default antelopeNuxtConfig({
 
 `antelopeNuxtConfig` inherits the `**/public` ignore of `@nuxt/eslint-config`: no file under a directory named `public` is linted, including a layer source directory with that name. Name such a directory anything else to lint it.
 
-`@nuxt/eslint-config` supplies the Vue and TypeScript rules. The preset only records where AntelopeJS layers differ: single-word page components, `any` and `{}` allowed, `_`-prefixed unused bindings, and import order left alone. It sets no formatting rule, since oxfmt formats `.vue`. Every rule the resolved config sets to warn becomes an error, so no rule warns there either. Pass `rules` to layer your own on top, and declare `@nuxt/eslint-config` in the front end's `package.json`.
+`@nuxt/eslint-config` supplies the Vue and TypeScript rules. The preset only records where AntelopeJS layers differ: single-word page components, `any` and `{}` allowed, `_`-prefixed unused bindings, and import order left alone. It sets no formatting rule, since oxfmt formats `.vue`. Every rule the resolved config sets to warn becomes an error, except an `anti-slop` or `antelopejs` rule still in its 7-day warning, which stays a warning there as in oxlint. Pass `rules` to layer your own on top, and declare `@nuxt/eslint-config` in the front end's `package.json`.
 
 ## Knip
 
@@ -586,6 +586,25 @@ When the package sits in the same repository, as in a DMS monorepo, its range mu
 It finds each repository of the AntelopeJS organization that depends on this package, as `pnpm run consumers:lint` does. It clones or updates each one under `~/.cache/antelopejs-consumers`, installs it, swaps the packed build of this checkout in, and runs that build's `antelopejs-checks --registry`. `--dir` moves the clones and `--repo <name>` runs only the repositories you name. Unlike `consumers:lint`, it does not check the required contexts of the ruleset first. It also runs `antelopejs-checks --registry` on the checkout it runs from and reports it as `tooling-configs`, since this repository depends on no released build of itself. That checkout needs a root install.
 
 It prints the output of each repository that drifted, under a `<repo>: registry drift` line, then `N of M repos drift from the registry: a, b. Run antelopejs-sync in each.` It exits 1 when one drifted and prints nothing when none did. `antelopejs-sync` fixes what it reports.
+
+## Rule rollout
+
+`src/oxc/rollout.ts` holds `RULE_ROLLOUT`, one table with an `added` date for every `anti-slop` and `antelopejs` rule. A rule with no `promoted` date reports as a warning, in oxlint and in `antelopeNuxtConfig`, and a warning never fails CI. A test fails when a rule of either plugin has no entry.
+
+A new rule gets `added` and no `promoted`, and stays a warning for `WARNING_DAYS`, 7 days. Promotion is an edit: set `promoted` on the rule once no repository breaks it. Lint stays deterministic, because only the nightly run knows which repositories break a rule. A rule added from 2026-12-12 on that has `promoted` less than 7 days after `added` fails a test.
+
+`ANTELOPEJS_ROLLOUT_SEVERITY` (`ROLLOUT_ENV`) set to `error` makes every rule still in warning report as an error. Only the nightly run sets it.
+
+`pnpm run rules:rollout` runs `antelopejs-checks` limited to `typecheck` and `lint` over every consumer, as `consumers:lint` does, with that variable set. It returns 0 at once when no rule is in warning. It does not lint this repository, because the CI of a promotion pull request does. `--registry` cannot be combined with it. The Gardener runs it nightly and files one Garden task per repository family for each rule in warning that a repository breaks.
+
+It prints one line per rule still in warning, oldest first, then a line for a repository it could not lint:
+
+- `<rule>: warning since <date>, day N of 7. Repos that break it: a, b.` The rule is in its window and a repository breaks it.
+- `<rule>: warning since <date>, past 7 days, for the Friday report. Repos that break it: a, b.` The rule is past its window and stays a warning.
+- `<rule>: warning since <date>, past 7 days and no repo breaks it. Promote it: set its promoted date in src/oxc/rollout.ts.` The rule is ready for promotion.
+- `<repo>: checkout failed`, `<repo>: install failed` or `<repo>: rule warnings`, with the output indented. The last names no rule in warning. No rule is promoted while one of these stands, and a final `N repos could not be linted, so no rule is promoted: a, b.` says so.
+
+A rule inside its window that no repository breaks gets no line. The command prints nothing and exits 0 when there is nothing to say, and exits 1 otherwise.
 
 ## Vendored anti-slop
 
