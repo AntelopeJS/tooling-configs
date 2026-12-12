@@ -17,6 +17,13 @@ import {
 } from "../guardrails/checks.ts";
 import { type CommandResult, runCommand } from "../guardrails/run-command.ts";
 import {
+  type IsoDate,
+  ROLLOUT_ENV,
+  type RolloutRule,
+  WARNING_DAYS,
+  warningRules,
+} from "../oxc/rollout.ts";
+import {
   type ReadRequired,
   requiredContextProblems,
 } from "./required-contexts.ts";
@@ -54,7 +61,8 @@ type Failure =
   | "registry drift"
   | "checkout failed"
   | "install failed"
-  | "required check lost";
+  | "required check lost"
+  | "rule warnings";
 
 /** What checking one consumer found: `output` is the failing step's combined stdout and stderr. */
 export type Verdict = { repo: string } & (
@@ -106,15 +114,17 @@ export function parseConsumers(pages: JsonValue): string[] {
   return consumers.toSorted((a, b) => a.localeCompare(b));
 }
 
-/** The two runs over the consumers: `lint` lints each against the packed, unreleased build, and `registry` reads the drift of each from the npm registry. */
-export type ConsumerMode = "lint" | "registry";
+/** The three runs over the consumers: `lint` lints each against the packed, unreleased build, `registry` reads the drift of each from the npm registry, and `rollout` lints each with the rules still in warning reporting at error. */
+export type ConsumerMode = "lint" | "registry" | "rollout";
 
-/** What differs between the two runs over the consumers. */
+/** What differs between the runs over the consumers. */
 interface ConsumerRun {
   /** The arguments of each consumer's own `antelopejs-checks`. */
   args: string[];
   /** The steps of `antelopejs-checks` the run leaves out, passed as its skip setting. */
   skip: string[];
+  /** The environment the consumer's `antelopejs-checks` runs with, besides the skip setting. */
+  env: NodeJS.ProcessEnv;
   /** Whether a consumer whose CI the packed build would stop reporting a required check of fails the run before the install. */
   checksRequiredContexts: boolean;
   /** The kind of a consumer whose `antelopejs-checks` fails. */
@@ -123,10 +133,15 @@ interface ConsumerRun {
   summary: (names: string[], total: number) => string;
 }
 
+const LINT_SKIP = CHECK_STEPS.filter(
+  (step) => step !== "typecheck" && step !== "lint",
+);
+
 const CONSUMER_RUNS: Record<ConsumerMode, ConsumerRun> = {
   lint: {
     args: [],
-    skip: CHECK_STEPS.filter((step) => step !== "typecheck" && step !== "lint"),
+    skip: LINT_SKIP,
+    env: {},
     checksRequiredContexts: true,
     failure: "violations",
     summary: (names, total) =>
@@ -135,12 +150,98 @@ const CONSUMER_RUNS: Record<ConsumerMode, ConsumerRun> = {
   registry: {
     args: ["--registry"],
     skip: [],
+    env: {},
     checksRequiredContexts: false,
     failure: "registry drift",
     summary: (names, total) =>
       `${names.length} of ${total} repos drift from the registry: ${names.join(", ")}. Run antelopejs-sync in each.`,
   },
+  rollout: {
+    args: [],
+    skip: LINT_SKIP,
+    env: { [ROLLOUT_ENV]: "error" },
+    checksRequiredContexts: false,
+    failure: "rule warnings",
+    summary: (names, total) =>
+      `${names.length} of ${total} consumers break a rule in warning: ${names.join(", ")}.`,
+  },
 };
+
+const RULE_NAME = /\b(anti-slop|antelopejs)[(/]([a-z0-9-]+)/gu;
+const DAY_MS = 86_400_000;
+
+function utcDay(date: string): number {
+  return Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+}
+
+function indentedOutput(verdict: { repo: string; output: string }): string[] {
+  return verdict.output
+    .trimEnd()
+    .split("\n")
+    .map((line) => `  ${line}`);
+}
+
+/**
+ * The report of a `rollout` run: per rule still in warning, oldest first, the repos whose output names it, what its age calls for, and a final line when a repo
+ * could not be linted, since such a repo may break a rule and none is promoted then. Ages count from `today`, a UTC `YYYY-MM-DD`. Empty when there is nothing to say.
+ */
+export function rolloutLines(
+  verdicts: Verdict[],
+  today: string,
+  rules: { rule: RolloutRule; added: IsoDate }[] = warningRules(),
+): string[] {
+  const names = new Set<string>(rules.map(({ rule }) => rule));
+  const breakers = new Map<string, string[]>(
+    rules.map(({ rule }) => [rule, []]),
+  );
+  const unchecked: string[] = [];
+  const lines: string[] = [];
+  for (const verdict of verdicts) {
+    if (verdict.kind === "clean") continue;
+    const found = new Set(
+      Array.from(
+        verdict.output.matchAll(RULE_NAME),
+        (match) => `${match[1]}/${match[2]}`,
+      ).filter((rule) => names.has(rule)),
+    );
+    const isUnchecked =
+      verdict.kind === "checkout failed" ||
+      verdict.kind === "install failed" ||
+      (verdict.kind === "rule warnings" && !found.size);
+    if (isUnchecked) {
+      unchecked.push(verdict.repo);
+      lines.push(
+        `${verdict.repo}: ${verdict.kind}`,
+        ...indentedOutput(verdict),
+      );
+    }
+    for (const rule of found) breakers.get(rule)?.push(verdict.repo);
+  }
+  for (const { rule, added } of rules) {
+    const repos = breakers.get(rule) ?? [];
+    const age = utcDay(today) - utcDay(added);
+    const since = `${rule}: warning since ${added}`;
+    if (age < WARNING_DAYS) {
+      if (repos.length)
+        lines.push(
+          `${since}, day ${age + 1} of ${WARNING_DAYS}. Repos that break it: ${repos.join(", ")}.`,
+        );
+    } else if (repos.length) {
+      lines.push(
+        `${since}, past ${WARNING_DAYS} days, for the Friday report. Repos that break it: ${repos.join(", ")}.`,
+      );
+    } else if (!unchecked.length) {
+      lines.push(
+        `${since}, past ${WARNING_DAYS} days and no repo breaks it. Promote it: set its promoted date in src/oxc/rollout.ts.`,
+      );
+    }
+  }
+  if (unchecked.length)
+    lines.push(
+      `${unchecked.length} repos could not be linted, so no rule is promoted: ${unchecked.join(", ")}.`,
+    );
+  return lines;
+}
 
 /** The report for the verdicts of a `mode` run: a header and the indented output per failing repo, then a summary line. Empty when all are clean. */
 export function reportLines(
@@ -346,7 +447,7 @@ async function checkConsumer(
     "pnpm",
     ["exec", "antelopejs-checks", ...consumerRun.args],
     dir,
-    { [CHECKS_SKIP_ENV]: consumerRun.skip.join(",") },
+    { ...consumerRun.env, [CHECKS_SKIP_ENV]: consumerRun.skip.join(",") },
   );
   return checked.status === 0
     ? { repo, kind: "clean" }
