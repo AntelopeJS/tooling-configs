@@ -146,6 +146,7 @@
   "src/guardrails/sync-pnpm-workspace-roots.test.ts": 29,
   "src/guardrails/sync-pnpm-workspace.test.ts": 27.6,
   "src/guardrails/sync-prepare.test.ts": 24.6,
+  "src/guardrails/sync-preview-pins.test.ts": 8,
   "src/guardrails/sync-profile.test.ts": 3.5,
   "src/guardrails/sync-release-caller.test.ts": 0.4,
   "src/guardrails/sync-release-preview.test.ts": 0.7,

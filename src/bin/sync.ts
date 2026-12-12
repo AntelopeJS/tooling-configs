@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { runCli } from "../guardrails/cli.ts";
+import { runCliAsync } from "../guardrails/cli.ts";
 import { SYNCED_CONTEXTS } from "../guardrails/ci-contexts.ts";
 import { callsVerdictWorkflow } from "../guardrails/ci-verdict.ts";
 import { CI_PATH } from "../guardrails/ci-workflow.ts";
@@ -17,6 +17,7 @@ import { ENABLE_BRANCH_CLEANUP, initRepository } from "../guardrails/init.ts";
 import {
   moveDependencyRanges,
   type RangeMoves,
+  shippedPreviews,
 } from "../guardrails/dependency-ranges-sync.ts";
 import { syncRepository } from "../guardrails/sync.ts";
 import { explainProfiles } from "../guardrails/sync-explain.ts";
@@ -127,7 +128,7 @@ function init(): number {
   return failed || cleanup.kind === "unavailable" ? 1 : 0;
 }
 
-runCli(() => {
+runCliAsync(async () => {
   const { values } = parseArgs({
     options: {
       check: { type: "boolean" },
@@ -156,7 +157,7 @@ runCli(() => {
   const contradiction = profileContradiction(root, profile);
   if (contradiction !== undefined) throw new Error(contradiction);
   const check = Boolean(values.check);
-  const ranges = moveDependencyRanges(root, check);
+  const ranges = moveDependencyRanges(root, check, await shippedPreviews(root));
   const result = ranges.errors.length
     ? undefined
     : syncRepository(root, { check, profile });

@@ -19,6 +19,8 @@ import {
   type InterfaceRange,
   interfaceRanges,
   localVersions,
+  type PreviewPin,
+  previewPins,
   type RangeViolation,
   releasedSpec,
 } from "./dependency-ranges.ts";
@@ -37,6 +39,7 @@ import { DMS_PACKAGES } from "./docs-modules.ts";
 import {
   type ImplementingRelease,
   implementingRelease,
+  packument,
   publishedVersion,
 } from "./registry.ts";
 import { runPnpm } from "./run-pnpm.ts";
@@ -76,6 +79,56 @@ function movedNote(path: string, violation: RangeViolation): string {
       : "the range of the version this repository holds";
   const verb = local === undefined ? "rewrote" : "moved";
   return `${path}: ${verb} ${field}["${name}"] from "${spec}" to "${expected}", ${why}.`;
+}
+
+/** An exact pin on a preview `next` whose release the registry now lists, and the tilde to use in its place. */
+export interface ShippedPreview extends PreviewPin {
+  path: string;
+}
+
+function shippedNote({
+  path,
+  field,
+  name,
+  spec,
+  release,
+  expected,
+}: ShippedPreview): string {
+  return `${path}: rewrote ${field}["${name}"] from the preview "${spec}" to "${expected}", since ${release} is released.`;
+}
+
+/**
+ * Each exact `-next` preview pin in a tracked manifest on an `@antelopejs/*` package outside this repository whose
+ * release the registry lists as published, or a later patch of it: the pin was left behind after the stable release
+ * shipped. A package the registry cannot be read for is skipped, so an outage reports nothing.
+ */
+export async function shippedPreviews(root: string): Promise<ShippedPreview[]> {
+  const manifests = tracked(root);
+  const versions = localVersions(manifests.map(({ manifest }) => manifest));
+  const pins = manifests.flatMap(({ path, manifest }) =>
+    previewPins(manifest, versions).map((pin) => ({ path, ...pin })),
+  );
+  const names = [...new Set(pins.map(({ name }) => name))];
+  const published = new Map(
+    await Promise.all(
+      names.map(async (name) => {
+        const read = await packument(name);
+        return [name, read ? [...read.releases.keys()] : []] as const;
+      }),
+    ),
+  );
+  return pins.filter(({ name, release }) =>
+    (published.get(name) ?? []).some((version) => releases(version, release)),
+  );
+}
+
+/** Whether `version` is a stable release of the same minor as `release` and not before it. */
+function releases(version: string, release: string): boolean {
+  return (
+    valid(version) !== null &&
+    prerelease(version) === null &&
+    satisfies(version, `~${release}`)
+  );
 }
 
 /** The relock failure, after which the moved manifests are back as they were so the next sync moves them again. */
@@ -147,7 +200,11 @@ function followInConfigs(
  * that names the range it moved from follows it, so the check that holds the
  * two equal still passes.
  */
-export function moveDependencyRanges(root: string, check: boolean): RangeMoves {
+export function moveDependencyRanges(
+  root: string,
+  check: boolean,
+  shipped: readonly ShippedPreview[] = [],
+): RangeMoves {
   const manifests = tracked(root);
   const versions = localVersions(manifests.map(({ manifest }) => manifest));
   const moves: RangeMoves = { paths: [], notes: [], errors: [] };
@@ -159,9 +216,10 @@ export function moveDependencyRanges(root: string, check: boolean): RangeMoves {
         violation.expected !== undefined &&
         (violation.local !== undefined || violation.sameReleases === true),
     );
-    if (!fixes.length) continue;
+    const stale = shipped.filter((pin) => pin.path === path);
+    if (!fixes.length && !stale.length) continue;
     const folder = dirname(path);
-    for (const { field, name, spec, expected } of fixes) {
+    for (const { field, name, spec, expected } of [...fixes, ...stale]) {
       const dependencies = manifest[field];
       if (dependencies && expected) dependencies[name] = expected;
       if (expected)
@@ -172,7 +230,10 @@ export function moveDependencyRanges(root: string, check: boolean): RangeMoves {
     }
     moved.set(path, { before: text, after: serializeManifest(manifest, text) });
     moves.paths.push(path);
-    moves.notes.push(...fixes.map((fix) => movedNote(path, fix)));
+    moves.notes.push(
+      ...fixes.map((fix) => movedNote(path, fix)),
+      ...stale.map((pin) => shippedNote(pin)),
+    );
   }
   if (ranges.size) followInConfigs(root, ranges, moved, moves);
   if (check || !moved.size) return moves;
@@ -346,6 +407,10 @@ async function staleRanges(
  * else its newest published release, does not admit, one line each; empty when every range passes.
  */
 export async function checkRepositoryRanges(root: string): Promise<string> {
+  const stale = (await shippedPreviews(root)).map(
+    ({ path, field, name, spec, release, expected }) =>
+      `${path}: ${field}["${name}"] is the preview "${spec}", but ${release} is released; use "${expected}"\n`,
+  );
   const manifests = tracked(root);
   const versions = localVersions(manifests.map(({ manifest }) => manifest));
   const capped: string[] = [];
@@ -373,5 +438,7 @@ export async function checkRepositoryRanges(root: string): Promise<string> {
   const local = new Set(
     manifests.flatMap(({ manifest: { name } }) => (name ? [name] : [])),
   );
-  return [...capped, ...(await staleRanges(published, local))].join("");
+  return [...capped, ...stale, ...(await staleRanges(published, local))].join(
+    "",
+  );
 }

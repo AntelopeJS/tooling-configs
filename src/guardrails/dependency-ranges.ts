@@ -158,6 +158,45 @@ export function releasedSpec(spec: string): string {
   return release ? tildeRange(release) : spec;
 }
 
+/** An exact pin on a preview `next` of a package outside the repository, and the tilde the release train publishes in its place. */
+export interface PreviewPin {
+  field: Field;
+  name: string;
+  spec: string;
+  /** The release the pin previews, `X.Y.Z`. */
+  release: string;
+  /** The tilde on `release`. */
+  expected: string;
+}
+
+/**
+ * The exact preview pins of `manifest` on an `@antelopejs/*` package that does not sit in the repository, `local`
+ * holding the ones that do. A linked folder and a `workspace:` spec are not pins.
+ */
+export function previewPins(
+  manifest: PackageManifest,
+  local: ReadonlyMap<string, string> = new Map(),
+): PreviewPin[] {
+  return CHECKED_FIELDS.flatMap((field) =>
+    Object.entries(manifest[field] ?? {}).flatMap(([name, spec]) => {
+      const release = name.startsWith(ANTELOPEJS_SCOPE)
+        ? previewRelease(spec)
+        : undefined;
+      return release === undefined || local.has(name)
+        ? []
+        : [
+            {
+              field,
+              name,
+              spec,
+              release: formatVersion(release),
+              expected: tildeRange(release),
+            },
+          ];
+    }),
+  );
+}
+
 /** Whether `bounds` stop at the next minor of their floor and admit `local`, when one is given. */
 function isCapped(
   bounds: Bounds | undefined,
