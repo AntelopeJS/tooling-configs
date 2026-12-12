@@ -4,18 +4,7 @@ import { stringify } from "yaml";
 
 import { freePort } from "./helpers/free-port.ts";
 import { stubRegistry } from "./helpers/registry.ts";
-import { binAsync, commit, put, read, testRepo } from "./helpers/test-repo.ts";
-
-const PASSING_STEPS = [
-  "typecheck",
-  "lint",
-  "format:check",
-  "knip",
-  "test",
-  "size",
-  "suppressions",
-  "sync:check",
-];
+import { binAsync, commit, put, testRepo } from "./helpers/test-repo.ts";
 
 const AUTOMATION = "@antelopejs/interface-dms-automation";
 
@@ -23,7 +12,7 @@ const AUTOMATION = "@antelopejs/interface-dms-automation";
 const RELEASE_AGE_SETTINGS =
   'minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - "@antelopejs/*"\n';
 
-/** A committed repository whose every script step passes and whose playground declares `range` on an interface, so only that range decides the run. */
+/** A committed repository whose playground declares `range` on an interface, so only that range decides the run. */
 function repoWithRange(
   t: TestContext,
   range: string,
@@ -31,16 +20,7 @@ function repoWithRange(
   name = "@antelopejs/interface-database",
 ): string {
   const root = testRepo(t);
-  put(
-    root,
-    "package.json",
-    JSON.stringify({
-      packageManager: "pnpm@10.33.0",
-      scripts: Object.fromEntries(
-        PASSING_STEPS.map((name) => [name, 'node -e "process.exit(0)"']),
-      ),
-    }),
-  );
+  put(root, "package.json", JSON.stringify({ packageManager: "pnpm@10.33.0" }));
   put(
     root,
     "playground/package.json",
@@ -54,44 +34,13 @@ function repoWithRange(
   return root;
 }
 
-/** Runs checks against the registry at `url` on CI `tier`, none when omitted, without blocking the event loop a stub registry answers from. */
-function checks(root: string, url: string, tier?: string) {
-  return binAsync(root, "checks", [], {
+/** Runs the registry checks against the registry at `url`, without blocking the event loop a stub registry answers from. */
+function checks(root: string, url: string) {
+  return binAsync(root, "checks", ["--registry"], {
     npm_config_registry: url,
     NPM_CONFIG_REGISTRY: url,
-    ANTELOPEJS_CI_TIER: tier,
-    ANTELOPEJS_CHECKS_SKIP: "lockfile:frozen",
   });
 }
-
-test("the draft, fast and full tiers skip dependency:ranges and published:types and the queue and nightly tiers run them, where a step that ignores the tier calls the registry on every pull request and one that skips on any tier, the merge queue included, never runs", async (t) => {
-  const registry = await stubRegistry(t, {
-    "@antelopejs/interface-database": "1.2.0",
-  });
-  const root = repoWithRange(t, ">=0.3.0 <1.0.0");
-  const typed = repoWithRange(t, ">=0.3.0 <1.0.0");
-  put(
-    typed,
-    "package.json",
-    JSON.stringify({
-      ...JSON.parse(read(typed, "package.json")),
-      name: "typed",
-      types: "index.d.ts",
-    }),
-  );
-  put(typed, "index.d.ts", "export declare const value: number;\n");
-  commit(typed);
-  for (const tier of ["draft", "fast", "full"]) {
-    const result = await checks(typed, registry, tier);
-    assert.equal(result.status, 0, `${tier}: ${result.stdout}`);
-    assert.match(result.stdout, /Checks: 11 passed, 0 failed, 2 skipped\./);
-  }
-  for (const tier of ["queue", "nightly"]) {
-    const result = await checks(root, registry, tier);
-    assert.equal(result.status, 1, `${tier}: ${result.stdout}`);
-    assert.match(result.stdout, /\[dependency:ranges\]\n/);
-  }
-});
 
 test("an open 0.x range in a nested manifest fails checks with its fix, where a run without the dependency:ranges step passes the range that resolves a breaking minor", async (t) => {
   const result = await checks(
@@ -103,7 +52,7 @@ test("an open 0.x range in a nested manifest fails checks with its fix, where a 
     result.stdout,
     /\[dependency:ranges\]\nplayground\/package\.json: dependencies\["@antelopejs\/interface-database"\] is ">=0\.3\.0 <1\.0\.0": .*; use "~0\.3\.0"\n/,
   );
-  assert.match(result.stdout, /Checks: 11 passed, 1 failed\./);
+  assert.match(result.stdout, /Checks: 0 passed, 1 failed\./);
   assert.equal(
     result.stdout.match(/interface-database/g)?.length,
     1,
@@ -433,7 +382,7 @@ test("a DMS release whose range on the interface semver cannot read leaves the i
       },
     ),
   );
-  assert.match(result.stdout, /Checks: 11 passed, 1 failed\./);
+  assert.match(result.stdout, /Checks: 0 passed, 1 failed\./);
   assert.match(result.stdout, /its newest published version/);
 });
 
@@ -509,10 +458,9 @@ test("an exact pin on a preview of the minor a DMS release implements passes che
           ),
         },
       ),
-      "queue",
     );
     assert.equal(result.status, 0, `${field}: ${result.stdout}`);
-    assert.match(result.stdout, /Checks: 14 passed, 0 failed, 1 skipped\./);
+    assert.match(result.stdout, /Checks: 1 passed, 0 failed\./);
   }
 });
 
@@ -526,7 +474,6 @@ test("an exact pin on a preview behind the interface's newest minor fails checks
   const result = await checks(
     root,
     await stubRegistry(t, { [AUTOMATION]: "0.7.0" }),
-    "queue",
   );
   assert.equal(result.status, 1, result.stdout);
   assert.match(

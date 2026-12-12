@@ -45,7 +45,7 @@ function repo(t: TestContext, fixture: Fixture): string {
 }
 
 function run(root: string) {
-  return bin(root, "checks", [], { ANTELOPEJS_CI_TIER: "fast" });
+  return bin(root, "checks");
 }
 
 test("a dependency whose engines.node floor is above the package's fails checks naming both, where a check that compares nothing passes the release that breaks Node 18", (t) => {

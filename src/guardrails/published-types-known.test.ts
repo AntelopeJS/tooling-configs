@@ -9,9 +9,6 @@ import { bin, put, testRepo } from "./helpers/test-repo.ts";
 import { KNOWN_FAILURES_FILE, readKnownFailures } from "./known-failures.ts";
 import { shimInvocation } from "./run-command.ts";
 
-const OTHER_STEPS =
-  "typecheck,lint,format:check,knip,test,size,suppressions,sync:check,git:identity,lockfile:singletons,lockfile:antelopejs-peers,pnpm:release-age";
-
 const BROKEN = "export declare const value: Missing;\n";
 const SOUND = "export declare const value: number;\n";
 
@@ -59,9 +56,7 @@ function checksOf(t: TestContext, vendor: string, entries: object[], own = "") {
   );
   put(root, "index.d.ts", `export { value } from "vendor-types";\n${own}`);
   put(root, KNOWN_FAILURES_FILE, JSON.stringify({ knownFailures: entries }));
-  return bin(root, "checks", ["--no-services"], {
-    ANTELOPEJS_CHECKS_SKIP: OTHER_STEPS,
-  });
+  return bin(root, "checks", ["--registry", "--no-services"]);
 }
 
 const VENDOR_ENTRY = {
@@ -77,7 +72,7 @@ test("a declared error in a dependency's declarations passes checks and is print
     result.stdout,
     /^\[published:types\]\npackage\.json: @fixture\/typed as a consumer installs it, checked by tsc with skipLibCheck off, errors guardrails\.published-types\.json declares as known:\nvendor-types\/index\.d\.ts\(1,\d+\): error TS2304: Cannot find name 'Missing'\.\n/,
   );
-  assert.match(result.stdout, /Checks: 1 passed, 0 failed, 10 skipped\.\n$/);
+  assert.match(result.stdout, /Checks: 1 passed, 0 failed\.\n$/);
 });
 
 test("a declared error that no longer occurs fails checks and names the entry to remove, caught by an implementation that lets a stale entry pass", (t) => {
