@@ -29,8 +29,8 @@ import { finding, found, type CheckResult, type Finding } from "../types.ts";
 const CHECK = "conformance";
 const DAY = 24 * 60 * 60 * 1000;
 const MEND_EXEMPT = new Set(["k8s-gitops-infra"]);
-/** Repositories whose ci.yml runs its own jobs: tooling-configs shards its tests and checks its docs action at HEAD, which ci-node.yml cannot do. */
-const CI_CALLER_EXEMPT = new Set(["tooling-configs"]);
+/** Repositories whose CI is not a ci-node.yml caller: tooling-configs shards its tests and checks its docs action at HEAD, which ci-node.yml cannot do, and .github calls its own local workflows from checks.yml. */
+const CI_CALLER_EXEMPT = new Set(["tooling-configs", ".github"]);
 
 function problem(
   repo: GardenRepo,
