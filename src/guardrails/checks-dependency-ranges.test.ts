@@ -481,3 +481,34 @@ test("an exact pin on a preview behind the interface's newest minor fails checks
     /dependencies\["@antelopejs\/interface-dms-automation"\] is "0\.6\.2-next\.4\.gabc1234", which stops below 0\.7\.0, its newest published version, .*; use "~0\.7\.0"\n/,
   );
 });
+
+test("a preview pin whose stable release is published fails checks with the tilde, where a step that lets every preview pass leaves the pin on a template's main after the release shipped", async (t) => {
+  const name = "@antelopejs/interface-database";
+  const root = repoWithRange(
+    t,
+    "0.5.2-next.926.gdaa3203",
+    "dependencies",
+    name,
+  );
+  const result = await checks(
+    root,
+    await stubRegistry(t, { [name]: "0.5.3" }, {}, [], { [name]: ["0.5.2"] }),
+  );
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(
+    result.stdout,
+    /playground\/package\.json: dependencies\["@antelopejs\/interface-database"\] is the preview "0\.5\.2-next\.926\.gdaa3203", but 0\.5\.2 is released; use "~0\.5\.2"\n/,
+  );
+});
+
+test("a preview pin whose release is still unpublished passes checks, where a step that fails every preview breaks the stacked pull request that tests an unreleased change", async (t) => {
+  const name = "@antelopejs/interface-database";
+  const root = repoWithRange(
+    t,
+    "0.5.2-next.926.gdaa3203",
+    "dependencies",
+    name,
+  );
+  const result = await checks(root, await stubRegistry(t, { [name]: "0.5.1" }));
+  assert.equal(result.status, 0, result.stdout);
+});
