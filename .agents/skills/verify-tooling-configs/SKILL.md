@@ -32,7 +32,7 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 | The docs action (`actions/docs/`) | `npm ci --prefix actions/docs --ignore-scripts --no-audit --no-fund` once, then `node --test --test-concurrency=4 actions/docs/<file>.test.mjs`. |
 | A lint directive, `@ts-expect-error` or `SAFETY:` comment | `pnpm run suppressions`. After you remove one, `pnpm run suppressions:update` and commit `guardrails.suppressions.json`. |
 | A dependency or `package.json` | `pnpm install`, then the test file of the code that uses it. The lockfile and range checks are CI's. |
-| A package export or `tsdown.config.ts` | `pnpm run build`. `size` and `published:types` are CI's. |
+| A package export or `tsdown.config.ts` | `pnpm run build`. `size` is CI's. `published:types` reads the registry, so it runs only under `node src/bin/checks.ts --registry`. |
 
 ## Tools
 
@@ -50,7 +50,7 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 
 `.github/workflows/ci.yml` runs these. Read their results on your pull request and rerun locally only the scoped command of a failing one:
 
-- `verify`: `pnpm run checks` without `test` (typecheck, lint, format, knip, size, suppressions, `sync:check`, lockfile, dependency, readme and published-types checks), then `ci:weights:check`.
+- `verify`: `pnpm run checks` without `test` (typecheck, lint, format, knip, size, suppressions, `sync:check`, lockfile and dependency checks, never the four that read the registry), then `ci:weights:check`.
 - `test (1)` to `test (8)`: the whole `node --test` suite in 8 shards.
 - `docs`: the docs action's tests and the action itself on Node 22.18.0 and 24.
 - In the merge queue and the nightly schedule, `verify`, `test` and `docs` again on Windows.
