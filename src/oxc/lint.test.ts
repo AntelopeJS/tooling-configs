@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { OxlintConfig } from "oxlint";
+
 import { lintProject } from "./helpers/lint-project.ts";
+import { antelopePreset } from "./lint.ts";
+import { isRolloutRule, RULE_ROLLOUT, ruleSeverity } from "./rollout.ts";
 
 test("generated roots are ignored but authored build and output directories are linted", () => {
   const project = lintProject();
@@ -173,4 +177,34 @@ test("the preset bans @ts-ignore but keeps @ts-expect-error with a reason", () =
   } finally {
     project.remove();
   }
+});
+
+type RuleSetting = NonNullable<OxlintConfig["rules"]>[string];
+
+function ruleSettings(config: OxlintConfig): [string, RuleSetting][] {
+  return [
+    ...Object.entries(config.rules ?? {}),
+    ...(config.overrides ?? []).flatMap((override) =>
+      Object.entries(override.rules ?? {}),
+    ),
+    ...(config.extends ?? []).flatMap(ruleSettings),
+  ];
+}
+
+function level(setting: RuleSetting) {
+  return Array.isArray(setting) ? setting[0] : setting;
+}
+
+test("every anti-slop and antelopejs rule the preset sets is off or at its rollout severity, which a preset that hardcodes error or warn would not be", () => {
+  const seen = new Set<string>();
+  for (const [name, setting] of ruleSettings(antelopePreset())) {
+    if (!/^(?:anti-slop|antelopejs)\//u.test(name)) continue;
+    assert.ok(isRolloutRule(name), name);
+    seen.add(name);
+    assert.ok(
+      level(setting) === "off" || level(setting) === ruleSeverity(name),
+      `${name} is ${JSON.stringify(setting)}`,
+    );
+  }
+  assert.deepEqual([...seen].toSorted(), Object.keys(RULE_ROLLOUT).toSorted());
 });

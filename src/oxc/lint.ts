@@ -3,6 +3,7 @@ import { defineConfig } from "oxlint";
 import { PRESET_CONFIGS } from "../guardrails/templates.ts";
 import { TYPE_AWARE_RULES, typeAwareRuleSetting } from "../type-aware-rules.ts";
 import { TEST_FILE_GLOBS } from "./guardrails/shared.ts";
+import { atRolloutSeverity, ruleSeverity } from "./rollout.ts";
 import { IGNORE_PATTERNS, SYNCED_AGENT_PATTERNS } from "./shared.ts";
 
 export {
@@ -20,7 +21,7 @@ export const ANTELOPE_IGNORE_PATTERNS = [
   ".claude/skills/**",
 ];
 
-type Severity = "off" | "error";
+type Severity = "off" | "warn" | "error";
 
 /** Thresholds allow request contexts and dependencies while rejecting outlier signatures and files. */
 export interface ComplexityThresholds {
@@ -127,21 +128,24 @@ function basePreset(importCycles: boolean) {
 }
 
 /**
- * All vendored rules at one severity, without resolving the published plugin.
+ * All vendored rules at one severity, or at the severity each rule's rollout gives when none is passed, without resolving the published plugin.
  * `no-runtime-typeof` accepts a `typeof` whose nearest function returns a type
  * predicate or an assertion: that function is the decoder the rule asks for.
  */
-export function antiSlopRules(severity: Severity = "error") {
+export function antiSlopRules(severity?: Severity) {
   return Object.fromEntries(
-    ANTI_SLOP_RULES.map((rule) => [
-      `anti-slop/${rule}`,
-      rule === "no-runtime-typeof"
-        ? ([severity, { allowInTypeGuards: true }] satisfies [
-            Severity,
-            { allowInTypeGuards: boolean },
-          ])
-        : severity,
-    ]),
+    ANTI_SLOP_RULES.map((rule) => {
+      const level = severity ?? ruleSeverity(`anti-slop/${rule}`);
+      return [
+        `anti-slop/${rule}`,
+        rule === "no-runtime-typeof"
+          ? ([level, { allowInTypeGuards: true }] satisfies [
+              Severity,
+              { allowInTypeGuards: boolean },
+            ])
+          : level,
+      ];
+    }),
   );
 }
 
@@ -175,26 +179,30 @@ export function guardrailsRules() {
     rules: {
       ...FRAMEWORK_SPECIFIC_JEST_RULES,
       "jest/expect-expect": "off",
-      "antelopejs/no-comments": "error",
-      "antelopejs/no-inherited-key-lookup": "error",
-      "antelopejs/no-interface-instanceof": "error",
-      "antelopejs/no-optional-dependency-value-import": "error",
-      "antelopejs/no-presence-only-type-guard": "error",
-      "antelopejs/no-read-then-insert": "error",
-      "antelopejs/refusal-key-in-locales": "error",
-      "antelopejs/refusal-message-is-key": "error",
+      ...atRolloutSeverity(
+        "antelopejs/no-comments",
+        "antelopejs/no-inherited-key-lookup",
+        "antelopejs/no-interface-instanceof",
+        "antelopejs/no-optional-dependency-value-import",
+        "antelopejs/no-presence-only-type-guard",
+        "antelopejs/no-read-then-insert",
+        "antelopejs/refusal-key-in-locales",
+        "antelopejs/refusal-message-is-key",
+      ),
     },
     overrides: [
       {
         files: TEST_FILE_GLOBS,
         rules: {
           "antelopejs/no-read-then-insert": "off",
-          "antelopejs/no-fs-read-in-tests": "error",
-          "antelopejs/no-constant-value-assertion": "error",
-          "antelopejs/no-self-import-in-tests": "error",
-          "antelopejs/no-typeof-function-only-test": "error",
-          "antelopejs/property-test-timeout": "error",
-          "antelopejs/require-assertion": "error",
+          ...atRolloutSeverity(
+            "antelopejs/no-fs-read-in-tests",
+            "antelopejs/no-constant-value-assertion",
+            "antelopejs/no-self-import-in-tests",
+            "antelopejs/no-typeof-function-only-test",
+            "antelopejs/property-test-timeout",
+            "antelopejs/require-assertion",
+          ),
         },
       },
       {
@@ -205,7 +213,7 @@ export function guardrailsRules() {
       },
       {
         files: ["**/vitest.config.*"],
-        rules: { "antelopejs/shared-test-timeout": "error" },
+        rules: atRolloutSeverity("antelopejs/shared-test-timeout"),
       },
     ],
   });
@@ -227,10 +235,18 @@ function guardrailsPreset(typeAware: boolean) {
       },
     ],
     rules: {
-      "antelopejs/no-unrun-query": typeAware ? "error" : "off",
-      "antelopejs/no-unsafe-object-assign": typeAware ? "error" : "off",
-      "antelopejs/require-tsconfig-include": typeAware ? "error" : "off",
-      "antelopejs/require-tsconfig-types": typeAware ? "error" : "off",
+      "antelopejs/no-unrun-query": typeAware
+        ? ruleSeverity("antelopejs/no-unrun-query")
+        : "off",
+      "antelopejs/no-unsafe-object-assign": typeAware
+        ? ruleSeverity("antelopejs/no-unsafe-object-assign")
+        : "off",
+      "antelopejs/require-tsconfig-include": typeAware
+        ? ruleSeverity("antelopejs/require-tsconfig-include")
+        : "off",
+      "antelopejs/require-tsconfig-types": typeAware
+        ? ruleSeverity("antelopejs/require-tsconfig-types")
+        : "off",
     },
     overrides: [
       {
@@ -308,7 +324,7 @@ function importSortingPreset() {
   });
 }
 
-/** The shared AntelopeJS preset. Every enabled rule fails CI. */
+/** The shared AntelopeJS preset. Every enabled rule fails CI except an anti-slop or antelopejs rule still in its 7-day warning, which reports as a warning until its promotion. */
 export function antelopePreset(options: AntelopePresetOptions = {}) {
   let thresholds = DEFAULT_COMPLEXITY_THRESHOLDS;
   if (
