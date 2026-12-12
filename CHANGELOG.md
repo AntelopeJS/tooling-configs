@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.11.8
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.7...v0.11.8)
+
+### 🩹 Fixes
+
+- **guardrails:** Skip fixture manifests in the dependency range checks ([#634](https://github.com/AntelopeJS/tooling-configs/pull/634))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.7
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.6...v0.11.7)
