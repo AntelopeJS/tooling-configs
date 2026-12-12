@@ -28,6 +28,7 @@
   "src/garden/ci-health.test.ts": 0,
   "src/garden/conformance.test.ts": 0.1,
   "src/garden/conformance-renovate.test.ts": 0,
+  "src/garden/conformance-ci-caller.test.ts": 0,
   "src/garden/flaky-tests.test.ts": 0,
   "src/garden/garden.test.ts": 0.1,
   "src/garden/governance-evidence.test.ts": 0,
