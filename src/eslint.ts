@@ -4,6 +4,11 @@ import type { Plugin } from "@oxlint/plugins";
 import antiSlopPlugin from "./oxc/anti-slop/index.ts";
 import guardrailsPlugin from "./oxc/guardrails/index.ts";
 import { TEST_FILE_GLOBS } from "./oxc/guardrails/shared.ts";
+import {
+  atRolloutSeverity,
+  isRolloutRule,
+  ruleSeverity,
+} from "./oxc/rollout.ts";
 import { TYPE_AWARE_RULES, typeAwareRuleSetting } from "./type-aware-rules.ts";
 
 /** The rule map `overrideRules` accepts, derived so no transitive type is named. */
@@ -163,10 +168,10 @@ export function antelopeNuxtConfig(
       antelopejs,
       "anti-slop": eslintPlugin(antiSlopPlugin),
     },
-    rules: {
-      "antelopejs/no-comments": "error",
-      "anti-slop/require-safety-comment-for-type-assertion": "error",
-    },
+    rules: atRolloutSeverity(
+      "antelopejs/no-comments",
+      "anti-slop/require-safety-comment-for-type-assertion",
+    ),
   });
   if (options.typeAware !== undefined) {
     composer.append({
@@ -186,8 +191,10 @@ export function antelopeNuxtConfig(
             typeAwareRuleSetting(rule),
           ]),
         ),
-        "antelopejs/no-unsafe-object-assign": "error",
-        "antelopejs/require-tsconfig-include": "error",
+        ...atRolloutSeverity(
+          "antelopejs/no-unsafe-object-assign",
+          "antelopejs/require-tsconfig-include",
+        ),
       },
     });
   }
@@ -198,6 +205,8 @@ export function antelopeNuxtConfig(
       for (const [name, original] of Object.entries(rules)) {
         const rule = overrides[name] === undefined ? original : overrides[name];
         if (rule === null) delete rules[name];
+        else if (isRolloutRule(name) && ruleSeverity(name) === "warn")
+          rules[name] = rule;
         else if (rule === "warn" || rule === 1) rules[name] = "error";
         else if (Array.isArray(rule) && (rule[0] === "warn" || rule[0] === 1)) {
           rules[name] = ["error", ...rule.slice(1)];
