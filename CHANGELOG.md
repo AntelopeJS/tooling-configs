@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.11.9
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.8...v0.11.9)
+
+### 🚀 Enhancements
+
+- **checks:** Move the registry steps to a nightly registry:drift run and open the oxlint/oxfmt peer ranges ([#636](https://github.com/AntelopeJS/tooling-configs/pull/636))
+- **lint:** Warn on a new anti-slop or antelopejs rule for 7 days and list its breakers nightly ([#638](https://github.com/AntelopeJS/tooling-configs/pull/638))
+- **checks:** Report and rewrite a -next pin left after its stable release (ANT-4220) ([#639](https://github.com/AntelopeJS/tooling-configs/pull/639))
+
+### 🩹 Fixes
+
+- **garden:** Accept the preset repository's own renovate.json5 in conformance (ANT-4229) ([#635](https://github.com/AntelopeJS/tooling-configs/pull/635))
+- **garden:** Exempt .github from the ci-node caller conformance check ([#637](https://github.com/AntelopeJS/tooling-configs/pull/637))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.8
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.7...v0.11.8)
