@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { flakyTests } from "./checks/flaky-tests.ts";
+import { flakyTests, flakyTestsSince } from "./checks/flaky-tests.ts";
 import {
   annotation,
   flakyAnnotation,
@@ -254,4 +254,53 @@ test("the evidence lists only the 10 newest runs beside the full count and reads
   assert.ok(only.evidence.includes(runUrl(10)));
   assert.ok(!only.evidence.includes(runUrl(11)));
   assert.ok(api.queries.every(({ query }) => query.includes("checkType: ALL")));
+});
+
+test("a run created before the cutoff of a finding key no longer reports it, and a run at or after it, another test or another repository still does, so a check that ignores the cutoff, drops the whole test or compares the wrong way fails", async () => {
+  const api = new FakeApi()
+    .org([{ name: "mongodb" }])
+    .mergeQueue(
+      "mongodb",
+      [queueRun(1, 11, 100), queueRun(2, 12, 50), queueRun(3, 13, 10)],
+      {
+        11: [
+          {
+            id: 101,
+            annotations: [
+              flakyAnnotation("mongodb", "src/a.test.ts"),
+              flakyAnnotation("mongodb", "src/b.test.ts"),
+              flakyAnnotation("mongodb", "src/c.test.ts"),
+            ],
+          },
+        ],
+        12: [
+          {
+            id: 102,
+            annotations: [flakyAnnotation("mongodb", "src/a.test.ts")],
+          },
+        ],
+        13: [
+          {
+            id: 103,
+            annotations: [flakyAnnotation("mongodb", "src/c.test.ts")],
+          },
+        ],
+      },
+    );
+  const at = (hoursAgo: number): number =>
+    api.now().getTime() - hoursAgo * 60 * 60 * 1000;
+  const check = flakyTestsSince(
+    new Map([
+      ["mongodb|flaky-tests|src/a.test.ts", at(50)],
+      ["mongodb|flaky-tests|src/b.test.ts", at(60)],
+      ["mongodb|flaky-tests|src/c.test.ts", at(20)],
+      ["other|flaky-tests|src/d.test.ts", at(0)],
+    ]),
+  );
+  const result = findings(await check.run(api.context()));
+  assert.deepEqual(
+    result.map(({ key }) => key),
+    ["mongodb|flaky-tests|src/a.test.ts", "mongodb|flaky-tests|src/c.test.ts"],
+  );
+  assert.match(result[0].evidence, /in 1 ci\.yml run\(s\).*runs\/2$/);
 });
