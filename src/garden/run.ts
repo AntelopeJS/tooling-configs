@@ -2,7 +2,7 @@ import type { GardenApi } from "./api.ts";
 import { aiApps } from "./checks/apps.ts";
 import { linkRot } from "./checks/artifacts.ts";
 import { ciDuration, redBranch } from "./checks/ci-health.ts";
-import { flakyTests } from "./checks/flaky-tests.ts";
+import { flakyTestsSince } from "./checks/flaky-tests.ts";
 import {
   applyPrunes,
   plannedPrunes,
@@ -32,30 +32,32 @@ import { PartialFailure, type Check } from "./check.ts";
 import { GardenContext } from "./context.ts";
 import type { Finding, Report, Skipped } from "./types.ts";
 
-const CHECKS: readonly Check[] = [
-  conformance,
-  deleteBranchOnMerge,
-  redBranch,
-  ciDuration,
-  advisories,
-  stuckRenovate,
-  governanceDrift,
-  repoAdmins,
-  branchGovernance,
-  orgChecksRuleset,
-  aiApps,
-  packageSize,
-  templateBehindLatest,
-  templateMembership,
-  staleRegistry,
-  templateCanary,
-  webBuild,
-  linkRot,
-  captureScenes,
-  lineEndings,
-  staleBranches,
-  flakyTests,
-];
+function checksFor(cutoffs: ReadonlyMap<string, number>): readonly Check[] {
+  return [
+    conformance,
+    deleteBranchOnMerge,
+    redBranch,
+    ciDuration,
+    advisories,
+    stuckRenovate,
+    governanceDrift,
+    repoAdmins,
+    branchGovernance,
+    orgChecksRuleset,
+    aiApps,
+    packageSize,
+    templateBehindLatest,
+    templateMembership,
+    staleRegistry,
+    templateCanary,
+    webBuild,
+    linkRot,
+    captureScenes,
+    lineEndings,
+    staleBranches,
+    flakyTestsSince(cutoffs),
+  ];
+}
 
 export interface Outcome {
   report: Report;
@@ -73,6 +75,8 @@ export interface GardenOptions {
   /** Deletes the branches the stale-branches check lists. */
   applyPrunes?: boolean;
   checks?: readonly Check[];
+  /** Finding key to the ISO time a Done task closed it: a flaky run created before it no longer reports that finding. */
+  cutoffs?: ReadonlyMap<string, number>;
 }
 
 /** Runs every check, plans the prunes, and applies the writes only when asked. */
@@ -84,7 +88,8 @@ export async function garden(
   const found: Finding[] = [];
   const skipped: Skipped[] = [];
   const failures: Skipped[] = [];
-  for (const check of options.checks ?? CHECKS) {
+  for (const check of options.checks ??
+    checksFor(options.cutoffs ?? new Map())) {
     try {
       const result = await check.run(context);
       if (result.kind === "findings") found.push(...result.findings);

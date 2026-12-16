@@ -21,22 +21,25 @@ function testOf(repo: GardenRepo, message: string): string {
 
 async function flaky(
   context: GardenContext,
+  cutoffs: ReadonlyMap<string, number>,
   repo: GardenRepo,
 ): Promise<Finding[]> {
   const since = context.api.now().getTime() - WINDOW_DAYS * DAY;
   const runs = await context.mergeQueueRuns(repo, WORKFLOW, since);
   if (runs === undefined) return [];
   const recent = runs.flatMap(({ checkSuiteNodeId: suite, createdAt, url }) =>
-    suite === undefined || createdAt < since ? [] : [{ suite, url }],
+    suite === undefined || createdAt < since ? [] : [{ suite, url, createdAt }],
   );
   const notes = await context.suiteAnnotations(
     recent.map(({ suite }) => suite),
   );
   const urls = new Map<string, Set<string>>();
-  for (const { suite, url } of recent)
+  for (const { suite, url, createdAt } of recent)
     for (const note of notes.get(suite) ?? []) {
       if (note.level !== "warning" || note.title !== TITLE) continue;
       const name = testOf(repo, note.message);
+      const cutoff = cutoffs.get([repo.name, "flaky-tests", name].join("|"));
+      if (cutoff !== undefined && createdAt < cutoff) continue;
       const seen = urls.get(name) ?? new Set<string>();
       seen.add(url);
       urls.set(name, seen);
@@ -55,11 +58,19 @@ async function flaky(
  * Flags each test that passed only on its merge-queue retry in a `ci.yml` run of the last 14 days. ci-node.yml writes
  * one warning annotation titled `Flaky test` per such test on a check run of the run's check suite; the check lists the
  * merge-queue runs once, reads annotations only of check runs that carry some, and groups them by test, one finding per
- * repository and test however many runs or check runs name it, its evidence listing the 10 newest runs.
+ * repository and test however many runs or check runs name it, its evidence listing the 10 newest runs. A run created
+ * before the cutoff `flakyTestsSince` holds for a finding's key, the merge or Done time of the task that closed it, is ignored.
  */
-export const flakyTests: Check = {
-  id: "flaky-tests",
-  async run(context) {
-    return perRepo(await context.scope(), (repo) => flaky(context, repo));
-  },
-};
+export function flakyTestsSince(cutoffs: ReadonlyMap<string, number>): Check {
+  return {
+    id: "flaky-tests",
+    async run(context) {
+      return perRepo(await context.scope(), (repo) =>
+        flaky(context, cutoffs, repo),
+      );
+    },
+  };
+}
+
+/** The check with no cutoff. */
+export const flakyTests: Check = flakyTestsSince(new Map());
