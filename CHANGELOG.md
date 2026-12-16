@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.11.10
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.9...v0.11.10)
+
+### 🩹 Fixes
+
+- **deps:** Update dependency @antelopejs/interface-dms to ~0.21.0 ([#640](https://github.com/AntelopeJS/tooling-configs/pull/640))
+- **garden:** Ignore flaky runs created before the fix of the same key (ANT-4302) ([#641](https://github.com/AntelopeJS/tooling-configs/pull/641))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.9
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.8...v0.11.9)
