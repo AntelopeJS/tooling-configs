@@ -325,6 +325,20 @@ export function stepsOf(script: string): Step[] {
   return lines(script).flatMap(lineSteps);
 }
 
+const SHELLS = new Set(["bash", "sh"]);
+
+/** The shell files a script's command lines run, as written: a command named `*.sh` (`scripts/test.sh`, `./test.sh`), or the `*.sh` file `bash` or `sh` runs. */
+export function shellFiles(script: string): string[] {
+  return lines(script).flatMap((line) => {
+    const [head, ...args] = unwrapped(line);
+    const file =
+      head !== undefined && SHELLS.has(head)
+        ? args.find((arg) => !arg.startsWith("-"))
+        : head;
+    return file?.endsWith(".sh") ? [file] : [];
+  });
+}
+
 /** The script cut at its separators, which stay in the list, so joining the parts gives the script back; {@link commandSteps} reads each part. */
 export function commandParts(script: string): string[] {
   return script.split(new RegExp(`(${SEPARATORS.source})`, "u"));

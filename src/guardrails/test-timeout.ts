@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { lt, minVersion, valid, validRange } from "semver";
 
 import { TEST_TIMEOUT_MS } from "../test-timeout.ts";
@@ -9,6 +9,7 @@ import { type Manifest, parseManifest, serializeManifest } from "./package.ts";
 import {
   commandParts,
   commandSteps,
+  shellFiles,
   stepsOf,
   type Step,
 } from "./script-steps.ts";
@@ -135,14 +136,10 @@ export function testTimeoutArtifacts(root: string): PlannedArtifact[] {
   });
 }
 
-function finding(
-  manifest: string,
-  script: string,
-  step: TestStep,
-): string | undefined {
+function finding(source: string, step: TestStep): string | undefined {
   const timeout = timeoutOf(step);
   if (timeout === WANTED) return undefined;
-  const where = `${manifest} script "${script}" runs ${step.runner}`;
+  const where = `${source} runs ${step.runner}`;
   return timeout === undefined
     ? `${where} without --timeout, so it runs on mocha's 2000 ms default or a .mocharc limit; add --timeout ${WANTED}, the shared CI test timeout.`
     : `${where} with its own --timeout ${timeout}; set --timeout ${WANTED}, the shared CI test timeout.`;
@@ -158,13 +155,32 @@ function manifestFindings(root: string, directory: string): string[] {
   } catch {
     return [];
   }
-  return Object.entries(scripts).flatMap(([script, text]) =>
-    stepsOf(text).flatMap((step) => {
-      if (step.kind !== "test") return [];
-      const found = finding(manifest, script, step);
-      return found === undefined ? [] : [found];
-    }),
-  );
+  return Object.entries(scripts).flatMap(([script, text]) => [
+    ...testFindings(`${manifest} script "${script}"`, text),
+    ...shellFiles(text).flatMap((file) =>
+      shellFindings(root, posix.join(directory, file)),
+    ),
+  ]);
+}
+
+function testFindings(source: string, text: string): string[] {
+  return stepsOf(text).flatMap((step) => {
+    if (step.kind !== "test") return [];
+    const found = finding(source, step);
+    return found === undefined ? [] : [found];
+  });
+}
+
+/** The findings of each non-comment line of the shell file at `path`, named `<path>:<line>`; none when the repository has no such file. */
+function shellFindings(root: string, path: string): string[] {
+  if (!existsSync(join(root, path))) return [];
+  return readFileSync(join(root, path), "utf8")
+    .split(/\r?\n/u)
+    .flatMap((line, index) =>
+      line.trimStart().startsWith("#")
+        ? []
+        : testFindings(`${path}:${index + 1}`, line),
+    );
 }
 
 /** The first `@antelopejs/core` whose `ajs module test` accepts `--timeout`: 1.23.0 rejects it as an unknown option. */
@@ -258,13 +274,17 @@ export function checkTimeoutCore(root: string): string[] {
   });
 }
 
-/** Every `ajs module test` and `mocha` run in the scripts of the root package and the workspace members must pass `--timeout` with the shared {@link TEST_TIMEOUT_MS}. Under `check` a run without it is an error; otherwise it is a `Note:` advisory. */
+/** Every `ajs module test` and `mocha` run in the scripts of the root package and the workspace members, and in the shell files those scripts run, must pass `--timeout` with the shared {@link TEST_TIMEOUT_MS}. Under `check` a run without it is an error; otherwise it is a `Note:` advisory. */
 export function checkTestTimeouts(root: string, check: boolean) {
   if (!existsSync(join(root, "package.json")))
     return { errors: [], advisories: [] };
-  const findings = ["", ...workspaceDirectories(root)].flatMap((directory) =>
-    manifestFindings(root, directory),
-  );
+  const findings = [
+    ...new Set(
+      ["", ...workspaceDirectories(root)].flatMap((directory) =>
+        manifestFindings(root, directory),
+      ),
+    ),
+  ];
   return {
     errors: check ? findings : [],
     advisories: check ? [] : findings.map((note) => `Note: ${note}`),

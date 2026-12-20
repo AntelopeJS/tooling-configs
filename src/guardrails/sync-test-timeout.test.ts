@@ -97,6 +97,23 @@ test("a workspace member's hand-set limit fails under its own path, as dms-media
   ]);
 });
 
+test("a run in a shell file the test script runs fails under its file and line, and passes with the shared timeout; a check that reads only package.json, or the file's comments too, gets these wrong", (t) => {
+  const root = testRepo(t);
+  withScripts(root, { test: "scripts/test.sh" });
+  const script = (run: string) =>
+    put(
+      root,
+      "scripts/test.sh",
+      `#!/usr/bin/env bash\nset -euo pipefail\n# ajs module test . runs every suite\n${run}\n`,
+    );
+  script("ajs module test .");
+  assert.deepEqual(checkTestTimeouts(root, true).errors, [
+    `scripts/test.sh:4 runs ajs module test without --timeout, so it runs on mocha's 2000 ms default or a .mocharc limit; add --timeout 30000, the shared CI test timeout.`,
+  ]);
+  script("ajs module test . --timeout 30000");
+  assert.deepEqual(checkTestTimeouts(root, true).errors, []);
+});
+
 test("sync puts each run the check reads on the shared timeout and keeps the rest of the script; a rewrite that only appends the flag, or edits one runner's flags, leaves these failing", (t) => {
   const scripts = {
     "dms-database": [
