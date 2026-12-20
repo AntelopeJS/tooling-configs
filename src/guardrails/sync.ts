@@ -103,6 +103,9 @@ interface ManagedArtifact {
   mode?: number;
 }
 
+/** The cloud session setup script. The template profile writes it only in the template source: a scaffold ships without `.agents/`. */
+const AGENTS_SETUP = ".agents/setup";
+
 const LEGACY_COMMENT_INSTRUCTION =
   "- Explain non-obvious constraints and decisions in comments; avoid restating the code. Document public contracts with TSDoc.";
 
@@ -193,8 +196,8 @@ export const MANAGED_ARTIFACTS: readonly ManagedArtifact[] = [
     desired: () => ({ content: "24\n", notes: [] }),
   },
   {
-    path: ".agents/setup",
-    profiles: ["full"],
+    path: AGENTS_SETUP,
+    profiles: ["full", "template"],
     desired: () => ({ content: SETUP_SCRIPT, notes: [] }),
     mode: 0o755,
   },
@@ -259,6 +262,8 @@ function planSync(
   for (const artifact of MANAGED_ARTIFACTS) {
     if (!artifact.profiles.includes(context.profile)) continue;
     if (artifact.path === CI_PATH && !context.managesCi) continue;
+    if (artifact.path === AGENTS_SETUP && context.ci.template === "scaffold")
+      continue;
     try {
       const desired = artifact.desired(current.get(artifact.path), context);
       const { content, notes } = desired;
