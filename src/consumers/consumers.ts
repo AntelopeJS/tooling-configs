@@ -50,8 +50,14 @@ const CREDENTIALS = [
   "-c",
   "credential.helper=",
   "-c",
-  "credential.helper=!gh auth git-credential",
+  "credential.helper=!f() { echo username=x-access-token; echo password=$GH_TOKEN; }; f",
 ];
+
+/** The arguments and environment git reaches GitHub with: those of `CREDENTIALS` and the token. */
+interface GitCredentials {
+  args: string[];
+  env: NodeJS.ProcessEnv;
+}
 
 const QUERY =
   "query($endCursor: String, $org: String!, $manifest: String!) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) { ... on Blob { text } } } } } }";
@@ -326,24 +332,43 @@ export async function packTarball(root: string): Promise<string> {
   return join(destination, tarball);
 }
 
-async function checkout(dir: string, name: string): Promise<CommandResult> {
+/**
+ * gh's token, `GH_TOKEN` or `GITHUB_TOKEN` when set, read once and handed to git through a helper that runs neither gh
+ * nor git. git passes its `-c` settings on to every process it starts, so a helper that runs gh, whose own token comes
+ * from git as in an Amp orb, would run itself again without end. Without a token git keeps its own config.
+ */
+async function gitCredentials(): Promise<GitCredentials> {
+  const result = await run("gh", ["auth", "token"], process.cwd());
+  const token = result.stdout.trim();
+  return result.status === 0 && token
+    ? { args: CREDENTIALS, env: { GH_TOKEN: token } }
+    : { args: [], env: {} };
+}
+
+async function checkout(
+  dir: string,
+  name: string,
+  credentials: GitCredentials,
+): Promise<CommandResult> {
   const url = `https://github.com/${ORG}/${name}.git`;
+  const { args: auth, env } = credentials;
   if (!existsSync(join(dir, ".git"))) {
     mkdirSync(dirname(dir), { recursive: true });
     return run(
       "git",
-      [...CREDENTIALS, "clone", "--depth", "1", "--quiet", url, dir],
+      [...auth, "clone", "--depth", "1", "--quiet", url, dir],
       dirname(dir),
+      env,
     );
   }
   const steps = [
-    [...CREDENTIALS, "fetch", "--depth", "1", "--quiet", "origin", "HEAD"],
+    [...auth, "fetch", "--depth", "1", "--quiet", "origin", "HEAD"],
     ["reset", "--hard", "--quiet", "FETCH_HEAD"],
     ["clean", "-ffdxq"],
   ];
   let result: CommandResult = { status: 0, stdout: "", output: "" };
   for (const args of steps) {
-    result = await run("git", args, dir);
+    result = await run("git", args, dir, env);
     if (result.status !== 0) break;
   }
   return result;
@@ -428,9 +453,10 @@ async function checkConsumer(
   dir: string,
   tarball: string,
   mode: ConsumerMode,
+  credentials: GitCredentials,
 ): Promise<Verdict> {
   const consumerRun = CONSUMER_RUNS[mode];
-  const cloned = await checkout(dir, repo);
+  const cloned = await checkout(dir, repo, credentials);
   if (cloned.status !== 0)
     return { repo, kind: "checkout failed", output: cloned.output };
   const lost = consumerRun.checksRequiredContexts
@@ -472,11 +498,14 @@ export async function checkConsumers(
   tarball: string,
   mode: ConsumerMode,
 ): Promise<Verdict[]> {
+  const credentials = await gitCredentials();
   const verdicts: Verdict[] = [];
   const queue = [...consumers];
   const worker = async () => {
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-      verdicts.push(await checkConsumer(next, join(dir, next), tarball, mode));
+      verdicts.push(
+        await checkConsumer(next, join(dir, next), tarball, mode, credentials),
+      );
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
