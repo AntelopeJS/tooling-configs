@@ -8,6 +8,7 @@ import type { JsonValue } from "../garden/json.ts";
 import { commit, put, testRepo } from "../guardrails/helpers/test-repo.ts";
 import type { warningRules } from "../oxc/rollout.ts";
 import {
+  checkConsumers,
   enclosingNodeModules,
   ownRegistryVerdict,
   parseConsumers,
@@ -15,6 +16,7 @@ import {
   rolloutLines,
   type Verdict,
 } from "./consumers.ts";
+import { fakeGitHub, orbMachine } from "./helpers/orb.ts";
 
 function node(name: string, packageJson: string | null): JsonValue {
   return {
@@ -143,6 +145,40 @@ test("enclosingNodeModules finds the nearest node_modules in the checkout dir or
   mkdirSync(join(dir, "node_modules"));
   assert.equal(enclosingNodeModules(dir), join(dir, "node_modules"));
 });
+
+const POSIX_GH = {
+  skip:
+    process.platform === "win32" &&
+    "the stand-in gh is a shell script, which Node cannot spawn on Windows",
+};
+
+for (const { machine, ghLogin, ghToken, ghOffline, password } of [
+  { machine: "gh has no login", password: "orb-token" },
+  { machine: "gh gets no token", ghOffline: true, password: "orb-token" },
+  { machine: "gh is logged in", ghLogin: "gh-token", password: "gh-token" },
+  { machine: "GH_TOKEN is set", ghToken: "env-token", password: "env-token" },
+]) {
+  test(
+    `checkConsumers reaches GitHub with one gh run at most when ${machine} and the global git config has its own helper, which a credential helper that runs gh, whose git re-enters it, would not`,
+    POSIX_GH,
+    async (t) => {
+      const { port, seen } = await fakeGitHub(t, {
+        challenge: true,
+        holdMs: 0,
+      });
+      const { dir, ghCalls } = orbMachine(t, port, {
+        ghLogin,
+        ghToken,
+        ghOffline,
+      });
+      await checkConsumers(["alpha"], dir, "unused.tgz", "registry");
+      assert.deepEqual(
+        { ghRunsAtMostOne: ghCalls() <= 1, passwords: seen.passwords },
+        { ghRunsAtMostOne: true, passwords: [password] },
+      );
+    },
+  );
+}
 
 type WarningRule = ReturnType<typeof warningRules>[number];
 
