@@ -7,12 +7,14 @@ import { fileURLToPath } from "node:url";
 import { runCliAsync } from "../guardrails/cli.ts";
 import { warningRules } from "../oxc/rollout.ts";
 import {
+  CONCURRENCY_ENV,
   type ConsumerMode,
   checkConsumers,
   discoverConsumers,
   enclosingNodeModules,
   ownRegistryVerdict,
   packTarball,
+  parseConcurrency,
   reportLines,
   rolloutLines,
 } from "./consumers.ts";
@@ -32,8 +34,12 @@ async function checkAllConsumers(): Promise<number> {
       rollout: { type: "boolean", default: false },
       dir: { type: "string", default: defaultDirectory() },
       repo: { type: "string", multiple: true, default: [] },
+      concurrency: { type: "string" },
     },
   });
+  const concurrency = parseConcurrency(
+    values.concurrency ?? process.env[CONCURRENCY_ENV],
+  );
   if (values.registry && values.rollout)
     throw new Error("--registry and --rollout cannot run together.");
   if (values.rollout && !warningRules().length) return 0;
@@ -64,7 +70,7 @@ async function checkAllConsumers(): Promise<number> {
   let verdicts;
   try {
     const tarball = await packTarball(root);
-    verdicts = await checkConsumers(consumers, dir, tarball, mode);
+    verdicts = await checkConsumers(consumers, dir, tarball, mode, concurrency);
     if (mode === "registry")
       verdicts.unshift(await ownRegistryVerdict("tooling-configs", root));
     rmSync(dirname(tarball), { recursive: true, force: true });

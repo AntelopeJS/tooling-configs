@@ -11,6 +11,7 @@ import {
   checkConsumers,
   enclosingNodeModules,
   ownRegistryVerdict,
+  parseConcurrency,
   parseConsumers,
   reportLines,
   rolloutLines,
@@ -171,7 +172,7 @@ for (const { machine, ghLogin, ghToken, ghOffline, password } of [
         ghToken,
         ghOffline,
       });
-      await checkConsumers(["alpha"], dir, "unused.tgz", "registry");
+      await checkConsumers(["alpha"], dir, "unused.tgz", "registry", 1);
       assert.deepEqual(
         { ghRunsAtMostOne: ghCalls() <= 1, passwords: seen.passwords },
         { ghRunsAtMostOne: true, passwords: [password] },
@@ -179,6 +180,42 @@ for (const { machine, ghLogin, ghToken, ghOffline, password } of [
     },
   );
 }
+
+test(
+  "checkConsumers checks as many consumers at once as its concurrency and no more, which a fixed pool or one at a time would not",
+  POSIX_GH,
+  async (t) => {
+    const { port, seen } = await fakeGitHub(t, {
+      challenge: false,
+      holdMs: 300,
+    });
+    const { dir } = orbMachine(t, port, { ghToken: "env-token" });
+    const verdicts = await checkConsumers(
+      ["a", "b", "c", "d", "e"],
+      dir,
+      "unused.tgz",
+      "registry",
+      2,
+    );
+    assert.deepEqual(
+      { checked: verdicts.length, maxActive: seen.maxActive },
+      { checked: 5, maxActive: 2 },
+    );
+  },
+);
+
+test("parseConcurrency is 1 when unset, so one install at a time fits an Amp orb, and takes a positive integer, which the former fixed 4 or a fraction would not", () => {
+  assert.deepEqual(
+    [parseConcurrency(undefined), parseConcurrency("3")],
+    [1, 3],
+  );
+  for (const value of ["0", "-1", "2.5", "two", ""])
+    assert.throws(
+      () => parseConcurrency(value),
+      /positive integer/u,
+      JSON.stringify(value),
+    );
+});
 
 type WarningRule = ReturnType<typeof warningRules>[number];
 

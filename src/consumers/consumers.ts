@@ -44,7 +44,22 @@ import {
 
 const PACKAGE = "@antelopejs/tooling-configs";
 const ORG = "AntelopeJS";
-const CONCURRENCY = 4;
+/** The environment variable that sets how many consumers a run checks at once when `--concurrency` is not given. */
+export const CONCURRENCY_ENV = "ANTELOPEJS_CONSUMERS_CONCURRENCY";
+
+/**
+ * How many consumers a run checks at once, from `--concurrency` or {@link CONCURRENCY_ENV}: 1 when unset, since four
+ * DMS installs at once run an Amp orb out of memory and one at a time finishes there. Throws for anything but a
+ * positive integer.
+ */
+export function parseConcurrency(value: string | undefined): number {
+  if (value === undefined) return 1;
+  if (!/^[1-9]\d*$/u.test(value))
+    throw new Error(
+      `The concurrency must be a positive integer, not ${JSON.stringify(value)}.`,
+    );
+  return Number(value);
+}
 const CHECKED_SCRIPTS = new Set(["checks:prepare", "typecheck", "lint"]);
 const CREDENTIALS = [
   "-c",
@@ -491,12 +506,13 @@ export async function ownRegistryVerdict(
     : { repo, kind: "clean" };
 }
 
-/** Checks every consumer against the tarball in the `mode` run, `CONCURRENCY` at a time, with each checkout under `dir` named for its repo. */
+/** Checks every consumer against the tarball in the `mode` run, `concurrency` at a time, with each checkout under `dir` named for its repo. */
 export async function checkConsumers(
   consumers: string[],
   dir: string,
   tarball: string,
   mode: ConsumerMode,
+  concurrency: number,
 ): Promise<Verdict[]> {
   const credentials = await gitCredentials();
   const verdicts: Verdict[] = [];
@@ -508,6 +524,6 @@ export async function checkConsumers(
       );
     }
   };
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  await Promise.all(Array.from({ length: concurrency }, worker));
   return verdicts.toSorted((a, b) => a.repo.localeCompare(b.repo));
 }
