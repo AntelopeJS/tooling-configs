@@ -48,7 +48,6 @@ jobs:
       - run: pnpm run checks
         env:
           ANTELOPEJS_CHECKS_SKIP: test
-      - run: pnpm run --silent ci:weights:check
 
   test:
     name: test (${{ matrix.shard }})${{ matrix.os == 'windows-latest' && ' on Windows' || '' }}

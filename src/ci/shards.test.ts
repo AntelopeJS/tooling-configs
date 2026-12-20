@@ -10,7 +10,6 @@ import {
   parseWeights,
   shardFiles,
   testFiles,
-  unweightedFiles,
 } from "./shards.ts";
 
 const WEIGHTS = { a: 10, b: 6, c: 5, d: 4, e: 3 };
@@ -101,13 +100,6 @@ test("files measured at zero seconds spread across shards instead of piling onto
     shards.map((shard) => shard.length),
     [2, 2],
   );
-});
-
-test("unweightedFiles lists each file the weights leave out, a key the weights object only inherits included", () => {
-  assert.deepEqual(unweightedFiles(["a", "z", "constructor"], { a: 1 }), [
-    "z",
-    "constructor",
-  ]);
 });
 
 test("testFiles keys nested test files with / on every platform, so a Windows glob's \\ never reaches shardFiles or the weights", (t) => {

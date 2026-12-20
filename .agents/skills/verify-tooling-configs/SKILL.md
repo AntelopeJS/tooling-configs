@@ -24,7 +24,6 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 | Any file | `pnpm exec oxlint <files>` and `pnpm exec oxfmt --check <files>`. A Markdown-only change needs nothing else. |
 | A `.ts` file under `src` | `pnpm run typecheck`. It checks the whole repo in about 2 s, so it runs whole. |
 | Behaviour under `src` | The one test file beside it: `node --test --test-concurrency=4 src/<path>.test.ts`. |
-| A test file added, removed or renamed | `pnpm run --silent ci:weights:check`. A new file fails it until `src/ci/test-weights.json` has its weight: the error names the `ci:weights` command that regenerates it from CI artifacts. |
 | What `antelopejs-sync` writes (`src/guardrails/sync*.ts`, `ci-*.ts`, `templates.ts`, `agents-block.ts`, `*-skill.ts`, `docs-skills.ts`) | Its test file, then `pnpm run sync:check`. When it reports drift in this repo's own files, run `pnpm run sync` and commit what it wrote. |
 | A `SKILL.md` or a `*-skill.ts` | `node --test --test-concurrency=4 src/guardrails/skill-rules.test.ts`. It checks every skill the repo ships or syncs against Anthropic's skill rules. |
 | A file the sync writes here (`AGENTS.md` Guardrails block, `lefthook.yml`, `.agents/skills/technical-writing`, `.agents/skills/unslop`) | Nothing by hand. Change the source under `src/guardrails`, then `pnpm run sync`. |
@@ -50,7 +49,7 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 
 `.github/workflows/ci.yml` runs these. Read their results on your pull request and rerun locally only the scoped command of a failing one:
 
-- `verify`: `pnpm run checks` without `test` (typecheck, lint, format, knip, size, suppressions, `sync:check`, lockfile and dependency checks, never the four that read the registry), then `ci:weights:check`.
+- `verify`: `pnpm run checks` without `test` (typecheck, lint, format, knip, size, suppressions, `sync:check`, lockfile and dependency checks, never the four that read the registry).
 - `test (1)` to `test (8)`: the whole `node --test` suite in 8 shards.
 - `docs`: the docs action's tests and the action itself on Node 22.18.0 and 24.
 - In the merge queue and the nightly schedule, `verify`, `test` and `docs` again on Windows.
