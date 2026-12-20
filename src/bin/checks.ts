@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-import { CHECKS_SKIP_ENV, runChecks } from "../guardrails/checks.ts";
+import {
+  CHECKS_SKIP_ENV,
+  listChecks,
+  runChecks,
+} from "../guardrails/checks.ts";
 import { runCliAsync } from "../guardrails/cli.ts";
 import { repositoryRoot } from "../guardrails/files.ts";
 
@@ -14,10 +18,15 @@ const SIGNAL_EXIT = new Map<NodeJS.Signals, number>([
 runCliAsync(async () => {
   const { values } = parseArgs({
     options: {
+      list: { type: "boolean" },
       "no-services": { type: "boolean" },
       registry: { type: "boolean" },
     },
   });
+  if (values.list) {
+    process.stdout.write(listChecks(repositoryRoot()));
+    return 0;
+  }
   const controller = new AbortController();
   let exitCode = 1;
   for (const [name, code] of SIGNAL_EXIT)

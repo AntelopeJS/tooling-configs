@@ -238,21 +238,31 @@ export interface ChecksOptions {
   signal?: AbortSignal;
 }
 
+/** A step's report and its exit code: the script's exit status, 0 or 1 for a step `antelopejs-checks` runs itself, `undefined` when an abort kept it from running. */
+interface StepOutcome extends StepReport {
+  exit: number | undefined;
+}
+
 async function runSteps(
   root: string,
   manifest: ReturnType<typeof parseManifest>,
   steps: string[],
   signal: AbortSignal | undefined,
-): Promise<{ failures: string[]; notes: string[] }> {
+): Promise<{
+  failures: string[];
+  notes: string[];
+  exits: Map<string, number | undefined>;
+}> {
   const manager = packageManager(manifest);
-  const runStep = async (step: string): Promise<StepReport> => {
-    if (signal?.aborted) return { failure: "", notes: "" };
+  const runStep = async (step: string): Promise<StepOutcome> => {
+    if (signal?.aborted) return { failure: "", notes: "", exit: undefined };
     const own = OWN_STEPS.get(step);
     if (own) {
       const { failure, notes } = await own(root, signal);
       return {
         failure: failure && `[${step}]\n${failure}`,
         notes: notes && `[${step}]\n${notes}`,
+        exit: failure ? 1 : 0,
       };
     }
     const scripts = manifest.scripts;
@@ -260,6 +270,7 @@ async function runSteps(
       return {
         failure: `[${step}] Missing package.json script "${step}". Run antelopejs-sync.\n`,
         notes: "",
+        exit: 1,
       };
     const result = await runCommand(manager, ["run", step], {
       cwd: root,
@@ -269,16 +280,36 @@ async function runSteps(
     return {
       failure: result.status === 0 ? "" : `[${step}]\n${result.output}`,
       notes: "",
+      exit: result.status ?? 1,
     };
   };
-  const reports = new Map<string, StepReport>();
+  const reports = new Map<string, StepOutcome>();
   for (const phase of phases(root, steps))
     await Promise.all(
       phase.map(async (step) => reports.set(step, await runStep(step))),
     );
   const listed = (field: keyof StepReport) =>
     steps.flatMap((step) => reports.get(step)?.[field] || []);
-  return { failures: listed("failure"), notes: listed("notes") };
+  return {
+    failures: listed("failure"),
+    notes: listed("notes"),
+    exits: new Map(steps.map((step) => [step, reports.get(step)?.exit])),
+  };
+}
+
+/** One line per gate that ran, in step order: `gate <name>: pass (exit 0)`, or `gate <name>: fail (exit N)`. */
+function gateLines(
+  steps: readonly string[],
+  exits: ReadonlyMap<string, number | undefined>,
+): string {
+  return steps
+    .flatMap((step) => {
+      const exit = exits.get(step);
+      if (exit === undefined) return [];
+      return [`gate ${step}: ${exit === 0 ? "pass" : "fail"} (exit ${exit})`];
+    })
+    .map((line) => `${line}\n`)
+    .join("");
 }
 
 /** The optional package script run once before the steps, to build what several steps read, such as a workspace package's `dist`. */
@@ -297,17 +328,20 @@ async function prepare(
     signal,
   });
   const failure = result.status === 0 ? "" : `[${PREPARE}]\n${result.output}`;
+  const gate = failure
+    ? `gate ${PREPARE}: fail (exit ${result.status ?? 1})\n`
+    : "";
   if (signal?.aborted)
     return {
       failed: failure ? 1 : 0,
       interrupted: true,
-      output: `${failure}Checks interrupted by ${String(signal.reason)}.\n`,
+      output: `${failure}Checks interrupted by ${String(signal.reason)}.\n${gate}`,
     };
   if (failure)
     return {
       failed: 1,
       interrupted: false,
-      output: `${failure}Checks: 0 passed, 1 failed.\n`,
+      output: `${failure}Checks: 0 passed, 1 failed.\n${gate}`,
     };
   return undefined;
 }
@@ -319,6 +353,38 @@ function summary(
   skipped: number,
 ): string {
   return `${reported}Checks: ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ""}.\n`;
+}
+
+/**
+ * The `antelopejs-checks --list` text: a line per gate the repository at `root` has, in the order a run reports them,
+ * `<name>: <command>`, where the command is the package script `antelopejs-checks` runs, or built into it. `checks:prepare`
+ * comes first when the manifest has it, and a gate only the `--registry` run runs says so.
+ */
+export function listChecks(root: string): string {
+  const manifest = parseManifest(
+    readFileSync(join(root, "package.json"), "utf8"),
+  );
+  const manager = packageManager(manifest);
+  const scripts = manifest.scripts ?? {};
+  const script = (step: string) =>
+    Object.hasOwn(scripts, step) && scripts[step]
+      ? `${manager} run ${step} (${scripts[step]})`
+      : `missing package.json script "${step}"; run antelopejs-sync`;
+  const prepared = scripts[PREPARE]
+    ? [`${PREPARE}: ${script(PREPARE)}, before the gates`]
+    : [];
+  const gates = CHECK_STEPS.filter((step) => hasWork(root, step, manifest)).map(
+    (step) => {
+      const command = OWN_STEPS.has(step)
+        ? "built into antelopejs-checks"
+        : script(step);
+      const registry = REGISTRY_STEPS.includes(step)
+        ? ", in the --registry run only"
+        : "";
+      return `${step}: ${command}${registry}`;
+    },
+  );
+  return [...prepared, ...gates].map((line) => `${line}\n`).join("");
 }
 
 /**
@@ -376,10 +442,17 @@ export async function runChecks(root: string, options: ChecksOptions = {}) {
       : { failure: "", owned: false };
   let failures: string[] = [];
   let notes: string[] = [];
+  let exits = new Map<string, number | undefined>();
   let stopped = "";
   try {
     if (started.failure) failures = [`[services]\n${started.failure}`];
-    else ({ failures, notes } = await runSteps(root, manifest, steps, signal));
+    else
+      ({ failures, notes, exits } = await runSteps(
+        root,
+        manifest,
+        steps,
+        signal,
+      ));
   } finally {
     if (started.owned) stopped = await stopServices(root);
   }
@@ -387,11 +460,12 @@ export async function runChecks(root: string, options: ChecksOptions = {}) {
   if (stopped) failures.push(`[services]\n${stopped}`);
   const interrupted = signal?.aborted ?? false;
   const reported = [...notes, ...failures].join("\n");
+  const gates = gateLines(steps, exits);
   return {
     failed: failures.length,
     interrupted,
     output: interrupted
-      ? `${reported}Checks interrupted by ${String(signal?.reason)}.\n`
-      : summary(reported, failures.length, passed, skipped),
+      ? `${reported}Checks interrupted by ${String(signal?.reason)}.\n${gates}`
+      : `${summary(reported, failures.length, passed, skipped)}${gates}`,
   };
 }

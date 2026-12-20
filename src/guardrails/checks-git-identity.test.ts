@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { bin, put, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
 
 /** Every step backed by a package script, so only the steps `antelopejs-checks` runs itself decide the run. */
 const SCRIPT_STEPS =
@@ -39,7 +39,10 @@ test("a user.email in the repository's .git/config fails checks and names the fi
     result.stdout,
     /^\[git:identity\]\nThe repository's git config sets a commit identity[^\n]*\n {2}file:\.git\/config user\.email p@p\n/,
   );
-  assert.match(result.stdout, /Checks: 0 passed, 1 failed, 8 skipped\.\n$/);
+  assert.match(
+    report(result.stdout),
+    /Checks: 0 passed, 1 failed, 8 skipped\.\n$/,
+  );
 });
 
 test("a user.name in the shared config fails checks run from a linked worktree, caught by an implementation that reads <root>/.git/config as a file", (t) => {
@@ -83,5 +86,8 @@ test("an identity from the global config, the command line or the environment pa
     GIT_CONFIG_VALUE_0: "machine@example.invalid",
   });
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed, 8 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 1 passed, 0 failed, 8 skipped.\n",
+  );
 });

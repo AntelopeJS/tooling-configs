@@ -6,7 +6,7 @@ import {
   type StubModuleRelease,
   stubModuleRegistry,
 } from "./helpers/module-registry.ts";
-import { binAsync, put, testRepo } from "./helpers/test-repo.ts";
+import { binAsync, put, report, testRepo } from "./helpers/test-repo.ts";
 
 /** The other registry steps, so `lockfile:module-peers` alone decides the run. */
 const OTHER_STEPS = "dependency:ranges,readme:version,published:types";
@@ -82,7 +82,7 @@ test("a lockfile holding a renderer below the frontend range of the newest relea
   });
   assert.equal(result.status, 1, result.stdout);
   assert.equal(
-    result.stdout,
+    report(result.stdout),
     '[lockfile:module-peers]\npnpm-lock.yaml locks "@antelopejs/dms-frontend" at 0.11.4, outside ">=0.11.6 <0.12.0", the range @antelopejs/dms-assistant@0.2.6 (antelope.config.ts: ">=0.2.1 <0.3.0") declares in frontend-vue/package.json engines.\n  Set "@antelopejs/dms-frontend" in package.json to a version in ">=0.11.6 <0.12.0", then run `pnpm install`.\nChecks: 0 passed, 1 failed.\n',
   );
 });
@@ -252,7 +252,7 @@ test("locked versions inside every range pass, and a frontend-vue peerDependency
     },
   });
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
 });
 
 test("a package source whose package is not a string fails and names its line, caught by an implementation that skips a source it cannot read", async (t) => {
@@ -302,7 +302,7 @@ test("a root package.json interface range no range a configured module release d
   });
   assert.equal(clash.status, 1, clash.stdout);
   assert.equal(
-    clash.stdout,
+    report(clash.stdout),
     '[lockfile:module-peers]\n@antelopejs/interface-dms: package.json requires ">=0.17.0 <0.18.0" and @antelopejs/dms@0.23.0 (antelope.config.ts: ">=0.23.0 <0.24.0") requires "^0.16.0"; no copy satisfies both, so the project stops at boot with "Incompatible interface package resolution". Move one of them to a release whose range meets the other.\nChecks: 0 passed, 1 failed, 1 skipped.\n',
   );
   const met = await checks(t, project(), {

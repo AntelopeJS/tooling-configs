@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test, { type TestContext } from "node:test";
 
-import { bin, put, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
 
 /** Every step backed by a package script, so only the steps `antelopejs-checks` runs itself decide the run. */
 const SCRIPT_STEPS =
@@ -85,7 +85,10 @@ test("the same raise passes with a Budget-Raise trailer in a branch commit messa
   );
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 2 passed, 0 failed, 8 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 2 passed, 0 failed, 8 skipped.\n",
+  );
 });
 
 test("a Budget-Raise line with no reason does not excuse a raise, caught by an implementation that matches the key alone", (t) => {
@@ -193,5 +196,8 @@ test("a repository without the budgets file runs no budgets step, caught by an i
   const root = testRepo(t);
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed, 8 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 1 passed, 0 failed, 8 skipped.\n",
+  );
 });

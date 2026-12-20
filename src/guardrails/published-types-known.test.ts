@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { bin, put, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
 import { KNOWN_FAILURES_FILE, readKnownFailures } from "./known-failures.ts";
 import { shimInvocation } from "./run-command.ts";
 
@@ -72,7 +72,7 @@ test("a declared error in a dependency's declarations passes checks and is print
     result.stdout,
     /^\[published:types\]\npackage\.json: @fixture\/typed as a consumer installs it, checked by tsc with skipLibCheck off, errors guardrails\.published-types\.json declares as known:\nvendor-types\/index\.d\.ts\(1,\d+\): error TS2304: Cannot find name 'Missing'\.\n/,
   );
-  assert.match(result.stdout, /Checks: 1 passed, 0 failed\.\n$/);
+  assert.match(report(result.stdout), /Checks: 1 passed, 0 failed\.\n$/);
 });
 
 test("a declared error that no longer occurs fails checks and names the entry to remove, caught by an implementation that lets a stale entry pass", (t) => {

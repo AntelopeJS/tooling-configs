@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { bin, put, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
 
 /** Every step but `pnpm:release-age`, so it alone decides the run. */
 const OTHER_STEPS =
@@ -62,7 +62,7 @@ for (const [name, workspace, failure] of [
     const root = pnpmRepo(t, workspace);
     const result = checks(root);
     assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.equal(result.stdout, failed([failure]));
+    assert.equal(report(result.stdout), failed([failure]));
   });
 
 test("pnpm:release-age passes an age above one day beside other exclusions, where a step that demands exactly 1440 or an exclusion list of one entry fails a repository that waits longer", (t) => {
@@ -72,7 +72,10 @@ test("pnpm:release-age passes an age above one day beside other exclusions, wher
   );
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed, 9 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 1 passed, 0 failed, 9 skipped.\n",
+  );
 });
 
 test("pnpm:release-age fails a playground installed on its own without a pnpm-workspace.yaml, where a step that reads only the root file passes a playground pnpm installs without the root's settings", (t) => {
@@ -81,7 +84,7 @@ test("pnpm:release-age fails a playground installed on its own without a pnpm-wo
   const result = checks(root);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.equal(
-    result.stdout,
+    report(result.stdout),
     failed([
       "playground/pnpm-workspace.yaml is missing, so pnpm installs a release the day it is published.",
     ]),
@@ -92,7 +95,10 @@ test("pnpm:release-age does not run in an npm repository, where a step that runs
   const root = testRepo(t);
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 0 passed, 0 failed, 9 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 0 passed, 0 failed, 9 skipped.\n",
+  );
 });
 
 test("pnpm:release-age fails a nested package.json pinning a pnpm before 10.17.0 and names the file, where a step that reads only the root pin passes a frontend whose pnpm ignores minimumReleaseAge", (t) => {
@@ -115,7 +121,7 @@ test("pnpm:release-age fails a nested package.json pinning a pnpm before 10.17.0
   const result = checks(root);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.equal(
-    result.stdout,
+    report(result.stdout),
     failed(
       [
         "frontend-vue/package.json pins packageManager to pnpm@10.2.0, and pnpm before 10.17.0 installs a release the day it is published, whatever minimumReleaseAge says. Set packageManager in frontend-vue/package.json to pnpm@10.33.0.",

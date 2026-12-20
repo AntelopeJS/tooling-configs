@@ -4,7 +4,14 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { PACKAGE_ROOT, bin, put, read, testRepo } from "./helpers/test-repo.ts";
+import {
+  bin,
+  PACKAGE_ROOT,
+  put,
+  read,
+  report,
+  testRepo,
+} from "./helpers/test-repo.ts";
 
 const PASS = 'node -e "process.exit(0)"';
 
@@ -68,7 +75,7 @@ test("without checks:prepare, a typecheck that builds a workspace package runs b
   const root = workspace(t, {});
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
   assert.equal(builds(root), 1);
 });
 
@@ -76,7 +83,7 @@ test("checks:prepare builds the dist once before the steps start, so lint beside
   const root = workspace(t, { "checks:prepare": BUILD_INTERFACE });
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
   assert.equal(builds(root), 2, "checks:prepare once, typecheck's own once");
 });
 
@@ -90,7 +97,7 @@ test("a failing checks:prepare reports its output and runs no step", (t) => {
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 1);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[checks:prepare\]\n[\s\S]*prepare broke\nChecks: 0 passed, 1 failed\.\n$/,
   );
   assert.equal(existsSync(join(root, "typecheck.ran")), false);
@@ -134,7 +141,7 @@ test(
     });
     assert.equal(status, 143);
     assert.match(
-      stdout,
+      report(stdout),
       /^\[checks:prepare\]\n[\s\S]*Terminated by SIGTERM\nChecks interrupted by SIGTERM\.\n$/,
     );
     assert.equal(existsSync(join(root, "typecheck.ran")), false);
@@ -148,6 +155,9 @@ test("checks:prepare does not run when every step is skipped", (t) => {
       "typecheck,lint,format:check,knip,test,size,suppressions,sync:check,git:identity",
   });
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 0 passed, 0 failed, 9 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 0 passed, 0 failed, 9 skipped.\n",
+  );
   assert.equal(builds(root), 0);
 });

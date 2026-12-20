@@ -4,7 +4,13 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { PACKAGE_ROOT, bin, put, testRepo } from "./helpers/test-repo.ts";
+import {
+  bin,
+  PACKAGE_ROOT,
+  put,
+  report,
+  testRepo,
+} from "./helpers/test-repo.ts";
 
 const ALL_STEPS = [
   "typecheck",
@@ -65,7 +71,7 @@ test("two steps that each wait for the other's marker both finish, so the steps 
   });
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
 });
 
 test("the first and the last step run at the same time, so a bounded pool or per-pair batching is not enough", (t) => {
@@ -75,7 +81,7 @@ test("the first and the last step run at the same time, so a bounded pool or per
   });
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
 });
 
 test("test starts only after every other step finished, so its time limits never share the CPU with them", (t) => {
@@ -86,7 +92,7 @@ test("test starts only after every other step finished, so its time limits never
   });
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
 });
 
 test("suppressions starts only after lint finished, so a lint that regenerates the types a tsconfig extends never empties them under its oxlint run", (t) => {
@@ -97,7 +103,7 @@ test("suppressions starts only after lint finished, so a lint that regenerates t
   });
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
 });
 
 test("failures are listed in step order even when a later step fails first", (t) => {
@@ -108,7 +114,7 @@ test("failures are listed in step order even when a later step fails first", (t)
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 1);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[lint\]\n[\s\S]*lint\.marker failed\n\n\[knip\]\n[\s\S]*knip failed\nChecks: 7 passed, 2 failed\.\n$/,
   );
 });
