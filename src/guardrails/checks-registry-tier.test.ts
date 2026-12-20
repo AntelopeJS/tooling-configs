@@ -3,7 +3,14 @@ import { execFileSync } from "node:child_process";
 import test, { type TestContext } from "node:test";
 
 import { CHECK_STEPS, REGISTRY_STEPS } from "./checks.ts";
-import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
+import {
+  bin,
+  commit,
+  put,
+  read,
+  report,
+  testRepo,
+} from "./helpers/test-repo.ts";
 
 const OTHER_STEPS = CHECK_STEPS.filter(
   (step) => !REGISTRY_STEPS.includes(step),
@@ -50,7 +57,7 @@ test("a default run runs no registry step on any tier, for a pull request that c
     assert.equal(result.status, 0, label);
     assert.doesNotMatch(result.stdout, /\[readme:version\]/, label);
     assert.match(
-      result.stdout,
+      report(result.stdout),
       /^Checks: 0 passed, 0 failed, \d+ skipped\.\n$/,
       label,
     );
@@ -68,7 +75,11 @@ test("a registry run runs the registry steps and no other step on any tier, caug
     assert.equal(result.status, 1, label);
     assert.match(result.stdout, /^\[readme:version\]\nREADME\.md:2 /, label);
     assert.doesNotMatch(result.stdout, /\[lint\]/, label);
-    assert.match(result.stdout, /Checks: 0 passed, 1 failed\.\n$/, label);
+    assert.match(
+      report(result.stdout),
+      /Checks: 0 passed, 1 failed\.\n$/,
+      label,
+    );
   }
 });
 
@@ -80,5 +91,8 @@ test("a registry run counts a registry step named in ANTELOPEJS_CHECKS_SKIP as s
     { ANTELOPEJS_CHECKS_SKIP: "readme:version" },
   );
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 0 passed, 0 failed, 1 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 0 passed, 0 failed, 1 skipped.\n",
+  );
 });

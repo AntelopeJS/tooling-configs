@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CHECKS_SKIP_ENV } from "./checks.ts";
-import { bin, put, read, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, read, report, testRepo } from "./helpers/test-repo.ts";
 
 test("checks suppresses passing output, reports missing scripts, and continues after failures", (t) => {
   const root = testRepo(t);
@@ -26,7 +26,23 @@ test("checks suppresses passing output, reports missing scripts, and continues a
   assert.match(result.stdout, /later failure/);
   assert.doesNotMatch(result.stdout, /hidden success/);
   assert.match(result.stdout, /Missing package.json script "suppressions"/);
-  assert.match(result.stdout, /Checks: 5 passed, 4 failed\./);
+  assert.equal(
+    result.stdout.slice(result.stdout.indexOf("Checks: ")),
+    [
+      "Checks: 5 passed, 4 failed.",
+      "gate typecheck: pass (exit 0)",
+      "gate lint: fail (exit 2)",
+      "gate format:check: pass (exit 0)",
+      "gate knip: pass (exit 0)",
+      "gate test: pass (exit 0)",
+      "gate size: fail (exit 1)",
+      "gate suppressions: fail (exit 1)",
+      "gate sync:check: fail (exit 1)",
+      "gate git:identity: pass (exit 0)",
+      "",
+    ].join("\n"),
+    "the run ends with a line per gate in step order, with the script's own exit code",
+  );
   put(
     root,
     "package.json",
@@ -48,7 +64,7 @@ test("checks suppresses passing output, reports missing scripts, and continues a
   );
   const passing = bin(root, "checks");
   assert.equal(passing.status, 0);
-  assert.equal(passing.stdout, "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(passing.stdout), "Checks: 9 passed, 0 failed.\n");
   assert.equal(passing.stderr, "");
 });
 
@@ -94,7 +110,42 @@ test("ANTELOPEJS_CHECKS_SKIP leaves the named steps unrun and reports them as sk
     ANTELOPEJS_CHECKS_SKIP: " test , size ",
   });
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 7 passed, 0 failed, 2 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 7 passed, 0 failed, 2 skipped.\n",
+  );
+  assert.doesNotMatch(
+    result.stdout,
+    /^gate (test|size):/mu,
+    "a skipped step has no gate line, so none reads as passed",
+  );
+});
+
+test("checks --list names each gate the repository has with its command, built-in and registry-only gates marked, and runs none; a list of every known step or of names alone fails it", (t) => {
+  const root = stepsRepo(t, ALL_STEPS, { lint: "" });
+  put(
+    root,
+    "README.md",
+    '```ts\nexport default defineConfig({\n  modules: {\n    brevo: {\n      source: { type: "package", package: "@antelopejs/brevo", version: "~0.0.9" },\n    },\n  },\n});\n```\n',
+  );
+  const result = bin(root, "checks", ["--list"]);
+  assert.equal(result.status, 0, result.stdout);
+  assert.equal(
+    result.stdout,
+    [
+      `typecheck: npm run typecheck (node -e "console.error('typecheck ran');process.exit(1)")`,
+      `lint: missing package.json script "lint"; run antelopejs-sync`,
+      `format:check: npm run format:check (node -e "console.error('format:check ran');process.exit(1)")`,
+      `knip: npm run knip (node -e "console.error('knip ran');process.exit(1)")`,
+      `test: npm run test (node -e "console.error('test ran');process.exit(1)")`,
+      `size: npm run size (node -e "console.error('size ran');process.exit(1)")`,
+      `suppressions: npm run suppressions (node -e "console.error('suppressions ran');process.exit(1)")`,
+      `sync:check: npm run sync:check (node -e "console.error('sync:check ran');process.exit(1)")`,
+      "git:identity: built into antelopejs-checks",
+      "readme:version: built into antelopejs-checks, in the --registry run only",
+      "",
+    ].join("\n"),
+  );
 });
 
 test("ANTELOPEJS_CHECKS_SKIP still runs the steps it does not name", (t) => {
@@ -162,14 +213,17 @@ test("ci:gates is skipped and counted as skipped in a GitHub Actions run, where 
   const root = stepsRepo(t, [], FAILING_GATES);
   const result = bin(root, "checks", [], { GITHUB_ACTIONS: "true" });
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 9 passed, 0 failed, 1 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 9 passed, 0 failed, 1 skipped.\n",
+  );
 });
 
 test("a repository without a ci:gates script neither runs nor counts the step", (t) => {
   const root = stepsRepo(t, []);
   const result = bin(root, "checks", [], { GITHUB_ACTIONS: "" });
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
 });
 
 test("ci:gates runs after the other steps, so its builds never race them", (t) => {

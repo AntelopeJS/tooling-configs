@@ -155,6 +155,11 @@ export function binAsync(
   });
 }
 
+/** The output of a checks run without its `gate <name>: ...` lines: the reports and totals the other assertions read. */
+export function report(stdout: string): string {
+  return stdout.replace(/^gate .*\n/gmu, "");
+}
+
 export function read(root: string, path: string): string {
   return readFileSync(join(root, path), "utf8");
 }

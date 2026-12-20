@@ -8,7 +8,14 @@ import test, { type TestContext } from "node:test";
 import { publishedPorts } from "./services.ts";
 import { claimPort, closeServer } from "../lease/ports.ts";
 import { onPath, writeTool } from "./helpers/shell.ts";
-import { PACKAGE_ROOT, bin, put, read, testRepo } from "./helpers/test-repo.ts";
+import {
+  bin,
+  PACKAGE_ROOT,
+  put,
+  read,
+  report,
+  testRepo,
+} from "./helpers/test-repo.ts";
 
 const STEPS = [
   "typecheck",
@@ -88,7 +95,7 @@ test("checks start the compose services before the steps and remove them after",
   const root = servicesRepo(t, UNREACHABLE_COMPOSE);
   const result = bin(root, "checks", [], dockerEnv(t, root));
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
   assert.deepEqual(logLines(root), [
     "docker compose -f .github/compose.yml version",
     "docker compose -f .github/compose.yml ps --all --quiet",
@@ -202,7 +209,10 @@ test("checks skipping the test step neither need nor start the services", (t) =>
     ANTELOPEJS_CHECKS_SKIP: "test",
   });
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(result.stdout, "Checks: 8 passed, 0 failed, 1 skipped.\n");
+  assert.equal(
+    report(result.stdout),
+    "Checks: 8 passed, 0 failed, 1 skipped.\n",
+  );
 });
 
 test("checks keep a stack whose containers existed before the run", (t) => {

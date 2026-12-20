@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { bin, put, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
 import type { ExportTarget } from "./package.ts";
 import { typedPackages } from "./published-types.ts";
 import { shimInvocation } from "./run-command.ts";
@@ -61,7 +61,7 @@ test("a declaration importing a package the tarball does not depend on fails che
     result.stdout,
     /^\[published:types\]\npackage\.json: @fixture\/typed as a consumer installs it, checked by tsc with skipLibCheck off:\n@fixture\/typed\/index\.d\.ts\(1,\d+\): error TS2307: Cannot find module 'not-a-dependency'/,
   );
-  assert.match(result.stdout, /Checks: 0 passed, 1 failed\.\n$/);
+  assert.match(report(result.stdout), /Checks: 0 passed, 1 failed\.\n$/);
 });
 
 test("a declaration importing a file that package.json files leaves out of the tarball fails checks, caught by an implementation that typechecks the working tree instead of the packed package", (t) => {
@@ -96,7 +96,7 @@ test("a declaration importing an optional peer passes checks, caught by an imple
   );
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
 });
 
 test("typedPackages lists a typed workspace member beside a private root and skips an untyped and a private member, caught by an implementation that reads only the root package", (t) => {
@@ -123,7 +123,7 @@ test("a typed package in an npm repository passes checks, caught by an implement
   );
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
 });
 
 for (const packageManager of ["pnpm@10.2.0", "npm@11.0.0"])
@@ -141,7 +141,7 @@ for (const packageManager of ["pnpm@10.2.0", "npm@11.0.0"])
     );
     const result = checks(root);
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.equal(result.stdout, "Checks: 1 passed, 0 failed.\n");
+    assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
   });
 
 test("a declaration using the compiler API of a typescript peer passes checks, caught by an implementation that installs the latest typescript over the peer's range", (t) => {
@@ -155,7 +155,7 @@ test("a declaration using the compiler API of a typescript peer passes checks, c
   );
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
 });
 
 test("a workspace package using a type its unpublished sibling adds passes checks, caught by an implementation that installs the sibling from the registry", (t) => {
@@ -206,7 +206,7 @@ test("a workspace package using a type its unpublished sibling adds passes check
   });
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
 });
 
 test("checks reports an error in a file a wildcard export reaches and none in a shipped file no export reaches, caught by an implementation that checks every shipped declaration or skips wildcard subpaths", (t) => {
@@ -303,7 +303,7 @@ test("a package that only CommonJS can require passes checks, caught by an imple
   );
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
 });
 
 test("workspace packages that depend on each other pass checks, caught by an implementation that lets a sibling pull the checked package from the registry", (t) => {
@@ -345,7 +345,7 @@ test("workspace packages that depend on each other pass checks, caught by an imp
   });
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
 });
 
 test("a broken declaration behind a types condition listed after import and require fails checks, caught by an implementation that stops at the first matching condition", (t) => {
@@ -385,7 +385,7 @@ test("a suffix-less pattern beside a longer null pattern passes checks, caught b
   );
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.stdout, "Checks: 1 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
 });
 
 test("the scratch project of published:types holds minimumReleaseAge and excludes @antelopejs/*, caught by an implementation that writes neither, which pnpm refuses a release published today with ERR_PNPM_NO_MATURE_MATCHING_VERSION", (t) => {

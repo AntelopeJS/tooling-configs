@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import type { Manifest } from "./package.ts";
-import { bin, commit, put, testRepo } from "./helpers/test-repo.ts";
+import { bin, commit, put, report, testRepo } from "./helpers/test-repo.ts";
 
 const PASSING_STEPS = [
   "typecheck",
@@ -59,7 +59,11 @@ test("a dependency whose engines.node floor is above the package's fails checks 
 
 test("a dependency whose floor is within the package's passes, where a check that fails on any dependency engines fails here", (t) => {
   const result = run(repo(t, { own: ">=22.18.0", theirs: ">=20.19.0" }));
-  assert.doesNotMatch(result.stdout, /dependency:engines/, result.stdout);
+  assert.doesNotMatch(
+    report(result.stdout),
+    /dependency:engines/,
+    result.stdout,
+  );
 });
 
 test("a private package, one without engines.node and a dependency without engines.node pass, where a check that treats a missing floor as zero or as infinite fails them", (t) => {
@@ -68,7 +72,7 @@ test("a private package, one without engines.node and a dependency without engin
     repo(t, { theirs: ">=20" }),
     repo(t, { own: ">=18" }),
   ])
-    assert.doesNotMatch(run(root).stdout, /dependency:engines/);
+    assert.doesNotMatch(report(run(root).stdout), /dependency:engines/);
 });
 
 test("a devDependency above the package's floor passes, where a check that reads devDependencies fails a package that ships none of it", (t) => {
@@ -77,5 +81,5 @@ test("a devDependency above the package's floor passes, where a check that reads
     theirs: ">=20",
     field: "devDependencies",
   });
-  assert.doesNotMatch(run(root).stdout, /dependency:engines/);
+  assert.doesNotMatch(report(run(root).stdout), /dependency:engines/);
 });
