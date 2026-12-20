@@ -60,6 +60,7 @@ export function parseConcurrency(value: string | undefined): number {
     );
   return Number(value);
 }
+
 const CHECKED_SCRIPTS = new Set(["checks:prepare", "typecheck", "lint"]);
 const CREDENTIALS = [
   "-c",
@@ -68,7 +69,7 @@ const CREDENTIALS = [
   "credential.helper=!f() { echo username=x-access-token; echo password=$GH_TOKEN; }; f",
 ];
 
-/** The arguments and environment git reaches GitHub with: those of `CREDENTIALS` and the token. */
+/** What git reaches GitHub with: the arguments of its credential helper and the environment that holds the token it reads. Both are empty when git keeps its own config. */
 interface GitCredentials {
   args: string[];
   env: NodeJS.ProcessEnv;
