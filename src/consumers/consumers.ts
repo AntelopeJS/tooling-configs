@@ -44,14 +44,36 @@ import {
 
 const PACKAGE = "@antelopejs/tooling-configs";
 const ORG = "AntelopeJS";
-const CONCURRENCY = 4;
+/** The environment variable that sets how many consumers a run checks at once when `--concurrency` is not given. */
+export const CONCURRENCY_ENV = "ANTELOPEJS_CONSUMERS_CONCURRENCY";
+
+/**
+ * How many consumers a run checks at once, from `--concurrency` or {@link CONCURRENCY_ENV}: 1 when unset, since four
+ * DMS installs at once run an Amp orb out of memory and one at a time finishes there. Throws for anything but a
+ * positive integer.
+ */
+export function parseConcurrency(value: string | undefined): number {
+  if (value === undefined) return 1;
+  if (!/^[1-9]\d*$/u.test(value))
+    throw new Error(
+      `The concurrency must be a positive integer, not ${JSON.stringify(value)}.`,
+    );
+  return Number(value);
+}
+
 const CHECKED_SCRIPTS = new Set(["checks:prepare", "typecheck", "lint"]);
 const CREDENTIALS = [
   "-c",
   "credential.helper=",
   "-c",
-  "credential.helper=!gh auth git-credential",
+  "credential.helper=!f() { echo username=x-access-token; echo password=$GH_TOKEN; }; f",
 ];
+
+/** What git reaches GitHub with: the arguments of its credential helper and the environment that holds the token it reads. Both are empty when git keeps its own config. */
+interface GitCredentials {
+  args: string[];
+  env: NodeJS.ProcessEnv;
+}
 
 const QUERY =
   "query($endCursor: String, $org: String!, $manifest: String!) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) { ... on Blob { text } } } } } }";
@@ -326,24 +348,43 @@ export async function packTarball(root: string): Promise<string> {
   return join(destination, tarball);
 }
 
-async function checkout(dir: string, name: string): Promise<CommandResult> {
+/**
+ * gh's token, `GH_TOKEN` or `GITHUB_TOKEN` when set, read once and handed to git through a helper that runs neither gh
+ * nor git. git passes its `-c` settings on to every process it starts, so a helper that runs gh, whose own token comes
+ * from git as in an Amp orb, would run itself again without end. Without a token git keeps its own config.
+ */
+async function gitCredentials(): Promise<GitCredentials> {
+  const result = await run("gh", ["auth", "token"], process.cwd());
+  const token = result.stdout.trim();
+  return result.status === 0 && token
+    ? { args: CREDENTIALS, env: { GH_TOKEN: token } }
+    : { args: [], env: {} };
+}
+
+async function checkout(
+  dir: string,
+  name: string,
+  credentials: GitCredentials,
+): Promise<CommandResult> {
   const url = `https://github.com/${ORG}/${name}.git`;
+  const { args: auth, env } = credentials;
   if (!existsSync(join(dir, ".git"))) {
     mkdirSync(dirname(dir), { recursive: true });
     return run(
       "git",
-      [...CREDENTIALS, "clone", "--depth", "1", "--quiet", url, dir],
+      [...auth, "clone", "--depth", "1", "--quiet", url, dir],
       dirname(dir),
+      env,
     );
   }
   const steps = [
-    [...CREDENTIALS, "fetch", "--depth", "1", "--quiet", "origin", "HEAD"],
+    [...auth, "fetch", "--depth", "1", "--quiet", "origin", "HEAD"],
     ["reset", "--hard", "--quiet", "FETCH_HEAD"],
     ["clean", "-ffdxq"],
   ];
   let result: CommandResult = { status: 0, stdout: "", output: "" };
   for (const args of steps) {
-    result = await run("git", args, dir);
+    result = await run("git", args, dir, env);
     if (result.status !== 0) break;
   }
   return result;
@@ -428,9 +469,10 @@ async function checkConsumer(
   dir: string,
   tarball: string,
   mode: ConsumerMode,
+  credentials: GitCredentials,
 ): Promise<Verdict> {
   const consumerRun = CONSUMER_RUNS[mode];
-  const cloned = await checkout(dir, repo);
+  const cloned = await checkout(dir, repo, credentials);
   if (cloned.status !== 0)
     return { repo, kind: "checkout failed", output: cloned.output };
   const lost = consumerRun.checksRequiredContexts
@@ -465,20 +507,24 @@ export async function ownRegistryVerdict(
     : { repo, kind: "clean" };
 }
 
-/** Checks every consumer against the tarball in the `mode` run, `CONCURRENCY` at a time, with each checkout under `dir` named for its repo. */
+/** Checks every consumer against the tarball in the `mode` run, `concurrency` at a time, with each checkout under `dir` named for its repo. */
 export async function checkConsumers(
   consumers: string[],
   dir: string,
   tarball: string,
   mode: ConsumerMode,
+  concurrency: number,
 ): Promise<Verdict[]> {
+  const credentials = await gitCredentials();
   const verdicts: Verdict[] = [];
   const queue = [...consumers];
   const worker = async () => {
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-      verdicts.push(await checkConsumer(next, join(dir, next), tarball, mode));
+      verdicts.push(
+        await checkConsumer(next, join(dir, next), tarball, mode, credentials),
+      );
     }
   };
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  await Promise.all(Array.from({ length: concurrency }, worker));
   return verdicts.toSorted((a, b) => a.repo.localeCompare(b.repo));
 }
