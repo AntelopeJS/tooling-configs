@@ -70,7 +70,7 @@ test("two steps that each wait for the other's marker both finish, so the steps 
   });
   const result = bin(root, "checks", ["--no-services"], UNBOUNDED);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 10 passed, 0 failed.\n");
 });
 
 test("the first and the last step run at the same time when the concurrency allows, so per-pair batching is not enough", (t) => {
@@ -80,7 +80,7 @@ test("the first and the last step run at the same time when the concurrency allo
   });
   const result = bin(root, "checks", ["--no-services"], UNBOUNDED);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 10 passed, 0 failed.\n");
 });
 
 function alone(name: string, other: string) {
@@ -96,7 +96,7 @@ test("a concurrency of 1 runs one step at a time, so two steps that each fail be
     [CHECKS_CONCURRENCY_ENV]: "1",
   });
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 10 passed, 0 failed.\n");
 });
 
 test("a concurrency that is not a positive integer fails the run before any step, so 0 cannot pass a run that ran nothing", (t) => {
@@ -122,7 +122,7 @@ test("test starts only after every other step finished, so its time limits never
   });
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 10 passed, 0 failed.\n");
 });
 
 test("suppressions starts only after lint finished, so a lint that regenerates the types a tsconfig extends never empties them under its oxlint run", (t) => {
@@ -133,7 +133,7 @@ test("suppressions starts only after lint finished, so a lint that regenerates t
   });
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 10 passed, 0 failed.\n");
 });
 
 function lingering(name: string) {

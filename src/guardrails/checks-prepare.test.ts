@@ -75,7 +75,7 @@ test("without checks:prepare, a typecheck that builds a workspace package runs b
   const root = workspace(t, {});
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 10 passed, 0 failed.\n");
   assert.equal(builds(root), 1);
 });
 
@@ -83,7 +83,7 @@ test("checks:prepare builds the dist once before the steps start, so lint beside
   const root = workspace(t, { "checks:prepare": BUILD_INTERFACE });
   const result = bin(root, "checks", ["--no-services"]);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(report(result.stdout), "Checks: 9 passed, 0 failed.\n");
+  assert.equal(report(result.stdout), "Checks: 10 passed, 0 failed.\n");
   assert.equal(builds(root), 2, "checks:prepare once, typecheck's own once");
 });
 
@@ -152,12 +152,12 @@ test("checks:prepare does not run when every step is skipped", (t) => {
   const root = workspace(t, { "checks:prepare": BUILD_INTERFACE });
   const result = bin(root, "checks", ["--no-services"], {
     ANTELOPEJS_CHECKS_SKIP:
-      "typecheck,lint,format:check,knip,test,size,suppressions,sync:check,git:identity",
+      "typecheck,lint,format:check,knip,test,test:runs,size,suppressions,sync:check,git:identity",
   });
   assert.equal(result.status, 0, result.stdout);
   assert.equal(
     report(result.stdout),
-    "Checks: 0 passed, 0 failed, 9 skipped.\n",
+    "Checks: 0 passed, 0 failed, 10 skipped.\n",
   );
   assert.equal(builds(root), 0);
 });

@@ -25,6 +25,7 @@ import {
 } from "./services.ts";
 import { checkSingletonPackages, pnpmLockfiles } from "./singleton-packages.ts";
 import { CHECKS_CONCURRENCY_ENV, stepConcurrency } from "./step-concurrency.ts";
+import { checkTestScript } from "./test-script.ts";
 import { typecheckWrites } from "./typecheck-writes.ts";
 
 /** The step running the shared CI gates a CI run leaves to its own jobs. */
@@ -37,6 +38,7 @@ export const CHECK_STEPS = [
   "format:check",
   "knip",
   "test",
+  "test:runs",
   "size",
   "suppressions",
   "budgets",
@@ -101,6 +103,7 @@ const OWN_STEPS = new Map<string, OwnStep>([
     failureOnly((root) => Promise.resolve(checkEngines(root))),
   ],
   ["budgets", failureOnly(checkBudgets)],
+  ["test:runs", failureOnly((root) => Promise.resolve(checkTestScript(root)))],
   ["git:identity", failureOnly(checkGitIdentity)],
   ["readme:version", failureOnly(checkReadmeVersion)],
   ["published:types", checkPublishedTypes],
@@ -112,6 +115,7 @@ function hasWork(
   manifest: ReturnType<typeof parseManifest>,
 ): boolean {
   if (step === CI_GATES_STEP) return Boolean(manifest.scripts?.[CI_GATES_STEP]);
+  if (step === "test:runs") return Boolean(manifest.scripts?.test);
   if (step === "lockfile:frozen") return frozenLockRoots(root).length > 0;
   if (step === "lockfile:singletons" || step === "lockfile:antelopejs-peers")
     return pnpmLockfiles(root).length > 0;
