@@ -58,7 +58,7 @@ test("a declaration importing a package the tarball does not depend on fails che
   const result = checks(root);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[published:types\]\npackage\.json: @fixture\/typed as a consumer installs it, checked by tsc with skipLibCheck off:\n@fixture\/typed\/index\.d\.ts\(1,\d+\): error TS2307: Cannot find module 'not-a-dependency'/,
   );
   assert.match(report(result.stdout), /Checks: 0 passed, 1 failed\.\n$/);

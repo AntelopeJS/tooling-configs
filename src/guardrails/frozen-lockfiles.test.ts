@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { checkFrozenLockfiles } from "./frozen-lockfiles.ts";
-import { bin, put, read, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, read, report, testRepo } from "./helpers/test-repo.ts";
 import { shimInvocation } from "./run-command.ts";
 
 /** A private package manifest with `dependencies`, which fixtures keep to `link:` ranges pnpm resolves without the registry. */
@@ -212,7 +212,7 @@ test("checks runs lockfile:frozen and names its failure under the step, which a 
 
   assert.equal(result.status, 1, result.stdout);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[lockfile:frozen\]\nplayground\/pnpm-lock\.yaml is out of date with its manifests/,
   );
 });

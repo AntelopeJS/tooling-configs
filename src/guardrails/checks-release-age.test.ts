@@ -137,7 +137,7 @@ test("pnpm:release-age names a package.json that is not valid JSON, where the ru
   const result = checks(root);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[pnpm:release-age\]\nfrontend-vue\/package\.json is not valid JSON/,
   );
   assert.doesNotMatch(result.stdout, /Run antelopejs-sync/);
