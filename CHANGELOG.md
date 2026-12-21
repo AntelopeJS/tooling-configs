@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.11.12
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.11...v0.11.12)
+
+### 🩹 Fixes
+
+- **checks:** Run as many steps at once as the memory allows and print each as it ends (ANT-4356) ([#651](https://github.com/AntelopeJS/tooling-configs/pull/651))
+- **guardrails:** Sync scans skip .dms-types staging folders ([#653](https://github.com/AntelopeJS/tooling-configs/pull/653))
+- **guardrails:** The synced .agents/setup keeps the .nvmrc Node for later shells ([#654](https://github.com/AntelopeJS/tooling-configs/pull/654))
+
+### 🏡 Chore
+
+- **setup:** Install a JRE for the TLC tests (wd1076079-13) ([#656](https://github.com/AntelopeJS/tooling-configs/pull/656))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.11
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.10...v0.11.11)
