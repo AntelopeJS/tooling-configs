@@ -36,7 +36,7 @@ test("a user.email in the repository's .git/config fails checks and names the fi
   const result = checks(root);
   assert.equal(result.status, 1, result.stdout);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[git:identity\]\nThe repository's git config sets a commit identity[^\n]*\n {2}file:\.git\/config user\.email p@p\n/,
   );
   assert.match(

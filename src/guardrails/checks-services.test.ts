@@ -131,7 +131,7 @@ test("checks run no step when the services fail to start, and still remove what 
   );
   assert.equal(result.status, 1);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[services\]\ndocker compose -f \.github\/compose\.yml up -d --wait: exited with status 1\n/,
   );
   assert.match(result.stdout, /Checks: 0 passed, 1 failed\./);

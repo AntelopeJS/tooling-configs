@@ -70,7 +70,7 @@ test("a raised nested number without a reason fails and names the dotted path wi
   const result = checks(root);
   assert.equal(result.status, 1, result.stdout);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[budgets\]\nguardrails\.budgets\.json raises budgets above the base [0-9a-f]{12}:\n {2}mockup\.coldEntryRequests: 125 -> 126\nBring the measured number back under its budget\. A raise needs a reason: add a `Budget-Raise: <reason>` line to a commit message, or to the pull request body and push again\.\n/,
   );
   assert.doesNotMatch(result.stdout, /warm/);
@@ -177,7 +177,7 @@ test("a leaf that is not a number fails and names the file and the path, caught 
   const result = checks(root);
   assert.equal(result.status, 1, result.stdout);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[budgets\]\nguardrails\.budgets\.json: mockup\.coldEntryRequests must be a finite number or an object of them, not "126"\.\n/,
   );
 });

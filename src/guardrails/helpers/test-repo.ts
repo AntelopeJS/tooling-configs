@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { ANTELOPE_STYLE } from "../../oxc/fmt.ts";
 import { CHECKS_SKIP_ENV } from "../checks.ts";
+import { CHECKS_CONCURRENCY_ENV } from "../step-concurrency.ts";
 
 export const PACKAGE_ROOT = fileURLToPath(
   new URL("../../../", import.meta.url),
@@ -109,6 +110,7 @@ function binEnv(env: Record<string, string | undefined>) {
     GITHUB_EVENT_PATH: _event,
     GITHUB_HEAD_REF: _head,
     [CHECKS_SKIP_ENV]: _skip,
+    [CHECKS_CONCURRENCY_ENV]: _concurrency,
     ...inherited
   } = process.env;
   return {
@@ -119,7 +121,7 @@ function binEnv(env: Record<string, string | undefined>) {
   };
 }
 
-/** Runs a bin from source as CI would, without the caller's pull request base and head, or checks skip, plus `env`, where an `undefined` value unsets the inherited variable. The pnpm the bin spawns runs as itself whatever version a fixture's `packageManager` pins, so it never fetches that version from the registry a test points it at. */
+/** Runs a bin from source as CI would, without the caller's pull request base and head, checks skip or checks concurrency, plus `env`, where an `undefined` value unsets the inherited variable. The pnpm the bin spawns runs as itself whatever version a fixture's `packageManager` pins, so it never fetches that version from the registry a test points it at. */
 export function bin(
   root: string,
   name: string,

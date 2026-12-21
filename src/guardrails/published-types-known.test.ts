@@ -69,7 +69,7 @@ test("a declared error in a dependency's declarations passes checks and is print
   const result = checksOf(t, vendorTarball(t, BROKEN), [VENDOR_ENTRY]);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[published:types\]\npackage\.json: @fixture\/typed as a consumer installs it, checked by tsc with skipLibCheck off, errors guardrails\.published-types\.json declares as known:\nvendor-types\/index\.d\.ts\(1,\d+\): error TS2304: Cannot find name 'Missing'\.\n/,
   );
   assert.match(report(result.stdout), /Checks: 1 passed, 0 failed\.\n$/);
@@ -79,7 +79,7 @@ test("a declared error that no longer occurs fails checks and names the entry to
   const result = checksOf(t, vendorTarball(t, SOUND), [VENDOR_ENTRY]);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(
-    result.stdout,
+    report(result.stdout),
     /^\[published:types\]\nguardrails\.published-types\.json: vendor-types\/index\.d\.ts TS2304 no longer occurs\. Remove the entry\.\n/,
   );
 });

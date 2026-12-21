@@ -73,7 +73,11 @@ test("a registry run runs the registry steps and no other step on any tier, caug
     });
     const label = `${tier}: ${result.stdout}${result.stderr}`;
     assert.equal(result.status, 1, label);
-    assert.match(result.stdout, /^\[readme:version\]\nREADME\.md:2 /, label);
+    assert.match(
+      report(result.stdout),
+      /^\[readme:version\]\nREADME\.md:2 /,
+      label,
+    );
     assert.doesNotMatch(result.stdout, /\[lint\]/, label);
     assert.match(
       report(result.stdout),
