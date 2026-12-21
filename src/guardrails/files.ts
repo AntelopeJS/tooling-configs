@@ -69,6 +69,11 @@ export function trackedManifests(root: string): string[] {
   return trackedNamed(root, "package.json");
 }
 
+/** Whether a path runs through `.dms-types` or a sibling `ajs dms prepare-types` stages (`.dms-types.next`, `.dms-types.previous`): generated, and rewritten while a check runs. */
+function inDmsTypes(file: string): boolean {
+  return file.split("/").some((part) => part.startsWith(".dms-types"));
+}
+
 export function gitFiles(root: string): string[] {
   return [
     ...new Set(
@@ -78,7 +83,7 @@ export function gitFiles(root: string): string[] {
         { cwd: root, encoding: "utf8" },
       )
         .split("\0")
-        .filter(Boolean),
+        .filter((file) => file !== "" && !inDmsTypes(file)),
     ),
   ];
 }
