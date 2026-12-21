@@ -1,16 +1,23 @@
 import assert from "node:assert/strict";
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 
+import { isExecutable } from "./exec-bit.ts";
 import { CI_GATES_SCRIPT, parseManifest, toolingVersions } from "./package.ts";
 import { syncRepository } from "./sync.ts";
+import { SETUP_SCRIPT } from "./templates.ts";
 import {
   bin,
   commit,
   linkOxlint,
+  markTemplateSource,
   put,
   read,
   testRepo,
 } from "./helpers/test-repo.ts";
+
+const TEMPLATE = ["--profile", "template"];
 
 const TEMPLATE_SCRIPTS = {
   checks: "antelopejs-checks",
@@ -65,6 +72,24 @@ test("template sync adopts the suppression budget that antelopejs-suppressions r
     bin(root, "sync", ["--check", "--profile", "template"]).status,
     0,
   );
+});
+
+test("template sync writes .agents/setup executable in the template source and --check flags its absence, while a scaffold, which ships without .agents/, gets none; a sync that keeps the script to the full profile, or writes it into every template, fails one of them", (t) => {
+  const source = templateRepo(t, TEMPLATE_SCRIPTS);
+  markTemplateSource(source);
+  assert.equal(bin(source, "sync", TEMPLATE).status, 0);
+  assert.equal(read(source, ".agents/setup"), SETUP_SCRIPT);
+  assert.equal(isExecutable(source, ".agents/setup"), true);
+  assert.equal(bin(source, "sync", ["--check", ...TEMPLATE]).status, 0);
+  rmSync(join(source, ".agents/setup"));
+  const drift = bin(source, "sync", ["--check", ...TEMPLATE]);
+  assert.equal(drift.status, 1);
+  assert.equal(drift.stdout, "Drift: .agents/setup; run antelopejs-sync\n");
+
+  const scaffold = templateRepo(t, TEMPLATE_SCRIPTS);
+  assert.equal(bin(scaffold, "sync", TEMPLATE).status, 0);
+  assert.equal(existsSync(join(scaffold, ".agents/setup")), false);
+  assert.equal(bin(scaffold, "sync", ["--check", ...TEMPLATE]).status, 0);
 });
 
 test("template sync --check reports a missing script and writes nothing (#88)", (t) => {

@@ -53,9 +53,11 @@ const MANAGED_WHAT = new Map<string, What>([
   [".nvmrc", same("`24`.")],
   [
     ".agents/setup",
-    same(
-      "The cloud session setup script: the .nvmrc Node, corepack for `packageManager`, a frozen-lockfile install.",
-    ),
+    {
+      full: "The cloud session setup script: the .nvmrc Node, corepack for `packageManager`, a frozen-lockfile install.",
+      template:
+        "The cloud session setup script, only in the template source: the .nvmrc Node, corepack for `packageManager`, a frozen-lockfile install.",
+    },
   ],
   [
     "AGENTS.md",
