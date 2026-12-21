@@ -24,6 +24,7 @@ import {
   stopServices,
 } from "./services.ts";
 import { checkSingletonPackages, pnpmLockfiles } from "./singleton-packages.ts";
+import { CHECKS_CONCURRENCY_ENV, stepConcurrency } from "./step-concurrency.ts";
 import { typecheckWrites } from "./typecheck-writes.ts";
 
 /** The step running the shared CI gates a CI run leaves to its own jobs. */
@@ -227,9 +228,11 @@ function skippedNames(setting: string): string[] {
     .filter(Boolean);
 }
 
-/** Options of `runChecks`: the `ANTELOPEJS_CHECKS_SKIP` value, whether this is the registry run, whether to manage the compose services, whether the run is in CI, and an abort signal whose reason is the signal name that interrupted the run. */
+/** Options of `runChecks`: the `ANTELOPEJS_CHECKS_SKIP` and `ANTELOPEJS_CHECKS_CONCURRENCY` values, whether this is the registry run, whether to manage the compose services, whether the run is in CI, where to write the output as it comes, and an abort signal whose reason is the signal name that interrupted the run. */
 export interface ChecksOptions {
   skipSetting?: string;
+  concurrencySetting?: string;
+  write?: (text: string) => void;
   /** Whether to run the `REGISTRY_STEPS` and no other step, instead of every step but those. */
   registry?: boolean;
   services?: boolean;
@@ -243,16 +246,25 @@ interface StepOutcome extends StepReport {
   exit: number | undefined;
 }
 
+/** The `gate <name>: ...` line of a step that ran: `pass (exit 0)`, or `fail (exit N)`. */
+function gateLine(step: string, exit: number): string {
+  return `gate ${step}: ${exit === 0 ? "pass" : "fail"} (exit ${exit})\n`;
+}
+
+/** How `runSteps` runs: at most `concurrency` steps at once, writing each step's output through `write` as it ends, until `signal` aborts. */
+interface StepRun {
+  concurrency: number;
+  write: (text: string) => void;
+  signal: AbortSignal | undefined;
+}
+
+/** Runs each phase of `steps`, at most `concurrency` of its steps at once, and writes each step's notes, failure and gate line through `write` as it ends. Returns how many failed. */
 async function runSteps(
   root: string,
   manifest: ReturnType<typeof parseManifest>,
   steps: string[],
-  signal: AbortSignal | undefined,
-): Promise<{
-  failures: string[];
-  notes: string[];
-  exits: Map<string, number | undefined>;
-}> {
+  { concurrency, write, signal }: StepRun,
+): Promise<number> {
   const manager = packageManager(manifest);
   const runStep = async (step: string): Promise<StepOutcome> => {
     if (signal?.aborted) return { failure: "", notes: "", exit: undefined };
@@ -283,33 +295,23 @@ async function runSteps(
       exit: result.status ?? 1,
     };
   };
-  const reports = new Map<string, StepOutcome>();
-  for (const phase of phases(root, steps))
-    await Promise.all(
-      phase.map(async (step) => reports.set(step, await runStep(step))),
-    );
-  const listed = (field: keyof StepReport) =>
-    steps.flatMap((step) => reports.get(step)?.[field] || []);
-  return {
-    failures: listed("failure"),
-    notes: listed("notes"),
-    exits: new Map(steps.map((step) => [step, reports.get(step)?.exit])),
-  };
-}
-
-/** One line per gate that ran, in step order: `gate <name>: pass (exit 0)`, or `gate <name>: fail (exit N)`. */
-function gateLines(
-  steps: readonly string[],
-  exits: ReadonlyMap<string, number | undefined>,
-): string {
-  return steps
-    .flatMap((step) => {
-      const exit = exits.get(step);
-      if (exit === undefined) return [];
-      return [`gate ${step}: ${exit === 0 ? "pass" : "fail"} (exit ${exit})`];
-    })
-    .map((line) => `${line}\n`)
-    .join("");
+  let failed = 0;
+  for (const phase of phases(root, steps)) {
+    const queue = [...phase];
+    const worker = async () => {
+      for (let step = queue.shift(); step !== undefined; step = queue.shift()) {
+        const { failure, notes, exit } = await runStep(step);
+        if (failure) failed += 1;
+        const report = `${notes}${failure}`;
+        if (exit !== undefined)
+          write(
+            `${report}${report && !report.endsWith("\n") ? "\n" : ""}${gateLine(step, exit)}`,
+          );
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, worker));
+  }
+  return failed;
 }
 
 /** The optional package script run once before the steps, to build what several steps read, such as a workspace package's `dist`. */
@@ -327,32 +329,27 @@ async function prepare(
     env: { ...process.env, CI: "1" },
     signal,
   });
-  const failure = result.status === 0 ? "" : `[${PREPARE}]\n${result.output}`;
-  const gate = failure
-    ? `gate ${PREPARE}: fail (exit ${result.status ?? 1})\n`
-    : "";
+  const failure =
+    result.status === 0
+      ? ""
+      : `[${PREPARE}]\n${result.output}${gateLine(PREPARE, result.status ?? 1)}`;
   if (signal?.aborted)
     return {
       failed: failure ? 1 : 0,
       interrupted: true,
-      output: `${failure}Checks interrupted by ${String(signal.reason)}.\n${gate}`,
+      output: `${failure}Checks interrupted by ${String(signal.reason)}.\n`,
     };
   if (failure)
     return {
       failed: 1,
       interrupted: false,
-      output: `${failure}Checks: 0 passed, 1 failed.\n${gate}`,
+      output: `${failure}Checks: 0 passed, 1 failed.\n`,
     };
   return undefined;
 }
 
-function summary(
-  reported: string,
-  failed: number,
-  passed: number,
-  skipped: number,
-): string {
-  return `${reported}Checks: ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ""}.\n`;
+function summary(failed: number, passed: number, skipped: number): string {
+  return `Checks: ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ""}.\n`;
 }
 
 /**
@@ -390,8 +387,10 @@ export function listChecks(root: string): string {
 /**
  * Runs the `checks:prepare` package script first when it exists and a step will run, and stops there if it fails.
  * Then runs `typecheck` first when it writes files the other steps read (see `typecheckWrites`), every other check step
- * except `suppressions`, `test` and `published:types` at the same time, then each of those alone, and reports only what failed, each step's
- * output buffered and listed in step order whichever step finishes first. `skipSetting` is the comma-separated value of
+ * except `suppressions`, `test`, `published:types` and `ci:gates`, then each of those alone. At most `concurrencySetting`
+ * steps run at once, else as many as the memory allows (see `stepConcurrency`). As each step ends, its gate line and,
+ * when it failed or has notes, its output are written through `write`, so a run killed midway still shows what ended;
+ * the returned `output` holds all of it. `skipSetting` is the comma-separated value of
  * `ANTELOPEJS_CHECKS_SKIP`: the steps it names are not run and are counted as skipped, never as passed, and a name that
  * is not a step fails the run before any step starts so a typo cannot skip nothing. A run has one mode: by default every
  * step but the `REGISTRY_STEPS`, which read the npm registry and so never fail a run because another package released,
@@ -402,15 +401,38 @@ export function listChecks(root: string): string {
  * runs those gates in jobs of its own and the step is skipped and counted as skipped.
  */
 export async function runChecks(root: string, options: ChecksOptions = {}) {
-  const { skipSetting = "", registry, services = true, ci, signal } = options;
+  const {
+    skipSetting = "",
+    concurrencySetting,
+    registry,
+    services = true,
+    ci,
+    signal,
+  } = options;
+  let output = "";
+  const write = (text: string) => {
+    output += text;
+    options.write?.(text);
+  };
+  const end = (failed: number, interrupted: boolean, text: string) => {
+    write(text);
+    return { failed, interrupted, output };
+  };
   const requested = skippedNames(skipSetting);
   const unknown = requested.filter((name) => !CHECK_STEPS.includes(name));
   if (unknown.length)
-    return {
-      failed: 1,
-      interrupted: false,
-      output: `[${CHECKS_SKIP_ENV}]\nUnknown step ${unknown.map((name) => `"${name}"`).join(", ")}. Valid steps: ${CHECK_STEPS.join(", ")}.\nChecks: 0 passed, 1 failed.\n`,
-    };
+    return end(
+      1,
+      false,
+      `[${CHECKS_SKIP_ENV}]\nUnknown step ${unknown.map((name) => `"${name}"`).join(", ")}. Valid steps: ${CHECK_STEPS.join(", ")}.\nChecks: 0 passed, 1 failed.\n`,
+    );
+  const concurrency = stepConcurrency(concurrencySetting);
+  if (concurrency === undefined)
+    return end(
+      1,
+      false,
+      `[${CHECKS_CONCURRENCY_ENV}]\n${JSON.stringify(concurrencySetting)} is not a positive integer.\nChecks: 0 passed, 1 failed.\n`,
+    );
   requested.push(...ciSkips(ci));
   const manifest = parseManifest(
     readFileSync(join(root, "package.json"), "utf8"),
@@ -427,45 +449,46 @@ export async function runChecks(root: string, options: ChecksOptions = {}) {
       ? await planServices(root)
       : { kind: "none" };
   if (plan.kind === "unavailable")
-    return {
-      failed: 1,
-      interrupted: false,
-      output: `[services]\n${plan.output}Checks: 0 passed, 1 failed.\n`,
-    };
+    return end(
+      1,
+      false,
+      `[services]\n${plan.output}Checks: 0 passed, 1 failed.\n`,
+    );
   const unprepared = steps.length
     ? await prepare(root, manifest, signal)
     : undefined;
-  if (unprepared) return unprepared;
+  if (unprepared)
+    return end(unprepared.failed, unprepared.interrupted, unprepared.output);
   const started =
     plan.kind === "start"
       ? await startServices(root, signal)
       : { failure: "", owned: false };
-  let failures: string[] = [];
-  let notes: string[] = [];
-  let exits = new Map<string, number | undefined>();
+  let failed = 0;
   let stopped = "";
   try {
-    if (started.failure) failures = [`[services]\n${started.failure}`];
-    else
-      ({ failures, notes, exits } = await runSteps(
-        root,
-        manifest,
-        steps,
+    if (started.failure) {
+      write(`[services]\n${started.failure}`);
+      failed = 1;
+    } else
+      failed = await runSteps(root, manifest, steps, {
+        concurrency,
+        write,
         signal,
-      ));
+      });
   } finally {
     if (started.owned) stopped = await stopServices(root);
   }
-  const passed = started.failure ? 0 : steps.length - failures.length;
-  if (stopped) failures.push(`[services]\n${stopped}`);
+  const passed = started.failure ? 0 : steps.length - failed;
+  if (stopped) {
+    write(`[services]\n${stopped}`);
+    failed += 1;
+  }
   const interrupted = signal?.aborted ?? false;
-  const reported = [...notes, ...failures].join("\n");
-  const gates = gateLines(steps, exits);
-  return {
-    failed: failures.length,
+  return end(
+    failed,
     interrupted,
-    output: interrupted
-      ? `${reported}Checks interrupted by ${String(signal?.reason)}.\n${gates}`
-      : `${summary(reported, failures.length, passed, skipped)}${gates}`,
-  };
+    interrupted
+      ? `Checks interrupted by ${String(signal?.reason)}.\n`
+      : summary(failed, passed, skipped),
+  );
 }

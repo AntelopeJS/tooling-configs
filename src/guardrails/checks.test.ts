@@ -26,22 +26,24 @@ test("checks suppresses passing output, reports missing scripts, and continues a
   assert.match(result.stdout, /later failure/);
   assert.doesNotMatch(result.stdout, /hidden success/);
   assert.match(result.stdout, /Missing package.json script "suppressions"/);
-  assert.equal(
-    result.stdout.slice(result.stdout.indexOf("Checks: ")),
+  assert.deepEqual(
+    result.stdout.match(/^gate .*$/gmu)?.toSorted(),
     [
-      "Checks: 5 passed, 4 failed.",
-      "gate typecheck: pass (exit 0)",
-      "gate lint: fail (exit 2)",
       "gate format:check: pass (exit 0)",
+      "gate git:identity: pass (exit 0)",
       "gate knip: pass (exit 0)",
-      "gate test: pass (exit 0)",
+      "gate lint: fail (exit 2)",
       "gate size: fail (exit 1)",
       "gate suppressions: fail (exit 1)",
       "gate sync:check: fail (exit 1)",
-      "gate git:identity: pass (exit 0)",
-      "",
-    ].join("\n"),
-    "the run ends with a line per gate in step order, with the script's own exit code",
+      "gate test: pass (exit 0)",
+      "gate typecheck: pass (exit 0)",
+    ],
+    "a line per gate that ran, with the script's own exit code",
+  );
+  assert.ok(
+    result.stdout.endsWith("Checks: 5 passed, 4 failed.\n"),
+    "the totals come last, once every step ended",
   );
   put(
     root,

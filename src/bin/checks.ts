@@ -7,6 +7,7 @@ import {
   runChecks,
 } from "../guardrails/checks.ts";
 import { runCliAsync } from "../guardrails/cli.ts";
+import { CHECKS_CONCURRENCY_ENV } from "../guardrails/step-concurrency.ts";
 import { repositoryRoot } from "../guardrails/files.ts";
 
 const SIGNAL_EXIT = new Map<NodeJS.Signals, number>([
@@ -37,12 +38,13 @@ runCliAsync(async () => {
     });
   const result = await runChecks(repositoryRoot(), {
     skipSetting: process.env[CHECKS_SKIP_ENV],
+    concurrencySetting: process.env[CHECKS_CONCURRENCY_ENV],
     registry: values.registry,
     services: !values["no-services"] && process.env.GITHUB_ACTIONS !== "true",
     ci: process.env.GITHUB_ACTIONS === "true",
+    write: (text) => process.stdout.write(text),
     signal: controller.signal,
   });
-  process.stdout.write(result.output);
   if (result.interrupted) return exitCode;
   return result.failed ? 1 : 0;
 });
