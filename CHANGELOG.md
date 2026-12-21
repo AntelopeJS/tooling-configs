@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.11.11
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.10...v0.11.11)
+
+### 🚀 Enhancements
+
+- **guardrails:** Read the shell files a test script runs for its mocha timeout (ANT-4325) ([#647](https://github.com/AntelopeJS/tooling-configs/pull/647))
+- **checks:** List the gates with --list and end each run with a line per gate (ANT-4327) ([#648](https://github.com/AntelopeJS/tooling-configs/pull/648))
+- **sync:** Write .agents/setup under the template profile, in the template source (Wfd02531b-1) ([#649](https://github.com/AntelopeJS/tooling-configs/pull/649))
+
+### 🩹 Fixes
+
+- **deps:** Update antelopejs packages ([#642](https://github.com/AntelopeJS/tooling-configs/pull/642))
+- **consumers:** End the gh credential loop and bound installs so registry:drift finishes in an Amp orb ([#643](https://github.com/AntelopeJS/tooling-configs/pull/643))
+
+### 🏡 Chore
+
+- **deps:** Update dependency @types/node to ^24.19.5 ([#645](https://github.com/AntelopeJS/tooling-configs/pull/645))
+- **deps:** Update pnpm to v10.34.10 ([#646](https://github.com/AntelopeJS/tooling-configs/pull/646))
+
+### 🤖 CI
+
+- Drop the ci:weights:check gate a new test file fails (ANT-4326) ([#644](https://github.com/AntelopeJS/tooling-configs/pull/644))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.10
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.9...v0.11.10)
