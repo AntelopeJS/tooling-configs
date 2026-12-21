@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -74,13 +74,19 @@ test("template sync adopts the suppression budget that antelopejs-suppressions r
   );
 });
 
-test("template sync writes .agents/setup executable in the template source and --check flags its absence, while a scaffold, which ships without .agents/, gets none; a sync that keeps the script to the full profile, or writes it into every template, fails one of them", (t) => {
+test("template sync writes .agents/setup executable in the template source and --check flags its absence but not the repository's own .agents/setup.local, while a scaffold, which ships without .agents/, gets none; a sync that keeps the script to the full profile, or writes it into every template, fails one of them", (t) => {
   const source = templateRepo(t, TEMPLATE_SCRIPTS);
   markTemplateSource(source);
   assert.equal(bin(source, "sync", TEMPLATE).status, 0);
   assert.equal(read(source, ".agents/setup"), SETUP_SCRIPT);
   assert.equal(isExecutable(source, ".agents/setup"), true);
+  const local = "#!/usr/bin/env bash\necho docker\n";
+  put(source, ".agents/setup.local", local);
+  chmodSync(join(source, ".agents/setup.local"), 0o755);
+  commit(source);
   assert.equal(bin(source, "sync", ["--check", ...TEMPLATE]).status, 0);
+  assert.equal(bin(source, "sync", TEMPLATE).status, 0);
+  assert.equal(read(source, ".agents/setup.local"), local);
   rmSync(join(source, ".agents/setup"));
   const drift = bin(source, "sync", ["--check", ...TEMPLATE]);
   assert.equal(drift.status, 1);

@@ -131,6 +131,12 @@ export function lefthook(
   return document.toString({ lineWidth: 0 });
 }
 
+/**
+ * `.agents/setup`: installs the `.nvmrc` Node major through fnm or nvm, links its `node`, `npm`, `npx` and `corepack`
+ * into `~/.local/bin` with the package manager's corepack shim, so a later shell of an orb, which keeps files under `~`
+ * but not what setup exports, runs that Node, then installs the dependencies and runs an executable
+ * `.agents/setup.local`, the repository's own setup, which sync never writes.
+ */
 export const SETUP_SCRIPT = `#!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$BASH_SOURCE")/.."
@@ -151,14 +157,14 @@ if [[ "$(node -p 'process.versions.node.split(".")[0]')" != "$major" ]]; then
     nvm use "$major"
   fi
 fi
+node_bin="$(dirname "$(node -p process.execPath)")"
+shims="$HOME/.local/bin"
+mkdir -p "$shims"
+for t in node npm npx corepack; do ln -sfn "$node_bin/$t" "$shims/$t"; done
+export PATH="$shims:$PATH"
 pin="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).packageManager || "pnpm"')"
 manager="\${pin%%@*}"
-if ! corepack enable >/dev/null 2>&1; then
-  shims="$HOME/.local/bin"
-  mkdir -p "$shims"
-  corepack enable --install-directory "$shims"
-  export PATH="$shims:$PATH"
-fi
+corepack enable --install-directory "$shims"
 if [[ "$pin" == *@* ]]; then
   corepack prepare "$pin" --activate
 fi
@@ -169,4 +175,7 @@ case "$manager" in
   bun) bun install --frozen-lockfile ;;
   *) printf 'Unsupported package manager %s\\n' "$manager" >&2; exit 1 ;;
 esac
+if [[ -x .agents/setup.local ]]; then
+  .agents/setup.local
+fi
 `;
