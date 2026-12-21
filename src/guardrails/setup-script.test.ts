@@ -1,67 +1,106 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import test from "node:test";
 
 import { onPath } from "./helpers/shell.ts";
-import { put } from "./helpers/test-repo.ts";
+import { put, read } from "./helpers/test-repo.ts";
 import { SETUP_SCRIPT } from "./templates.ts";
 
-const COREPACK_WITHOUT_GLOBAL_WRITE = `#!/usr/bin/env bash
-if [[ "$1" == enable ]]; then
-  if [[ "$2" != --install-directory ]]; then
-    echo "Internal Error: EACCES: permission denied, symlink -> /usr/bin/pnpm"
-    exit 1
-  fi
+/** A `node` that answers the three `node -p` calls of the script: its own path, the `.nvmrc` major and the pin. */
+const NODE = `#!/usr/bin/env bash
+case "$2" in
+  process.execPath) printf '%s/node\\n' "$(cd "$(dirname "$0")" && pwd)" ;;
+  *versions*) echo 24 ;;
+  *packageManager*) echo pnpm@10.0.0 ;;
+esac
+`;
+
+/** A `corepack` whose plain `enable` succeeds, as where the Node bin directory is writable, and that logs every call. */
+const COREPACK = `#!/usr/bin/env bash
+echo "$*" >> "$HOME/corepack.log"
+if [[ "$1" == enable && "$2" == --install-directory ]]; then
   printf '#!/usr/bin/env bash\\necho "shim pnpm $*"\\n' > "$3/pnpm"
   chmod +x "$3/pnpm"
 fi
 `;
 
-const GLOBAL_PNPM = `#!/usr/bin/env bash
-echo "global pnpm $*"
-`;
+/** The Node bin directory of the `.nvmrc` Node: the tools setup links, by name. */
+const TOOLS = {
+  node: NODE,
+  npm: "#!/usr/bin/env bash\necho npm\n",
+  npx: "#!/usr/bin/env bash\necho npx\n",
+  corepack: COREPACK,
+};
 
 const WINDOWS = process.platform === "win32";
 
-/** Where the script finds `tr`, `mkdir` and `env`: on Windows, Git Bash's own `usr/bin`, which also holds its `bash.exe`. */
+/** Where the script finds `tr`, `mkdir`, `ln` and `env`: on Windows, Git Bash's own `usr/bin`, which also holds its `bash.exe`. */
 const SYSTEM_BIN = WINDOWS ? [dirname(onPath("tr"))] : ["/usr/bin", "/bin"];
 
-/** Runs `.agents/setup` in `repo` with only `env`, by path where its shebang runs, else with Git Bash, keeping the variables Windows programs need to start. */
-function runSetup(repo: string, env: NodeJS.ProcessEnv) {
-  return WINDOWS
+/** Runs `.agents/setup` in a repository whose `.agents/setup.local` is `local` with `mode`, with only {@link TOOLS} and the system tools on `PATH`, by path where its shebang runs, else with Git Bash. */
+function runSetup(t: test.TestContext, local: string, mode: number) {
+  const root = mkdtempSync(join(tmpdir(), "antelope-setup-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = join(root, "repo");
+  const home = join(root, "home");
+  const nodeBin = join(root, "node-bin");
+  put(repo, ".agents/setup", SETUP_SCRIPT);
+  put(repo, ".agents/setup.local", local);
+  chmodSync(join(repo, ".agents/setup"), 0o755);
+  chmodSync(join(repo, ".agents/setup.local"), mode);
+  put(repo, ".nvmrc", "24\n");
+  put(repo, "package.json", '{ "packageManager": "pnpm@10.0.0" }\n');
+  for (const [name, body] of Object.entries(TOOLS)) {
+    put(nodeBin, name, body);
+    chmodSync(join(nodeBin, name), 0o755);
+  }
+  put(home, ".keep", "");
+  const env = { HOME: home, PATH: [nodeBin, ...SYSTEM_BIN].join(delimiter) };
+  const result = WINDOWS
     ? spawnSync(join(dirname(onPath("tr")), "bash.exe"), [".agents/setup"], {
         cwd: repo,
         encoding: "utf8",
         env: { ...process.env, ...env },
       })
     : spawnSync(join(repo, ".agents/setup"), { encoding: "utf8", env });
+  return { result, home, nodeBin };
 }
 
-test("setup installs through corepack shims in the home bin directory when the Node bin directory is read-only", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "antelope-setup-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const repo = join(root, "repo");
-  const home = join(root, "home");
-  const stubs = join(root, "stubs");
-  put(repo, ".agents/setup", SETUP_SCRIPT);
-  chmodSync(join(repo, ".agents/setup"), 0o755);
-  put(repo, ".nvmrc", `${process.versions.node.split(".")[0]}\n`);
-  put(repo, "package.json", '{ "packageManager": "pnpm@10.0.0" }\n');
-  put(stubs, "corepack", COREPACK_WITHOUT_GLOBAL_WRITE);
-  put(stubs, "pnpm", GLOBAL_PNPM);
-  chmodSync(join(stubs, "corepack"), 0o755);
-  chmodSync(join(stubs, "pnpm"), 0o755);
-  put(home, ".keep", "");
-
-  const result = runSetup(repo, {
-    HOME: home,
-    PATH: [stubs, dirname(process.execPath), ...SYSTEM_BIN].join(delimiter),
-  });
+test("setup links the .nvmrc Node's node, npm, npx and corepack into ~/.local/bin, installs through the corepack shim there even when a plain corepack enable works, then runs an executable .agents/setup.local, so a setup that leaves later shells on another Node, skips the home shim or ignores setup.local fails", (t) => {
+  const { result, home, nodeBin } = runSetup(
+    t,
+    '#!/usr/bin/env bash\necho "local setup"\n',
+    0o755,
+  );
 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, "");
+  assert.equal(
+    result.stdout,
+    "shim pnpm install --frozen-lockfile\nlocal setup\n",
+  );
+  const shims = join(home, ".local/bin");
+  for (const name of Object.keys(TOOLS)) {
+    if (WINDOWS) assert.equal(read(shims, name), read(nodeBin, name), name);
+    else
+      assert.equal(
+        realpathSync(join(shims, name)),
+        realpathSync(join(nodeBin, name)),
+        name,
+      );
+  }
+  assert.match(
+    read(home, "corepack.log"),
+    /^enable --install-directory \S*\.local[/\\]bin$/m,
+  );
+});
+
+test("a .agents/setup.local that is not executable is not run, so a setup that runs any file of that name fails", (t) => {
+  const { result } = runSetup(t, "echo local setup\n", 0o644);
+
+  assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "shim pnpm install --frozen-lockfile\n");
 });
