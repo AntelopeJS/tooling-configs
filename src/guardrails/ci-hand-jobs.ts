@@ -257,7 +257,7 @@ function matrixListRunsOn(
  * `exclude` on its labels keeps matching. A `${{ matrix.os }}` job keys the ternary on its one Windows label, or takes the
  * Linux {@link RUNS_ON} when it has none, when {@link matrixLegs} lists every leg with one label per OS. A ternary on
  * `matrix.os` against a label, Windows or Linux, becomes the expression ternary on that label when its first branch is a
- * literal of that label's OS, that OS's variable of {@link RUNNERS} or the visibility choice on that variable, and its
+ * literal of that label's OS, that OS's variable of {@link RUNNERS} or a choice on that variable, current or by visibility, and its
  * second one of the other OS, and its matrix
  * `os` is generated or names that label as the one label of its OS. The expression ternary sync writes is checked against
  * the matrix the same way. A ternary keeps every leg on the OS it had, whatever entries the matrix gains.
@@ -395,7 +395,7 @@ export function setConcurrency(document: Document): boolean {
 }
 
 /**
- * Gives every hand-written job of the workflow at `path` the runner {@link RUNS_ON} chooses from the visibility and the pinned actions of {@link ACTION_PINS},
+ * Gives every hand-written job of the workflow at `path` the runner {@link RUNS_ON} chooses and the pinned actions of {@link ACTION_PINS},
  * each `uses: <name>@<sha>` with the release as its trailing comment, and a pull request workflow with a hand-written job
  * that is not an aggregator a top-level `concurrency` whose `cancel-in-progress` is {@link CANCEL_IN_PROGRESS}. A missing
  * `concurrency` is inserted before `jobs:`, a wrong `cancel-in-progress` is the only key set, and a right one stays. A

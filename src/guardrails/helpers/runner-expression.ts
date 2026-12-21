@@ -1,5 +1,6 @@
 /**
- * The label GitHub resolves a runs-on expression to, for the expressions sync writes: `vars` and the event's visibility
+ * The label GitHub resolves a runs-on expression to, for the expressions sync writes and the visibility choices of an
+ * earlier sync: `vars` and the event's visibility
  * substituted, `||` and `&&` with GitHub's falsy empty string and null.
  */
 export function resolve(

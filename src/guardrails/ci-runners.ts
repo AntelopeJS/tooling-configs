@@ -1,21 +1,18 @@
 /**
  * The runner of each OS a hand-written job runs on, chosen at run time: the repository variable when it is set, else
- * GitHub's runner for a public repository, else the organisation variable `privateVariable` when the OS has one, else
- * Blacksmith's two-vCPU image for any other repository or an event without the visibility. Only Linux has a private
- * variable. The shared workflows choose theirs the same way.
+ * the organisation variable `privateVariable` when the OS has one, else Blacksmith's two-vCPU image, whatever the
+ * repository's visibility. Only Linux has a private variable. The shared workflows choose theirs the same way.
  */
 const RUNNERS = {
   linux: {
     variable: "RUNNER_CI",
-    public: "ubuntu-latest",
     privateVariable: "RUNNER_CI_PRIVATE",
-    private: "blacksmith-2vcpu-ubuntu-2404",
+    label: "blacksmith-2vcpu-ubuntu-2404",
   },
   windows: {
     variable: "RUNNER_CI_WINDOWS",
-    public: "windows-latest",
     privateVariable: undefined,
-    private: "blacksmith-2vcpu-windows-2025",
+    label: "blacksmith-2vcpu-windows-2025",
   },
 } as const;
 
@@ -23,14 +20,9 @@ const RUNNERS = {
 export type Os = keyof typeof RUNNERS;
 
 function runnerChoice(os: Os): string {
-  const {
-    variable,
-    public: open,
-    privateVariable,
-    private: closed,
-  } = RUNNERS[os];
+  const { variable, privateVariable, label } = RUNNERS[os];
   const fallback = privateVariable ? `vars.${privateVariable} || ` : "";
-  return `vars.${variable} || (github.event.repository.visibility == 'public' && '${open}' || ${fallback}'${closed}')`;
+  return `vars.${variable} || ${fallback}'${label}'`;
 }
 
 /** The `runs-on` sync writes for a hand-written job of each OS. */
@@ -46,11 +38,18 @@ export function matrixRunsOn(label: string, os: Os): string {
 }
 
 const WHOLE_EXPRESSION = /^\$\{\{([\s\S]*)\}\}$/;
-const CHOICE = String.raw`vars\.\w+\s*\|\|\s*\(\s*github\.event\.repository\.visibility\s*==\s*'public'\s*&&\s*'[^']*'\s*\|\|\s*(?:vars\.${RUNNERS.linux.privateVariable}\s*\|\|\s*)?'[^']*'\s*\)`;
-const WHOLE_CHOICE = new RegExp(String.raw`^\s*${CHOICE}\s*$`);
-/** A `runs-on` ternary on `matrix.os` whose two branches are each a label, a variable or a visibility choice, captured in order. */
+const PRIVATE_SLOT = String.raw`(?:vars\.${RUNNERS.linux.privateVariable}\s*\|\|\s*)?`;
+/** A choice of {@link runnerChoice}'s shape: a variable, then the private variable or not, then a label. */
+const CHOICE = String.raw`vars\.\w+\s*\|\|\s*${PRIVATE_SLOT}'[^']*'`;
+/** The choice of an earlier sync, which sent a public repository to GitHub's runner of its OS. */
+const VISIBILITY_CHOICE = String.raw`vars\.\w+\s*\|\|\s*\(\s*github\.event\.repository\.visibility\s*==\s*'public'\s*&&\s*'[^']*'\s*\|\|\s*${PRIVATE_SLOT}'[^']*'\s*\)`;
+const WHOLE_VISIBILITY_CHOICE = new RegExp(
+  String.raw`^\s*${VISIBILITY_CHOICE}\s*$`,
+);
+const BRANCH = String.raw`'[^']*'|vars\.\w+|\(\s*(?:${CHOICE}|${VISIBILITY_CHOICE})\s*\)`;
+/** A `runs-on` ternary on `matrix.os` whose two branches are each a label, a variable or a choice, current or by visibility, captured in order. */
 export const SIMPLE_TERNARY = new RegExp(
-  String.raw`^\$\{\{\s*matrix\.os\s*==\s*'[^']+'\s*&&\s*('[^']*'|vars\.\w+|\(\s*${CHOICE}\s*\))\s*\|\|\s*('[^']*'|vars\.\w+|\(\s*${CHOICE}\s*\))\s*\}\}$`,
+  String.raw`^\$\{\{\s*matrix\.os\s*==\s*'[^']+'\s*&&\s*(${BRANCH})\s*\|\|\s*(${BRANCH})\s*\}\}$`,
 );
 
 function osOf(label: string): Os | undefined {
@@ -72,14 +71,14 @@ function variableOsOf(term: string): Os | undefined {
   return variable === RUNNERS.windows.variable ? "windows" : undefined;
 }
 
-/** The OS of a visibility choice, with or without the private variable: that of its variable by {@link variableOsOf} when both its labels are of that OS, else none. */
+/** The OS of a choice, current or by visibility, with or without the private variable: that of its variable by {@link variableOsOf} when every runner label of it is of that OS, else none. */
 function choiceOsOf(choice: string): Os | undefined {
   const os = variableOsOf(choice);
-  const labels = [...choice.matchAll(/'([^']*)'/g)].slice(1);
-  return labels.every(([, label]) => osOf(label) === os) ? os : undefined;
+  const labels = choice.replace(/==\s*'public'/, "").matchAll(/'([^']*)'/g);
+  return [...labels].every(([, label]) => osOf(label) === os) ? os : undefined;
 }
 
-/** The OS a ternary branch runs on: a label by {@link legOsOf}, a visibility choice by {@link choiceOsOf}, else the OS of its variable. */
+/** The OS a ternary branch runs on: a label by {@link legOsOf}, a choice by {@link choiceOsOf}, else the OS of its variable. */
 export function branchOsOf(term: string): Os | undefined {
   const literal = /^'([^']*)'$/.exec(term)?.[1];
   if (literal !== undefined) return legOsOf(literal);
@@ -87,7 +86,7 @@ export function branchOsOf(term: string): Os | undefined {
 }
 
 function osOfChain(expression: string): Os | undefined {
-  if (WHOLE_CHOICE.test(expression)) return choiceOsOf(expression);
+  if (WHOLE_VISIBILITY_CHOICE.test(expression)) return choiceOsOf(expression);
   const literals: string[] = [];
   for (const term of expression.split("||").map((part) => part.trim())) {
     const literal = /^'([^']*)'$/.exec(term);
@@ -100,10 +99,10 @@ function osOfChain(expression: string): Os | undefined {
 /**
  * The {@link RUNS_ON} expression a `runs-on` string stands for: the Windows one when the label is, or the last literal of
  * an expression is, a Windows one, else the Linux one. A literal label maps by itself, an expression sync writes stays,
- * the visibility choice of a variable of {@link RUNNERS} whose labels are of that variable's OS maps by its variable,
- * with or without the private variable, so the Linux expression of an earlier sync, written without
- * `vars.RUNNER_CI_PRIVATE`, moves to the current one, and an expression made only of `vars.<name>` and `'literal'` terms joined by `||`, such as
- * `${{ vars.RUNNER_CI || 'ubuntu-latest' }}`, maps by its last literal. `undefined` for a macOS or Arm label, which no
+ * the visibility choice an earlier sync wrote, on a variable of {@link RUNNERS} whose labels are of that variable's OS,
+ * maps by its variable, with or without the private variable and whatever its Blacksmith size, so a caller that sent a
+ * public repository to GitHub's runner moves to Blacksmith, and an expression made only of `vars.<name>` and
+ * `'literal'` terms joined by `||`, such as `${{ vars.RUNNER_CI || 'ubuntu-latest' }}`, maps by its last literal. `undefined` for a macOS or Arm label, which no
  * runner of {@link RUNS_ON} stands for, and for any other expression, which sync cannot resolve.
  */
 export function runsOnFor(value: string): string | undefined {

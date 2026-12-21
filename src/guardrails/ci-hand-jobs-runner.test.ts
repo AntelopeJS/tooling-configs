@@ -1,21 +1,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parseDocument } from "yaml";
 
 import { matrixRunsOn, RUNS_ON, runsOnFor } from "./ci-runners.ts";
 import { CI_PATH } from "./ci-workflow.ts";
 import { jobsOf, syncCi, workflowWith } from "./helpers/ci-text.ts";
 import { resolve } from "./helpers/runner-expression.ts";
+import {
+  bin,
+  commit,
+  linkOxlint,
+  put,
+  read,
+  testRepo,
+} from "./helpers/test-repo.ts";
 
 const LINUX =
-  "${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}";
-const OLD_LINUX =
-  "${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}";
+  "${{ vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404' }}";
 const WINDOWS =
-  "${{ vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025') }}";
+  "${{ vars.RUNNER_CI_WINDOWS || 'blacksmith-2vcpu-windows-2025' }}";
 const MATRIX =
-  "${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025')) || (vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404')) }}";
-const OLD_MATRIX =
-  "${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025')) || (vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404')) }}";
+  "${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || 'blacksmith-2vcpu-windows-2025') || (vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}";
+
+/** The choices an earlier sync wrote, which sent a public repository to GitHub's runner, on Blacksmith's `vcpu`-vCPU images. */
+function visibilityChoices(vcpu: 2 | 4) {
+  const linux = `'blacksmith-${vcpu}vcpu-ubuntu-2404'`;
+  const windows = `vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-${vcpu}vcpu-windows-2025')`;
+  const linuxChoice = `vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ${linux})`;
+  const bareChoice = `vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || ${linux})`;
+  return {
+    linux: `\${{ ${linuxChoice} }}`,
+    bareLinux: `\${{ ${bareChoice} }}`,
+    windows: `\${{ ${windows} }}`,
+    matrix: `\${{ matrix.os == 'windows-latest' && (${windows}) || (${linuxChoice}) }}`,
+    bareMatrix: `\${{ matrix.os == 'windows-latest' && (${windows}) || (${bareChoice}) }}`,
+  };
+}
+
+const VISIBILITY = visibilityChoices(2);
 
 function runnerOf(runsOn: string): string | undefined {
   const text = syncCi(
@@ -32,46 +54,27 @@ test("the Linux and Windows expressions are the shared workflows' shape, so a sy
   assert.equal(matrixRunsOn("windows-latest", "windows"), MATRIX);
 });
 
-test("each expression picks GitHub's runner for a public repository, Blacksmith for a private or internal one or an event without the visibility, and the variable when set, so an expression that lands on an empty label or ignores the override fails", () => {
-  for (const [expression, os, pub, priv, variable] of [
-    [
-      LINUX,
-      "ubuntu-latest",
-      "ubuntu-latest",
-      "blacksmith-2vcpu-ubuntu-2404",
-      "RUNNER_CI",
-    ],
+test("each expression picks Blacksmith for a public, private or internal repository and an event without the visibility, and the variable when set, so an expression that still sends a public repository to GitHub's runner or ignores the override fails", () => {
+  for (const [expression, os, label, variable] of [
+    [LINUX, "ubuntu-latest", "blacksmith-2vcpu-ubuntu-2404", "RUNNER_CI"],
     [
       WINDOWS,
-      "windows-latest",
       "windows-latest",
       "blacksmith-2vcpu-windows-2025",
       "RUNNER_CI_WINDOWS",
     ],
+    [MATRIX, "ubuntu-latest", "blacksmith-2vcpu-ubuntu-2404", "RUNNER_CI"],
     [
       MATRIX,
-      "ubuntu-latest",
-      "ubuntu-latest",
-      "blacksmith-2vcpu-ubuntu-2404",
-      "RUNNER_CI",
-    ],
-    [
-      MATRIX,
-      "windows-latest",
       "windows-latest",
       "blacksmith-2vcpu-windows-2025",
       "RUNNER_CI_WINDOWS",
     ],
   ] as const) {
-    assert.equal(
-      resolve(expression, { visibility: "public", os }),
-      pub,
-      `${os} public`,
-    );
-    for (const visibility of ["private", "internal", undefined])
+    for (const visibility of ["public", "private", "internal", undefined])
       assert.equal(
         resolve(expression, { visibility, os }),
-        priv,
+        label,
         `${os} ${visibility}`,
       );
     assert.equal(
@@ -86,40 +89,107 @@ test("each expression picks GitHub's runner for a public repository, Blacksmith 
   }
 });
 
-test("the Linux expression of an earlier sync, without the private variable, maps to the current one and the Windows one stays, so a runsOnFor that keeps the old Linux expression, or reads it as unresolved, fails", () => {
-  assert.notEqual(OLD_LINUX, LINUX);
-  assert.equal(runsOnFor(OLD_LINUX), LINUX);
+test("each visibility choice of an earlier sync, on the 2 or 4 vCPU image, with or without the private variable, maps to the current expression of its OS, so a runsOnFor that keeps a caller on GitHub's runner for a public repository, or reads it as unresolved, fails", () => {
+  for (const vcpu of [2, 4] as const) {
+    const old = visibilityChoices(vcpu);
+    for (const [runsOn, expected] of [
+      [old.linux, LINUX],
+      [old.bareLinux, LINUX],
+      [old.windows, WINDOWS],
+    ]) {
+      assert.equal(runsOnFor(runsOn), expected, runsOn);
+      const once = runnerOf(runsOn);
+      assert.equal(once, expected, runsOn);
+      assert.equal(runnerOf(once ?? ""), expected, runsOn);
+    }
+  }
   assert.equal(runsOnFor(LINUX), LINUX);
   assert.equal(runsOnFor(WINDOWS), WINDOWS);
-  const once = runnerOf(OLD_LINUX);
-  assert.equal(once, LINUX);
-  assert.equal(runnerOf(once ?? ""), LINUX);
 });
 
 test("a visibility choice with another variable before its private label stays unresolved, on either OS, so a pattern that accepts any variable in that slot drops the repository's own variable", () => {
   for (const runsOn of [
-    LINUX.replace("RUNNER_CI_PRIVATE", "OWN_POOL"),
-    WINDOWS.replace("'blacksmith", "vars.OWN_POOL || 'blacksmith"),
+    VISIBILITY.linux.replace("RUNNER_CI_PRIVATE", "OWN_POOL"),
+    VISIBILITY.windows.replace("'blacksmith", "vars.OWN_POOL || 'blacksmith"),
   ])
     assert.equal(runsOnFor(runsOn), undefined);
 });
 
-test("a matrix ternary an earlier sync wrote with the old Linux choice migrates to the current one and a second run changes nothing, so a SIMPLE_TERNARY that accepts only the new Linux choice leaves the job on the old expression with a Runner advisory", () => {
-  const text = syncCi(
-    workflowWith(
-      `  test:\n    runs-on: ${OLD_MATRIX}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-latest]\n    steps:\n      - run: pnpm test\n`,
-    ),
-  );
-  assert.equal(jobsOf(text.content).test["runs-on"], MATRIX);
-  assert.deepEqual(
-    text.advisories.filter((note) => note.startsWith("Runner:")),
-    [],
-  );
-  assert.equal(syncCi(text.content).content, text.content);
+test("a matrix ternary an earlier sync wrote on the visibility choices, with or without the Linux private variable, migrates to the current one and a second run changes nothing, so a SIMPLE_TERNARY that accepts only the current choices leaves the job on GitHub's runners with a Runner advisory", () => {
+  for (const vcpu of [2, 4] as const) {
+    const old = visibilityChoices(vcpu);
+    for (const runsOn of [old.matrix, old.bareMatrix]) {
+      const text = syncCi(
+        workflowWith(
+          `  test:\n    runs-on: ${runsOn}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-latest]\n    steps:\n      - run: pnpm test\n`,
+        ),
+      );
+      assert.equal(jobsOf(text.content).test["runs-on"], MATRIX, runsOn);
+      assert.deepEqual(
+        text.advisories.filter((note) => note.startsWith("Runner:")),
+        [],
+      );
+      assert.equal(syncCi(text.content).content, text.content);
+    }
+  }
 });
 
-test("a private repository takes RUNNER_CI_PRIVATE for Linux when it is set and Blacksmith when it is not, and Windows has no such variable, so an expression that ignores it or applies it to Windows fails", () => {
-  for (const visibility of ["private", "internal", undefined]) {
+test("antelopejs-sync --check fails a caller job left on a visibility choice and passes once sync rewrites it to the Blacksmith expression, so a check that accepts the old choice as written by sync, or a sync that keeps it, fails", (t) => {
+  const root = testRepo(t, false);
+  linkOxlint(root);
+  put(
+    root,
+    "oxlint.config.ts",
+    'import type {} from "@antelopejs/tooling-configs/oxc/lint";\nexport default {};\n',
+  );
+  put(
+    root,
+    "package.json",
+    `${JSON.stringify({ name: "guardrails-test", type: "module", packageManager: "npm@11.0.0", scripts: { test: "node --test" } }, null, 2)}\n`,
+  );
+  commit(root);
+  assert.equal(bin(root, "sync").status, 0);
+  const old = {
+    two: visibilityChoices(2),
+    four: visibilityChoices(4),
+  };
+  const document = parseDocument(read(root, CI_PATH));
+  const expected: Record<string, string> = {};
+  for (const [size, choices] of Object.entries(old))
+    for (const [kind, runsOn] of Object.entries(choices)) {
+      const id = `${kind}-${size}`;
+      const matrix = /matrix/i.test(kind);
+      document.setIn(
+        ["jobs", id],
+        document.createNode({
+          "runs-on": runsOn,
+          ...(matrix && {
+            strategy: { matrix: { os: ["ubuntu-latest", "windows-latest"] } },
+          }),
+          steps: [{ run: "pnpm test" }],
+        }),
+      );
+      expected[id] = matrix ? MATRIX : /windows/.test(kind) ? WINDOWS : LINUX;
+    }
+  put(root, CI_PATH, String(document));
+  commit(root);
+  const drift = bin(root, "sync", ["--check"]);
+  assert.notEqual(drift.status, 0);
+  assert.match(
+    drift.stdout + drift.stderr,
+    /Drift: \.github\/workflows\/ci\.yml/,
+  );
+  assert.equal(bin(root, "sync").status, 0);
+  const jobs = jobsOf(read(root, CI_PATH));
+  for (const [id, runsOn] of Object.entries(expected))
+    assert.equal(jobs[id]["runs-on"], runsOn, id);
+  const check = bin(root, "sync", ["--check"]);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  assert.doesNotMatch(check.stdout + check.stderr, /Drift:/);
+});
+
+test("Linux takes RUNNER_CI_PRIVATE when it is set and Blacksmith when it is not, whatever the visibility, and Windows has no such variable, so an expression that ignores it or applies it to Windows fails", () => {
+  for (const visibility of ["public", "private", "internal", undefined]) {
     assert.equal(
       resolve(LINUX, {
         visibility,
@@ -137,13 +207,6 @@ test("a private repository takes RUNNER_CI_PRIVATE for Linux when it is set and 
       `${visibility} windows`,
     );
   }
-  assert.equal(
-    resolve(LINUX, {
-      visibility: "public",
-      vars: { RUNNER_CI_PRIVATE: "private-pool" },
-    }),
-    "ubuntu-latest",
-  );
   assert.equal(
     resolve(LINUX, {
       visibility: "private",
@@ -199,7 +262,7 @@ test("a literal runner, the Blacksmith literal of an earlier sync included, beco
   assert.equal(jobsOf(once.content).win["runs-on"], WINDOWS);
   assert.match(
     once.content,
-    /\n {4}runs-on: \$\{\{ vars\.RUNNER_CI \|\| \(github/,
+    /\n {4}runs-on: \$\{\{ vars\.RUNNER_CI \|\| vars\.RUNNER_CI_PRIVATE \|\| /,
   );
   assert.deepEqual(
     once.advisories.filter((note) => note.startsWith("Runner:")),
@@ -286,7 +349,7 @@ test("a matrix.os job keeps its list and runs on the ternary keyed on the list's
   }
 });
 
-test("dms-database's matrix, whose exclude a step builds from the Blacksmith Windows label, keeps that label and resolves each leg by visibility, so a sync that renames the list under a generated exclude fails", () => {
+test("dms-database's matrix, whose exclude a step builds from the Blacksmith Windows label, keeps that label and resolves each leg to its own Blacksmith image, so a sync that renames the list under a generated exclude fails", () => {
   const text = syncCi(
     workflowWith(
       `  select:\n    runs-on: blacksmith-2vcpu-ubuntu-2404\n    outputs:\n      exclude-os: \${{ steps.tier.outputs.exclude-os }}\n    steps:\n      - id: tier\n        run: echo 'exclude-os=[{"os":"blacksmith-2vcpu-windows-2025"}]' >> "$GITHUB_OUTPUT"\n  frontend:\n    needs: select\n    strategy:\n      matrix:\n        os: [blacksmith-2vcpu-ubuntu-2404, blacksmith-2vcpu-windows-2025]\n        exclude: \${{ fromJSON(needs.select.outputs.exclude-os) }}\n    runs-on: \${{ matrix.os }}\n    steps:\n      - run: pnpm test:frontend\n`,
@@ -305,11 +368,7 @@ test("dms-database's matrix, whose exclude a step builds from the Blacksmith Win
     ])
       assert.equal(
         resolve(runsOn, { visibility, os }),
-        visibility === "public"
-          ? os.includes("windows")
-            ? "windows-latest"
-            : "ubuntu-latest"
-          : os,
+        os,
         `${visibility} ${os}`,
       );
   assert.deepEqual(

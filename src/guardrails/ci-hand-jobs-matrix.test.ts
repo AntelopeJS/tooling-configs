@@ -17,32 +17,20 @@ function runnerAdvisories(advisories: readonly string[]): string[] {
   return advisories.filter((note) => note.startsWith("Runner:"));
 }
 
-const PUBLIC_LABEL = { linux: "ubuntu-latest", windows: "windows-latest" };
-
-function legOs(label: string): "linux" | "windows" {
-  return /windows/i.test(label) ? "windows" : "linux";
-}
-
 /** Asserts that `runsOn` puts each leg of `legs` on a runner of that leg's own OS, for a public and a private repository. */
 function assertEachLegKeepsItsOs(
   runsOn: string,
   legs: readonly string[],
 ): void {
-  for (const leg of legs) {
-    const os = legOs(leg);
-    assert.equal(
-      resolve(runsOn, { visibility: "public", os: leg }),
-      PUBLIC_LABEL[os],
-      `public ${leg}`,
-    );
-    assert.equal(
-      resolve(runsOn, { visibility: "private", os: leg }),
-      os === "windows"
-        ? "blacksmith-2vcpu-windows-2025"
-        : "blacksmith-2vcpu-ubuntu-2404",
-      `private ${leg}`,
-    );
-  }
+  for (const leg of legs)
+    for (const visibility of ["public", "private"])
+      assert.equal(
+        resolve(runsOn, { visibility, os: leg }),
+        /windows/i.test(leg)
+          ? "blacksmith-2vcpu-windows-2025"
+          : "blacksmith-2vcpu-ubuntu-2404",
+        `${visibility} ${leg}`,
+      );
 }
 
 test("dms-marketing's backend, whose generated include adds the Windows leg, keeps ${{ matrix.os }} and gets an advisory that names the include, so a sync that reads the literal list as the whole matrix and moves the nightly Windows leg to Linux fails", () => {
