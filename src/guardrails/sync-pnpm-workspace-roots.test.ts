@@ -127,6 +127,24 @@ test("sync writes no pnpm-workspace.yaml beside a pnpm-lock.yaml that .gitignore
   );
 });
 
+test("sync --check passes while ajs dms prepare-types stages .dms-types.next and .dms-types.previous in a module that git-ignores only .dms-types, where a scan that walks the staged folders reports their pnpm-workspace.yaml as drift", (t) => {
+  const root = pinnedRepo(t, "pnpm@11.27.1");
+  put(root, ".gitignore", "node_modules\nfrontend-vue/.dms-types\n");
+  synced(root);
+  for (const staged of [".dms-types.next", ".dms-types.previous"]) {
+    const dir = `frontend-vue/${staged}/frontend-modules/m/.dms-types`;
+    put(
+      root,
+      `${dir}/package.json`,
+      '{ "name": "staged", "dependencies": { "sibling": "workspace:*" } }\n',
+    );
+    put(root, `${dir}/pnpm-lock.yaml`, "lockfileVersion: '9.0'\n");
+    put(root, `${dir}/pnpm-workspace.yaml`, "packages: []\n");
+  }
+  const check = bin(root, "sync", ["--check"]);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+});
+
 test("sync --profile template writes a pnpm-workspace.yaml that holds only the interface pattern, then reports no drift, where a template sync that writes no file lets a fresh install lock two copies of an interface released less than a day ago and one that decides lefthook declares a build the template does not install", (t) => {
   const root = pinnedRepo(t, "pnpm@11.27.1");
   synced(root, TEMPLATE);
