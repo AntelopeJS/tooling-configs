@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The TLC tests (src/formal/tlc.test.ts) need a JRE on PATH, or else a running Docker.
+set -euo pipefail
+command -v java >/dev/null 2>&1 && exit 0
+sudo=""
+[[ "$(id -u)" == 0 ]] || sudo="sudo"
+$sudo apt-get update -qq
+$sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openjdk-21-jre-headless
