@@ -4,8 +4,14 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
+import { satisfies } from "semver";
+
+import pack from "../../package.json" with { type: "json" };
 import { packedPack } from "./helpers/packed-pack.ts";
 import type { PackageManager } from "./package.ts";
+
+const TYPESCRIPT7_RANGE =
+  pack.optionalDependencies["@typescript/typescript-linux-x64"];
 
 /** The TypeScript versions a project pins: the 5.9 line most repositories still run, and a 6.0 patch older than the newest. */
 const PINS = ["5.9.3", "6.0.2"];
@@ -101,7 +107,11 @@ function assertCompilers(
     "antelopejs-tsc",
     "--version",
   ]);
-  assert.match(native.output, /^Version 7\.0\./, native.output);
+  const version = native.output.trim().replace(/^Version /u, "");
+  assert.ok(
+    satisfies(version, TYPESCRIPT7_RANGE),
+    `${native.output} is not ${TYPESCRIPT7_RANGE}`,
+  );
   assert.match(packTypeScript(directory), /^6\./);
 }
 

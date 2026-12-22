@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import typescript7 from "typescript7/package.json" with { type: "json" };
 
@@ -32,7 +34,7 @@ function project(
 test("antelopejs-tsc runs TypeScript 7 whatever typescript the checkout installs; an implementation that runs the project's tsc prints 6", () => {
   const result = bin(tmpdir(), "tsc", ["--version"]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^Version 7\.0\./);
+  assert.equal(result.stdout.trim(), `Version ${typescript7.version}`);
 });
 
 test("antelopejs-tsc passes every argument to tsc unchanged: emit flags write their files and --noEmit writes none; an implementation that drops or adds an argument fails one of the two", (t) => {
@@ -126,8 +128,20 @@ test("antelopejs-tsc passes on the compiler's exit status where it cannot replac
   const env = {
     NODE_OPTIONS: `--require ${JSON.stringify(join(root, "no-execve.cjs"))}`,
   };
-  const failed = bin(root, "tsc", ["-p", ".", "--pretty", "false"], env);
-  assert.equal(failed.status, 1);
+  const args = ["-p", ".", "--pretty", "false"];
+  const failed = bin(root, "tsc", args, env);
+  const compiler = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(
+        new URL("bin/tsc", import.meta.resolve("typescript7/package.json")),
+      ),
+      ...args,
+    ],
+    { cwd: root },
+  );
+  assert.notEqual(failed.status, 0);
+  assert.equal(failed.status, compiler.status);
   assert.match(failed.stdout, /error TS2322/);
   assert.equal(bin(root, "tsc", ["--version"], env).status, 0);
 });
