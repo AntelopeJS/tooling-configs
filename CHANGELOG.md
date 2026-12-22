@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.11.13
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.12...v0.11.13)
+
+### 🚀 Enhancements
+
+- **checks:** Fail a test script that runs no test (Wd1076079-2) ([#655](https://github.com/AntelopeJS/tooling-configs/pull/655))
+
+### 🩹 Fixes
+
+- **guardrails:** Keep a workspace:^ on a 0.x sibling in checkEntry ([#657](https://github.com/AntelopeJS/tooling-configs/pull/657))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.12
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.11...v0.11.12)
