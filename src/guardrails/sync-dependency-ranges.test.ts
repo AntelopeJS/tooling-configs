@@ -193,6 +193,7 @@ test("sync leaves a range it does not own or need to move: an open range on a pa
       "@antelopejs/interface-database": ">=0.3.0 <1.0.0",
       [INTERFACE]: "~0.6.0",
     },
+    engines: { node: ">=24" },
     antelopeJs: { implements: ["@antelopejs/interface-database"] },
   };
   const text = `${JSON.stringify(outsider, null, 2)}\n`;

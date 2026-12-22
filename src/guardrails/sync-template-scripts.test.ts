@@ -37,7 +37,7 @@ function templateRepo(
   put(
     root,
     "package.json",
-    `${JSON.stringify({ name: "template-test", type: "module", packageManager: "npm@11.0.0", scripts, devDependencies }, null, 2)}\n`,
+    `${JSON.stringify({ name: "template-test", type: "module", packageManager: "npm@11.0.0", scripts, devDependencies, engines: { node: ">=24" } }, null, 2)}\n`,
   );
   commit(root);
   return root;

@@ -54,6 +54,8 @@ import { nextSyncArtifacts, releaseArtifacts } from "./release-workflow.ts";
 import { backendBoundaryArtifacts } from "./backend-boundary.ts";
 import { checkEntryOnlyConfiguration } from "./entry-only.ts";
 import { planDocs, type DocsPlan } from "./docs-compat.ts";
+import { supportedNodeManifest } from "./engines.ts";
+import { memberManifestArtifacts } from "./member-manifests.ts";
 import {
   isTemplateSource,
   planWritingSkills,
@@ -64,7 +66,6 @@ import { checkTypecheckCoverage } from "./typecheck-coverage.ts";
 import {
   checkTestTimeouts,
   checkTimeoutCore,
-  testTimeoutArtifacts,
   timedManifest,
 } from "./test-timeout.ts";
 
@@ -181,10 +182,12 @@ export const MANAGED_ARTIFACTS: readonly ManagedArtifact[] = [
     path: "package.json",
     profiles: ["full", "template"],
     desired: (current, context) => {
-      const content = timedManifest(
-        context.profile === "full"
-          ? managedPackage(current, context.versions, context)
-          : templatePackage(current, context.versions, context),
+      const content = supportedNodeManifest(
+        timedManifest(
+          context.profile === "full"
+            ? managedPackage(current, context.versions, context)
+            : templatePackage(current, context.versions, context),
+        ),
       );
       return { content, notes: droppedChecksSteps(current, content) };
     },
@@ -457,7 +460,7 @@ export function syncRepository(
     ...releaseArtifacts(root),
     ...(profile === "full" ? nextSyncArtifacts(root, integrationBranch) : []),
     ...retiredWorkflowArtifacts(root, integrationBranch !== undefined),
-    ...testTimeoutArtifacts(root),
+    ...memberManifestArtifacts(root),
   ];
   const planned = planSync(current, executables, context);
   const synced = [...planned.artifacts, ...standalone];

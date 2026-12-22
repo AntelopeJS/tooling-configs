@@ -5,6 +5,7 @@ import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
 import { publishedRange } from "../../actions/docs/published-range.mjs";
 import { placeFrameworkModulesBlock } from "./docs-framework-modules.ts";
 import { placeModulesBlock } from "./docs-modules.ts";
+import { supportedNode } from "./engines.ts";
 import { tableLines } from "./markdown-table.ts";
 import {
   parseManifest,
@@ -393,7 +394,7 @@ interface PlannedPackage {
   directory: string;
   name: string | undefined;
   published: boolean;
-  node: string | undefined;
+  node: string;
   ranges: ReadonlyMap<string, string>;
 }
 
@@ -414,7 +415,6 @@ function planPackage(
   const current = existsSync(join(root, readme))
     ? readFileSync(join(root, readme), "utf8")
     : undefined;
-  const nodeRange = standard && current !== undefined ? node : undefined;
   if (ranges.size === 0 && current === undefined) return;
   const rows = [...ranges].map(([name, supported]) => ({
     name,
@@ -423,8 +423,8 @@ function planPackage(
   }));
   try {
     const withRequirements =
-      nodeRange !== undefined && current !== undefined
-        ? placeNodeBlock(current, nodeBlock(nodeRange))
+      standard && current !== undefined
+        ? placeNodeBlock(current, nodeBlock(node))
         : current;
     plan.readmes.push({
       path: readme,
@@ -467,7 +467,7 @@ export function planDocs(root: string, manager: PackageManager): DocsPlan {
       directory,
       name: manifest.name,
       published: !directory || !manifest.private,
-      node: manifest.engines?.node,
+      node: supportedNode(manifest.engines?.node),
       ranges: manifest.private
         ? new Map<string, string>()
         : declaredRanges(manifest, versions, unresolved),

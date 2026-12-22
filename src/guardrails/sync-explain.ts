@@ -39,9 +39,9 @@ const MANAGED_WHAT = new Map<string, What>([
   [
     "package.json",
     {
-      full: "`prepare` (installs lefthook) and the scripts `checks`, `ci:gates`, `size`, `suppressions`, `suppressions:update`, `sync` and `sync:check` set, `typecheck`, `lint`, `format`, `format:check` and `knip` added when missing, plus the lefthook and knip devDependencies.",
+      full: "`prepare` (installs lefthook) and the scripts `checks`, `ci:gates`, `size`, `suppressions`, `suppressions:update`, `sync` and `sync:check` set, `typecheck`, `lint`, `format`, `format:check` and `knip` added when missing, plus the lefthook and knip devDependencies, and `engines.node` raised to `>=24`.",
       template:
-        "`checks`, `ci:gates`, `size`, `suppressions` and `suppressions:update` set, `typecheck`, `lint`, `format`, `format:check`, `knip`, `sync` and `sync:check` added when missing, the last two with `--profile template`, plus the knip devDependency and no hooks.",
+        "`checks`, `ci:gates`, `size`, `suppressions` and `suppressions:update` set, `typecheck`, `lint`, `format`, `format:check`, `knip`, `sync` and `sync:check` added when missing, the last two with `--profile template`, plus the knip devDependency and no hooks, and `engines.node` raised to `>=24`.",
     },
   ],
   [
@@ -122,7 +122,7 @@ const PLANNED_WRITES: readonly Written[] = [
     path: "**/package.json",
     profiles: PROFILES,
     what: same(
-      "Puts the test runs of a workspace member's scripts on the shared timeout.",
+      "Puts the test runs of a workspace member's scripts on the shared timeout, and raises `engines.node` to `>=24` in a member that is not private.",
     ),
   },
   {

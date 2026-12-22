@@ -12,7 +12,7 @@ import {
 
 const START = "<!-- antelopejs-docs-node:start -->";
 const END = "<!-- antelopejs-docs-node:end -->";
-const BLOCK = `${START}\n\nThis package requires Node.js \`>=22.18.0\`.\n${END}`;
+const BLOCK = `${START}\n\nThis package requires Node.js \`>=24.3.0\`.\n${END}`;
 
 interface FixtureManifest {
   name: string;
@@ -27,7 +27,7 @@ function repo(
   options: { standard?: boolean; engines?: string | null } = {},
 ): string {
   const standard = options.standard ?? true;
-  const engines = options.engines === undefined ? ">=22.18.0" : options.engines;
+  const engines = options.engines === undefined ? ">=24.3.0" : options.engines;
   const root = testRepo(t);
   linkOxlint(root);
   put(
@@ -89,7 +89,7 @@ test("sync places the block under an existing Requirements heading", (t) => {
   );
 });
 
-test("sync leaves the README alone without the opt-in, without engines, and without a README", (t) => {
+test("sync leaves the README alone without the opt-in and without a README, and without engines states the range it writes", (t) => {
   const plain = repo(t, { standard: false });
   put(plain, "README.md", "# Fixture\n");
   assert.equal(bin(plain, "sync").status, 0);
@@ -97,7 +97,10 @@ test("sync leaves the README alone without the opt-in, without engines, and with
   const noEngines = repo(t, { engines: null });
   put(noEngines, "README.md", "# Fixture\n");
   assert.equal(bin(noEngines, "sync").status, 0);
-  assert.equal(read(noEngines, "README.md"), "# Fixture\n");
+  assert.match(
+    read(noEngines, "README.md"),
+    /This package requires Node\.js `>=24`\./,
+  );
   const noReadme = repo(t);
   assert.equal(bin(noReadme, "sync").status, 0);
   assert.equal(
@@ -127,7 +130,7 @@ test("the unformatted block of earlier packs is rewritten to the formatted shape
   put(
     root,
     "README.md",
-    `# Fixture\n\n${START}\nThis package requires Node.js \`>=22.18.0\`.\n${END}\n`,
+    `# Fixture\n\n${START}\nThis package requires Node.js \`>=24.3.0\`.\n${END}\n`,
   );
   assert.equal(bin(root, "sync", ["--check"]).status, 1);
   assert.equal(bin(root, "sync").status, 0);
