@@ -152,7 +152,7 @@ describe("checkDependencyRanges in a repository", () => {
       assert.equal(expected(spec), undefined, spec);
   });
 
-  it("judges a workspace spec as pnpm publishes it, where a check that skips every workspace spec lets `workspace:^` publish a caret, on 0.x as on 1.x", () => {
+  it("judges a workspace spec as pnpm publishes it, where a check that skips every workspace spec lets `workspace:^` publish a caret past the next minor on 1.x, and one that forces `workspace:~` widens a 0.0.x caret to the whole minor", () => {
     const check = (spec: string, version: string, isPrivate = false) =>
       checkDependencyRanges(
         {
@@ -165,11 +165,13 @@ describe("checkDependencyRanges in a repository", () => {
     assert.deepEqual(check("workspace:>=0.3.0", "0.4.0"), ["workspace:~"]);
     assert.deepEqual(check("workspace:*", "0.4.0"), ["workspace:~"]);
     assert.deepEqual(check("workspace:~", "1.2.3"), []);
-    assert.deepEqual(check("workspace:^", "0.6.1"), ["workspace:~"]);
+    assert.deepEqual(check("workspace:^", "0.6.1"), []);
+    assert.deepEqual(check("workspace:^", "0.0.4"), []);
+    assert.deepEqual(check("workspace:^0.0.4", "0.0.4"), ["workspace:~"]);
     assert.deepEqual(check("workspace:~", "0.6.1"), []);
     assert.deepEqual(check("workspace:^", "1.2.3", true), []);
     assert.deepEqual(check("workspace:~", "1.2.3-beta.1"), []);
-    assert.deepEqual(check("workspace:^", "0.4.0-rc.0"), ["workspace:~"]);
+    assert.deepEqual(check("workspace:^", "0.4.0-rc.0"), []);
     assert.deepEqual(check("workspace:~", "0.4.0-rc.0"), []);
     assert.deepEqual(
       checkDependencyRanges({
