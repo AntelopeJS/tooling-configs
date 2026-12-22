@@ -10,7 +10,10 @@
  * copy of each interface and refuses to start a module whose range that copy
  * falls outside, so a pin breaks startup at the next patch release. An exact
  * pin on a preview `next` publishes, `X.Y.Z-next.<count>.g<sha>`, passes: the
- * release train turns it into the tilde on `X.Y.Z` at release.
+ * release train turns it into the tilde on `X.Y.Z` at release. A
+ * `workspace:^` on a 0.x sibling passes too: pnpm publishes it as a caret
+ * that stops below the next minor, and on 0.0.x pins the patch released
+ * beside the dependent.
  *
  * @packageDocumentation
  */
@@ -27,6 +30,9 @@ const WORKSPACE_PREFIX = "workspace:";
 
 /** The `workspace:` spec that publishes as a tilde, on 0.x and from 1.0 alike. */
 const TILDE_WORKSPACE_SPEC = "workspace:~";
+
+/** The `workspace:` spec that publishes as a caret, which on 0.x stops below the next minor and on 0.0.x pins the patch. */
+const CARET_WORKSPACE_SPEC = "workspace:^";
 
 const CHECKED_FIELDS = [
   "dependencies",
@@ -269,7 +275,10 @@ function rewrite(
  * judged as pnpm publishes it, and skipped in a private manifest, which is
  * never published, or when the sibling's version is not known. An exact pin
  * on a preview of a package outside the repository passes: the release train
- * publishes it as a tilde. Only a tilde on the minor of its floor passes, so
+ * publishes it as a tilde. A `workspace:^` on a 0.x sibling passes, since its
+ * caret stops below the next minor and on 0.0.x pins the patch the dependent
+ * is released with; Renovate never bumps a `workspace:` spec. Otherwise only
+ * a tilde on the minor of its floor passes, so
  * `sameReleases` marks a compound range or a caret that `expected` replaces
  * without changing which releases it admits.
  */
@@ -291,6 +300,12 @@ function checkEntry(
   const bounds = readBounds(published.trim());
   const capped = isCapped(bounds, localVersion);
   if (capped && TILDE.test(published.trim())) return undefined;
+  if (
+    spec === CARET_WORKSPACE_SPEC &&
+    bounds &&
+    compareVersions(bounds.ceiling, nextMinor(bounds.floor)) <= 0
+  )
+    return undefined;
   const expected = workspace
     ? TILDE_WORKSPACE_SPEC
     : rewrite(published, bounds, capped, localVersion);

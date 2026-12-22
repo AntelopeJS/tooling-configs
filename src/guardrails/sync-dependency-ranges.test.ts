@@ -160,8 +160,8 @@ test("sync keeps a workspace:^ on a 0.x sibling and documents its caret beside a
   );
   assert.deepEqual(pnpm.calls(), []);
   const readme = read(root, "packages/dms-marketing/README.md");
-  assert.match(readme, /`@antelopejs\/dms-design` \| `\^0\.0\.4`/);
-  assert.match(readme, /`@antelopejs\/interface-dms-marketing` \| `~0\.6\.1`/);
+  assert.match(readme, /`@antelopejs\/dms-design` +\| `\^0\.0\.4`/);
+  assert.match(readme, /`@antelopejs\/interface-dms-marketing` +\| `~0\.6\.1`/);
   const check = bin(root, "sync", ["--check"], pnpm.env);
   assert.equal(check.status, 0, check.stdout + check.stderr);
 });
