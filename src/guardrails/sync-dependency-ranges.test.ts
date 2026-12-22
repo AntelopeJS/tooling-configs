@@ -134,6 +134,38 @@ test("sync writes the module's docs-compat table from the moved range, where a s
   assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
+test("sync keeps a workspace:^ on a 0.x sibling and documents its caret beside a workspace:~ it leaves as it was, where a sync that forces workspace:~ widens ^0.0.4 to ~0.0.4 and lets an install resolve a later 0.0.x patch", (t) => {
+  const root = workspace(t, "0.6.1");
+  put(
+    root,
+    "packages/dms-design/package.json",
+    `${JSON.stringify({ name: "@antelopejs/dms-design", version: "0.0.4" }, null, 2)}\n`,
+  );
+  const dependencies = {
+    "@antelopejs/dms-design": "workspace:^",
+    [INTERFACE]: "workspace:~",
+  };
+  put(
+    root,
+    MODULE_MANIFEST,
+    `${JSON.stringify({ name: "@antelopejs/dms-marketing", version: "0.9.2", dependencies }, null, 2)}\n`,
+  );
+  commit(root);
+  const pnpm = recordingPnpm(t);
+  const result = bin(root, "sync", [], pnpm.env);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.deepEqual(
+    parseManifest(read(root, MODULE_MANIFEST)).dependencies,
+    dependencies,
+  );
+  assert.deepEqual(pnpm.calls(), []);
+  const readme = read(root, "packages/dms-marketing/README.md");
+  assert.match(readme, /`@antelopejs\/dms-design` \| `\^0\.0\.4`/);
+  assert.match(readme, /`@antelopejs\/interface-dms-marketing` \| `~0\.6\.1`/);
+  const check = bin(root, "sync", ["--check"], pnpm.env);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+});
+
 test("sync leaves a module's range and lockfile alone after a patch release of its interface, where a sync that moves the floor to every release or relocks on each run rewrites files the release did not change", (t) => {
   const root = workspace(t, "0.6.2");
   const pnpm = recordingPnpm(t);
