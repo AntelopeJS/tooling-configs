@@ -1,6 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import type { TestContext } from "node:test";
 
 /** Writes `body` as the Node program `name` in `directory`, run by its name from PATH: a shebang script, or on Windows a `.js` file behind the `.cmd` shim cmd.exe resolves. */
 export function writeTool(directory: string, name: string, body: string): void {
@@ -14,6 +23,23 @@ export function writeTool(directory: string, name: string, body: string): void {
     join(directory, `${name}.cmd`),
     `@"${process.execPath}" "%~dp0${name}.js" %*\r\n`,
   );
+}
+
+/** A pnpm on PATH that records each call's real directory and arguments, then succeeds or fails as `exitCode` says. */
+export function recordingPnpm(t: TestContext, exitCode = 0) {
+  const directory = mkdtempSync(join(tmpdir(), "antelope-pnpm-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const log = join(directory, "calls.log");
+  writeTool(
+    directory,
+    "pnpm",
+    `const fs = require("node:fs");\nfs.appendFileSync(${JSON.stringify(log)}, [fs.realpathSync.native(process.cwd()), ...process.argv.slice(2)].join(" ") + "\\n");\nprocess.exit(${exitCode});`,
+  );
+  return {
+    env: { PATH: `${directory}${delimiter}${process.env.PATH ?? ""}` },
+    calls: (): string[] =>
+      existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [],
+  };
 }
 
 /** The first `name` on `PATH`, with `.exe` on Windows, as a shell resolves it. */
