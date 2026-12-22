@@ -35,6 +35,11 @@ const AREAS: readonly FrameworkArea[] = [
     providers: ["postgres", "mysql", "mongodb", "rethinkdb"],
   },
   {
+    area: "Event store",
+    contracts: ["interface-event-store"],
+    providers: ["event-store-database", "clickhouse"],
+  },
+  {
     area: "Redis",
     contracts: ["interface-redis", "interface-redis-scheduler"],
     providers: ["redis"],

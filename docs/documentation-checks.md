@@ -142,8 +142,9 @@ table. Put both markers in that section:
 <!-- antelopejs-framework-modules:end -->
 ```
 
-Sync writes one row per area (API, Auth, Database, Redis, Email, File storage,
-Payments) from the list in `src/guardrails/docs-framework-modules.ts`. Each cell
+Sync writes one row per area (API, Auth, Database, Event store, Redis, Email,
+File storage, Payments) from the list in
+`src/guardrails/docs-framework-modules.ts`. Each cell
 links the repositories under `https://github.com/AntelopeJS/`. The README's own
 repository, taken from the `@antelopejs/<repo>` name in the `package.json`
 beside it, is in bold and unlinked. A package outside the table gets the table
