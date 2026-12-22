@@ -387,6 +387,8 @@ Known differences between the two compilers' output:
 - Declarations describe the same types. Without `stableTypeOrdering`, TypeScript 6 can print union members in another order. With `stableTypeOrdering: true` in the tsconfig, which TypeScript 7 accepts, the order matches, and what remains is a type one compiler prints through an alias and the other spells out, such as `value is string` for `value is TypeofTags["string"]`.
 - Source maps differ.
 
+Both compilers write `any`, with no error, for the return type of an anonymous `export default function () {}` when they cannot name the type they infer; a named export fails with `TS2883`. A repository that built with TypeScript 5.9 can meet this with no change to its code: under `module: "commonjs"` with no `moduleResolution`, 5.9 resolves as `node10`, and TypeScript 6 and 7 as `bundler`, under which they cannot name the `Command` of `commander` 13. Write the return type on such a function.
+
 `antelopejs-api-diff` emits both revisions' declarations with TypeScript 6 from the repository's tsconfig, so it reports any change to the API between them whichever compiler builds the package. It does not compare those declarations with the ones TypeScript 7 ships; `stableTypeOrdering` brings the two to the same order. Its runtime check runs the package's `build`, so it compares the JavaScript TypeScript 7 emits once the repository opted in.
 
 ### Suppression budget
