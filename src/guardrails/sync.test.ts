@@ -286,6 +286,7 @@ test("template profile manages presets, .gitattributes, AGENTS, the suppression 
       knip: versions.knip,
       "oxlint-tsgolint": versions.tsgolint,
     },
+    engines: { node: ">=24" },
   });
   assert.equal(read(root, "oxfmt.config.ts"), customFormatter);
   assert.match(
