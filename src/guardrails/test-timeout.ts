@@ -13,7 +13,6 @@ import {
   stepsOf,
   type Step,
 } from "./script-steps.ts";
-import type { PlannedArtifact } from "./sync.ts";
 
 const TIMEOUT_FLAGS: Readonly<Record<TestStep["runner"], readonly string[]>> = {
   "ajs module test": ["--timeout"],
@@ -117,23 +116,6 @@ export function timedManifest(current: string): string {
     return current;
   manifest.scripts = Object.fromEntries(timed);
   return serializeManifest(manifest, current);
-}
-
-/** The writes that put the test runs of the workspace members' scripts on the shared timeout; the root package.json is planned with the other managed artifacts. */
-export function testTimeoutArtifacts(root: string): PlannedArtifact[] {
-  return workspaceDirectories(root).flatMap((directory): PlannedArtifact[] => {
-    const path = `${directory}/package.json`;
-    const current = readFileSync(join(root, path), "utf8");
-    let content: string;
-    try {
-      content = timedManifest(current);
-    } catch {
-      return [];
-    }
-    return content === current
-      ? []
-      : [{ kind: "write", path, content, mode: undefined }];
-  });
 }
 
 function finding(source: string, step: TestStep): string | undefined {
