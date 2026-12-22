@@ -161,6 +161,7 @@
   },
   "optionalDependencies": {
     "@typescript/typescript-aix-ppc64": "~7.1.0",
+    "@typescript/typescript-android-arm64": "~7.1.0",
     "@typescript/typescript-darwin-arm64": "~7.1.0",
     "@typescript/typescript-darwin-x64": "~7.1.0",
     "@typescript/typescript-freebsd-arm64": "~7.1.0",

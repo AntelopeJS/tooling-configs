@@ -97,6 +97,9 @@ importers:
       '@typescript/typescript-aix-ppc64':
         specifier: ~7.1.0
         version: 7.1.2
+      '@typescript/typescript-android-arm64':
+        specifier: ~7.1.0
+        version: 7.1.2
       '@typescript/typescript-darwin-arm64':
         specifier: ~7.1.0
         version: 7.1.2
