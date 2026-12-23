@@ -20,10 +20,10 @@ const PNPM_LOCK = "pnpm-lock.yaml";
 const SINGLETON = /^@antelopejs\/interface-/u;
 
 /** The fields of an importer or a lockfile package entry whose copies a production install reaches; pnpm records a resolved peer under `dependencies`. */
-const RUNTIME_FIELDS = ["dependencies", "optionalDependencies"] as const;
+export const RUNTIME_FIELDS = ["dependencies", "optionalDependencies"] as const;
 
 /** The fields of an importer whose copies only development installs reach. */
-const DEV_FIELDS = ["devDependencies"] as const;
+export const DEV_FIELDS = ["devDependencies"] as const;
 
 /** A dependency's name and the version or `name@version` reference its lockfile entry resolves it to. */
 type Edge = readonly [name: string, version: string];
@@ -39,13 +39,13 @@ const IMPORTER = "importer ";
 type Copies = Map<string, Map<string, Set<string>>>;
 
 /** A `name@version` key or a resolved version without its peer suffix, `(peer@1)`, which names no other copy. */
-function withoutPeers(reference: string): string {
+export function withoutPeers(reference: string): string {
   const open = reference.indexOf("(");
   return open === -1 ? reference : reference.slice(0, open);
 }
 
 /** The name and version of a `packages` key: `@scope/name@1.0.0` in version 9, `/@scope/name@1.0.0` in version 6. */
-function packageKey(
+export function packageKey(
   key: string,
 ): { name: string; version: string } | undefined {
   const match = /^\/?((?:@[^/@]+\/)?[^@]+)@(.+)$/u.exec(withoutPeers(key));
@@ -71,7 +71,7 @@ function pull(
 }
 
 /** The dependencies `fields` of an importer or a lockfile package entry list. */
-function edges(node: Mapping, fields: readonly string[]): Edge[] {
+export function edges(node: Mapping, fields: readonly string[]): Edge[] {
   return fields.flatMap((field) => {
     const entries = mapping(node, field);
     return keys(entries).flatMap((name): Edge[] => {
@@ -85,8 +85,8 @@ function edges(node: Mapping, fields: readonly string[]): Edge[] {
 /** A lockfile entry key without the leading `/` of version 6. */
 const entryKey = (key: string): string => key.replace(/^\//u, "");
 
-/** The `name@version`, without peers, of each entry of `resolved` that a walk from `from` through runtime dependencies reaches. */
-function reached(resolved: Mapping, from: readonly Edge[]): Set<string> {
+/** The key of each entry of `resolved` that a walk from `from` through runtime dependencies reaches, without the leading `/` of version 6. */
+export function reached(resolved: Mapping, from: readonly Edge[]): Set<string> {
   const entries = new Map(keys(resolved).map((key) => [entryKey(key), key]));
   const seen = new Set<string>();
   const queue = [...from];
@@ -98,7 +98,7 @@ function reached(resolved: Mapping, from: readonly Edge[]): Set<string> {
     seen.add(key);
     queue.push(...edges(mapping(resolved, original), RUNTIME_FIELDS));
   }
-  return new Set([...seen].map(withoutPeers));
+  return seen;
 }
 
 /** Each document of a lockfile: pnpm 11 writes its config dependencies, installed apart from the project, as a document before the project's. */
@@ -158,14 +158,10 @@ function documentCopies(lockfile: YAMLMap, folder: string): Copies {
       dev: dev.filter(([name]) => !peer(name)),
     };
   });
-  const runtime = reached(
-    resolved,
-    roots.flatMap((root) => root.runtime),
-  );
-  const dev = reached(
-    resolved,
-    roots.flatMap((root) => root.dev),
-  );
+  const reachedFrom = (from: readonly Edge[]): Set<string> =>
+    new Set([...reached(resolved, from)].map(withoutPeers));
+  const runtime = reachedFrom(roots.flatMap((root) => root.runtime));
+  const dev = reachedFrom(roots.flatMap((root) => root.dev));
   const devOnly = (entry: string): boolean =>
     !runtime.has(entry) && dev.has(entry);
   const copies: Copies = new Map();
