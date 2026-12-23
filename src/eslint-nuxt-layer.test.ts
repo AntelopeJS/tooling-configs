@@ -237,3 +237,24 @@ test("a defineProps component without imports lints clean when its tsconfig read
     ["app/components/LiveTopics.vue:1 antelopejs/require-tsconfig-include"],
   );
 });
+
+test("eslint . leaves out every folder of ajs dms prepare-types at any depth and lints a folder whose name only resembles one (fails if the folder of a run that is going is linted, only the root is covered, or the pattern is a bare .dms-types*)", async () => {
+  const linted = [".dms-typesetting", "app/.dms-types-docs", "app/dms-types"];
+  const generated = [
+    ".dms-types",
+    ".dms-types.next",
+    ".dms-types.next.4242",
+    ".dms-types.previous.4242",
+    "playground/frontend-vue/.dms-types.next.4242",
+  ];
+  const files = Object.fromEntries(
+    [...linted, ...generated].map((folder) => [
+      `${folder}/layers/module.ts`,
+      "debugger;\n",
+    ]),
+  );
+  assert.deepEqual(
+    (await lintLayer(files, ["."])).toSorted(),
+    linted.map((folder) => `${folder}/layers/module.ts:1 no-debugger`),
+  );
+});

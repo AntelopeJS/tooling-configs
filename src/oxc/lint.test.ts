@@ -26,6 +26,10 @@ export default {
       "build/a.ts",
       "output/a.ts",
       ".output/a.ts",
+      ".dms-types/a.ts",
+      "frontend-vue/.dms-types.next.4242/layers/a.ts",
+      "frontend-vue/.dms-types.previous.4242/a.ts",
+      "src/.dms-typesetting/a.ts",
       "src/core/build/a.ts",
       "src/core/output/a.ts",
       "test/cli/output/a.ts",
@@ -36,7 +40,12 @@ export default {
       result.diagnostics
         .map((diagnostic: { filename: string }) => diagnostic.filename)
         .sort(),
-      ["src/core/build/a.ts", "src/core/output/a.ts", "test/cli/output/a.ts"],
+      [
+        "src/.dms-typesetting/a.ts",
+        "src/core/build/a.ts",
+        "src/core/output/a.ts",
+        "test/cli/output/a.ts",
+      ],
       JSON.stringify(result),
     );
   } finally {
