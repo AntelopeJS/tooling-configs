@@ -217,6 +217,57 @@ test("checks runs lockfile:frozen and names its failure under the step, which a 
   );
 });
 
+test("lint never sees the temporary lockfile pnpm writes, which a run of lockfile:frozen beside lint lets it list", (t) => {
+  const root = workspaceRepo(t);
+  put(
+    root,
+    "lint.cjs",
+    `const fs = require("node:fs");
+const end = Date.now() + 3000;
+while (Date.now() < end) {
+  const found = fs.readdirSync(".").find((name) => /^pnpm-lock\\.yaml\\.\\d+$/.test(name));
+  if (found) {
+    console.error("lint saw " + found);
+    process.exit(1);
+  }
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+}
+`,
+  );
+  put(
+    root,
+    "package.json",
+    JSON.stringify({
+      name: "root",
+      private: true,
+      scripts: { lint: "node lint.cjs" },
+    }),
+  );
+  put(
+    root,
+    ".pnpmfile.cjs",
+    `const fs = require("node:fs");
+module.exports = { hooks: { updateConfig(config) {
+  if (!process.argv.includes("--frozen-lockfile")) return config;
+  fs.writeFileSync("pnpm-lock.yaml.4242", "");
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+  fs.rmSync("pnpm-lock.yaml.4242");
+  return config;
+} } };
+`,
+  );
+  lock(root, ".", false);
+
+  const result = bin(root, "checks", [], {
+    ANTELOPEJS_CHECKS_CONCURRENCY: "8",
+    ANTELOPEJS_CHECKS_SKIP:
+      "typecheck,format:check,knip,test,size,suppressions,sync:check,pnpm:release-age,git:identity",
+  });
+
+  assert.equal(result.status, 0, result.stdout);
+  assert.match(result.stdout, /^gate lockfile:frozen: pass/m);
+});
+
 test("never runs two lock roots' installs at once, which a run of every root together lets both write a nested lockfile", async (t) => {
   const root = workspaceRepo(t);
   const log = join(root, "install-order.log");
