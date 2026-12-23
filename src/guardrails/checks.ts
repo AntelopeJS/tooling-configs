@@ -187,12 +187,19 @@ export function droppedChecksSteps(
 }
 
 /**
- * The steps that run after the others, each alone and in this order: `suppressions` lints with type information, which
- * a step regenerating the types a tsconfig extends, as a DMS `lint` does, would empty under it; tests often hold time limits
+ * The steps that run after the others, each alone and in this order: `lockfile:frozen` makes pnpm write a temporary
+ * `pnpm-lock.yaml.<n>` and rename it over the lockfile, so a step that lists the folder, as `lint` does, would fail to read it;
+ * `suppressions` lints with type information, which a step regenerating the types a tsconfig extends, as a DMS `lint` does, would empty under it; tests often hold time limits
  * that CPU contention would break; `published:types` packs each package, whose `prepack` rebuilds the output other
  * steps and tests read; and `ci:gates` runs the `extra` gate, whose builds must not race the other steps.
  */
-const RUNS_ALONE = ["suppressions", "test", "published:types", CI_GATES_STEP];
+const RUNS_ALONE = [
+  "lockfile:frozen",
+  "suppressions",
+  "test",
+  "published:types",
+  CI_GATES_STEP,
+];
 
 /** The step that runs before the others when it writes files, such as a workspace package's `dist`, that they read. */
 const RUNS_FIRST = "typecheck";
@@ -391,7 +398,7 @@ export function listChecks(root: string): string {
 /**
  * Runs the `checks:prepare` package script first when it exists and a step will run, and stops there if it fails.
  * Then runs `typecheck` first when it writes files the other steps read (see `typecheckWrites`), every other check step
- * except `suppressions`, `test`, `published:types` and `ci:gates`, then each of those alone. At most `concurrencySetting`
+ * except `lockfile:frozen`, `suppressions`, `test`, `published:types` and `ci:gates`, then each of those alone. At most `concurrencySetting`
  * steps run at once, else as many as the memory allows (see `stepConcurrency`). As each step ends, its gate line and,
  * when it failed or has notes, its output are written through `write`, so a run killed midway still shows what ended;
  * the returned `output` holds all of it. `skipSetting` is the comma-separated value of
