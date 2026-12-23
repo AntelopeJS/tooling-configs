@@ -97,8 +97,7 @@ for (const job of jobs) {
 }
 `;
 
-/** Makes the generator's usage search keep its negative answers; on its own it keeps only the positive ones and walks the graph again for each declaration nothing uses. A negative answer holds for every symbol that a finished search visited. Before the search finishes it can be wrong, because a cycle leads back to symbols the search already entered and skips. */
-const USAGE_SEARCH = `
+const KEEP_NEGATIVES_OF_FINISHED_SEARCHES = `
 exports.TypesUsageEvaluator.prototype.isSymbolUsedBySymbol = function (symbol, by) {
   const target = this.getActualSymbol(by);
   const visited = new Set();
@@ -122,7 +121,7 @@ function installGenerator(scratch: string): string {
   });
   appendFileSync(
     join(modules, "dts-bundle-generator", "dist", "types-usage-evaluator.js"),
-    USAGE_SEARCH,
+    KEEP_NEGATIVES_OF_FINISHED_SEARCHES,
   );
   symlinkSync(compilerRoot, join(modules, "typescript"), DIRECTORY_LINK);
   return join(modules, "index.js");
