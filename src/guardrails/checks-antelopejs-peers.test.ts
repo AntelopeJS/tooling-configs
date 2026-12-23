@@ -54,7 +54,7 @@ test("template-dms-demo a744aff, oxlint and oxfmt locked past the tooling-config
   assert.equal(result.status, 1, result.stdout);
   assert.match(
     result.stdout,
-    /\[lockfile:antelopejs-peers\]\npnpm-lock\.yaml locks "oxfmt" at 0\.80\.0, outside "\^0\.66\.0 \|\| \^0\.77\.0 \|\| \^0\.79\.0", the range @antelopejs\/tooling-configs@0\.10\.7 declares in peerDependencies\. Keep oxfmt at a version in that range, or move @antelopejs\/tooling-configs to a release that lists 0\.80\.0\.\npnpm-lock\.yaml locks "oxlint" at 1\.95\.0, outside "1\.81\.0 \|\| 1\.94\.0", the range @antelopejs\/tooling-configs@0\.10\.7 declares in peerDependencies\. Keep oxlint at a version in that range, or move @antelopejs\/tooling-configs to a release that lists 1\.95\.0\.\n/,
+    /\[lockfile:antelopejs-peers\]\npnpm-lock\.yaml locks "oxfmt" at 0\.80\.0, outside "\^0\.66\.0 \|\| \^0\.77\.0 \|\| \^0\.79\.0", the range @antelopejs\/tooling-configs@0\.10\.7 declares in peerDependencies\. Declare oxfmt at a version in that range in package\.json, or move @antelopejs\/tooling-configs to a release that lists 0\.80\.0\.\npnpm-lock\.yaml locks "oxlint" at 1\.95\.0, outside "1\.81\.0 \|\| 1\.94\.0", the range @antelopejs\/tooling-configs@0\.10\.7 declares in peerDependencies\. Declare oxlint at a version in that range in package\.json, or move @antelopejs\/tooling-configs to a release that lists 1\.95\.0\.\n/,
   );
 });
 
@@ -63,11 +63,11 @@ test("the same lockfile with oxlint and oxfmt at versions the peers list passes,
   const inRange = replaceOnce(
     replaceOnce(
       DMS_DEMO_A744AFF,
-      "specifier: 1.95.0\n        version: 1.95.0(",
-      "specifier: 1.94.0\n        version: 1.94.0(",
+      "      oxlint: 1.95.0(",
+      "      oxlint: 1.94.0(",
     ),
-    "specifier: ^0.80.0\n        version: 0.80.0",
-    "specifier: ^0.79.0\n        version: 0.79.0",
+    "      oxfmt: 0.80.0\n",
+    "      oxfmt: 0.79.0\n",
   );
   put(root, "pnpm-lock.yaml", inRange);
   assert.equal(checkAntelopejsPeers(root), "");
@@ -84,6 +84,11 @@ test("a workspace importer locking a peer outside the range is named, while the 
       oxlint: { specifier: oxlint, version: oxlint },
     },
   });
+  const resolved = (oxlint: string) => ({
+    [`@antelopejs/tooling-configs@0.10.7(oxlint@${oxlint})`]: {
+      optionalDependencies: { oxlint },
+    },
+  });
   put(
     root,
     "pnpm-lock.yaml",
@@ -97,11 +102,12 @@ test("a workspace importer locking a peer outside the range is named, while the 
         "oxlint@1.94.0": {},
         "oxlint@1.95.0": {},
       },
+      snapshots: { ...resolved("1.94.0"), ...resolved("1.95.0") },
     }),
   );
   assert.equal(
     checkAntelopejsPeers(root),
-    'pnpm-lock.yaml importer "packages/a" locks "oxlint" at 1.95.0, outside "1.81.0 || 1.94.0", the range @antelopejs/tooling-configs@0.10.7 declares in peerDependencies. Keep oxlint at a version in that range, or move @antelopejs/tooling-configs to a release that lists 1.95.0.\n',
+    'pnpm-lock.yaml importer "packages/a" locks "oxlint" at 1.95.0, outside "1.81.0 || 1.94.0", the range @antelopejs/tooling-configs@0.10.7 declares in peerDependencies. Declare oxlint at a version in that range in package.json, or move @antelopejs/tooling-configs to a release that lists 1.95.0.\n',
   );
 });
 
@@ -129,7 +135,70 @@ test("a peer range semver cannot parse is left alone, where a check that hands e
         },
         "oxlint@1.95.0": {},
       },
+      snapshots: {
+        "@antelopejs/tooling-configs@0.10.7(oxlint@1.95.0)": {
+          optionalDependencies: { oxlint: "1.95.0" },
+        },
+      },
     }),
   );
   assert.equal(checkAntelopejsPeers(root), "");
+});
+
+test("a peer no importer declares, and a peer of a package only another package installs, fail outside their range, caught by a check that compares only the peers an importer declares", (t) => {
+  const root = testRepo(t);
+  put(
+    root,
+    "pnpm-lock.yaml",
+    stringify({
+      lockfileVersion: "9.0",
+      importers: {
+        ".": {
+          devDependencies: {
+            "@antelopejs/dms-frontend": {
+              specifier: "~0.13.0",
+              version: "0.13.3(@antelopejs/core@1.25.3)",
+            },
+            wrapper: {
+              specifier: "1.0.0",
+              version: "1.0.0(@antelopejs/interface-core@0.5.5)",
+            },
+          },
+        },
+      },
+      packages: {
+        "@antelopejs/core@1.25.3": {},
+        "@antelopejs/dms-frontend@0.13.3": {
+          peerDependencies: { "@antelopejs/core": "~1.26.0" },
+        },
+        "@antelopejs/interface-api@0.4.0": {
+          peerDependencies: { "@antelopejs/interface-core": "~0.6.0" },
+        },
+        "@antelopejs/interface-core@0.5.5": {},
+        "wrapper@1.0.0": {},
+      },
+      snapshots: {
+        "@antelopejs/core@1.25.3": {
+          dependencies: { "@antelopejs/interface-core": "0.5.5" },
+        },
+        "@antelopejs/dms-frontend@0.13.3(@antelopejs/core@1.25.3)": {
+          dependencies: { "@antelopejs/core": "1.25.3" },
+        },
+        "@antelopejs/interface-api@0.4.0(@antelopejs/interface-core@0.5.5)": {
+          dependencies: { "@antelopejs/interface-core": "0.5.5" },
+        },
+        "@antelopejs/interface-core@0.5.5": {},
+        "wrapper@1.0.0(@antelopejs/interface-core@0.5.5)": {
+          dependencies: {
+            "@antelopejs/interface-api":
+              "0.4.0(@antelopejs/interface-core@0.5.5)",
+          },
+        },
+      },
+    }),
+  );
+  assert.equal(
+    checkAntelopejsPeers(root),
+    'pnpm-lock.yaml locks "@antelopejs/core" at 1.25.3, outside "~1.26.0", the range @antelopejs/dms-frontend@0.13.3 declares in peerDependencies. Declare @antelopejs/core at a version in that range in package.json, or move @antelopejs/dms-frontend to a release that lists 1.25.3.\npnpm-lock.yaml locks "@antelopejs/interface-core" at 0.5.5, outside "~0.6.0", the range @antelopejs/interface-api@0.4.0 declares in peerDependencies. Declare @antelopejs/interface-core at a version in that range in package.json, or move @antelopejs/interface-api to a release that lists 0.5.5.\n',
+  );
 });

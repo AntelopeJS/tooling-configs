@@ -24,7 +24,13 @@ import {
   interfaceRanges,
   rootInterfaceRanges,
 } from "./interface-ranges.ts";
-import { Unreadable, keys, mapping, scalar } from "./lockfile-reading.ts";
+import {
+  type Mapping,
+  Unreadable,
+  keys,
+  mapping,
+  scalar,
+} from "./lockfile-reading.ts";
 import {
   type ListedRelease,
   type Packument,
@@ -289,8 +295,19 @@ function installedModules(root: string): ConfigModules {
   };
 }
 
-/** The version `importer` of a lockfile document locks each direct dependency at, without its peer suffix; a `file:` tarball resolves to the version its package entry records. A document with no importer `.` is read as importer `.` itself. */
-export function documentLockedVersions(
+/** The version a lockfile `reference` without its peer suffix resolves `name` to; a `file:` tarball resolves to the version its entry in `packages` records, and a workspace `link:` to none. */
+export function resolvedVersion(
+  packages: Mapping,
+  name: string,
+  reference: string,
+): string | undefined {
+  const version =
+    valid(reference) ??
+    scalar(mapping(packages, `${name}@${reference}`), "version");
+  return version !== undefined && valid(version) !== null ? version : undefined;
+}
+
+function documentLockedVersions(
   document: YAMLMap,
   importer: string,
 ): Map<string, string> {
@@ -306,11 +323,8 @@ export function documentLockedVersions(
         scalar(mapping(entries, name), "version") ?? scalar(entries, name)
       )?.split("(")[0];
       if (reference === undefined) continue;
-      const version =
-        valid(reference) ??
-        scalar(mapping(packages, `${name}@${reference}`), "version");
-      if (version !== undefined && valid(version) !== null)
-        locked.set(name, version);
+      const version = resolvedVersion(packages, name, reference);
+      if (version !== undefined) locked.set(name, version);
     }
   }
   return locked;
