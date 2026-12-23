@@ -213,7 +213,7 @@ antelopePreset({
 
 ### Add ignore patterns
 
-oxlint reads `ignorePatterns` only from the root config, never from `extends`, so the synced `oxlint.config.ts` sets `ignorePatterns: ANTELOPE_IGNORE_PATTERNS`, and sync replaces the earlier template that did not. `ANTELOPE_IGNORE_PATTERNS` holds generated output and what sync writes under the agent directories: the synced files of each writing skill and its `.claude/skills` link. The repository's own files under `.agents/` and `.claude/` are linted. oxlint skips `node_modules` only when a `.gitignore` or the root config's `ignorePatterns` leaves it out, so a root config without the shared patterns, in a project with no `.gitignore`, makes a bare `oxlint` lint every dependency file with the type-aware rules. Spread the shared patterns when adding your own:
+oxlint reads `ignorePatterns` only from the root config, never from `extends`, so the synced `oxlint.config.ts` sets `ignorePatterns: ANTELOPE_IGNORE_PATTERNS`, and sync replaces the earlier template that did not. `ANTELOPE_IGNORE_PATTERNS` holds generated output, the folders `ajs dms prepare-types` writes included, and what sync writes under the agent directories: the synced files of each writing skill and its `.claude/skills` link. The repository's own files under `.agents/` and `.claude/` are linted. oxlint skips `node_modules` only when a `.gitignore` or the root config's `ignorePatterns` leaves it out, so a root config without the shared patterns, in a project with no `.gitignore`, makes a bare `oxlint` lint every dependency file with the type-aware rules. Spread the shared patterns when adding your own:
 
 ```ts
 // oxlint.config.ts
@@ -485,7 +485,7 @@ export default antelopeFmtPreset();
 
 The house style sets every field, so `.editorconfig` files cannot override it: `printWidth` 80, 2 spaces, semicolons, double quotes, `trailingComma: "all"`. Fix the repository's `.editorconfig` to match anyway, so editors agree with the formatter.
 
-The preset leaves import order to the linter and ignores `CHANGELOG.md`, which changelogen writes unformatted on every release. Other options of oxfmt pass through. Two are specific:
+The preset leaves import order to the linter. It ignores generated output, the folders `ajs dms prepare-types` writes included, and `CHANGELOG.md`, which changelogen writes unformatted on every release. Other options of oxfmt pass through. Two are specific:
 
 ```ts fragment
 // oxfmt.config.ts
@@ -517,7 +517,7 @@ export default antelopeNuxtConfig({
 
 `antelopeNuxtConfig` also applies `antelopejs/no-comments` and `anti-slop/require-safety-comment-for-type-assertion` to every `.vue` script block and script file, with or without `typeAware`, so a front end follows the same comment rule as the oxlint preset: TSDoc only on a declaration, and a `SAFETY:` comment on every type assertion and non-null assertion.
 
-`antelopeNuxtConfig` inherits the `**/public` ignore of `@nuxt/eslint-config`: no file under a directory named `public` is linted, including a layer source directory with that name. Name such a directory anything else to lint it.
+`antelopeNuxtConfig` inherits the `**/public` ignore of `@nuxt/eslint-config`: no file under a directory named `public` is linted, including a layer source directory with that name. Name such a directory anything else to lint it. It also leaves out, at any depth, the folders `ajs dms prepare-types` writes: `.dms-types`, and the `.dms-types.next.<pid>` and `.dms-types.previous.<pid>` of a run that is going. A front end does not list them in its own ESLint config.
 
 `@nuxt/eslint-config` supplies the Vue and TypeScript rules. The preset only records where AntelopeJS layers differ: single-word page components, `any` and `{}` allowed, `_`-prefixed unused bindings, and import order left alone. It sets no formatting rule, since oxfmt formats `.vue`. Every rule the resolved config sets to warn becomes an error, except an `anti-slop` or `antelopejs` rule still in its 7-day warning, which stays a warning there as in oxlint. Pass `rules` to layer your own on top, and declare `@nuxt/eslint-config` in the front end's `package.json`.
 

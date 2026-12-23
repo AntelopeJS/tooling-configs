@@ -27,6 +27,10 @@ test("format ignores generated roots but checks authored build and output direct
       "build/a.ts",
       "output/a.ts",
       ".output/a.ts",
+      ".dms-types/a.ts",
+      "frontend-vue/.dms-types.next.4242/layers/a.ts",
+      "frontend-vue/.dms-types.previous.4242/a.ts",
+      "src/.dms-typesetting/a.ts",
       "src/core/build/a.ts",
       "src/core/output/a.ts",
       "test/cli/output/a.ts",
@@ -37,6 +41,7 @@ test("format ignores generated roots but checks authored build and output direct
       encoding: "utf8",
     });
     assert.deepEqual(result.stdout.split("\n").filter(Boolean).sort(), [
+      "src/.dms-typesetting/a.ts",
       "src/core/build/a.ts",
       "src/core/output/a.ts",
       "test/cli/output/a.ts",

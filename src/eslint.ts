@@ -9,6 +9,7 @@ import {
   isRolloutRule,
   ruleSeverity,
 } from "./oxc/rollout.ts";
+import { PREPARED_TYPES_PATTERNS } from "./oxc/shared.ts";
 import { TYPE_AWARE_RULES, typeAwareRuleSetting } from "./type-aware-rules.ts";
 
 /** The rule map `overrideRules` accepts, derived so no transitive type is named. */
@@ -139,7 +140,8 @@ const SCRIPT_FILES = ["**/*.?([cm])[jt]s?(x)"];
  * It inherits the `**\/public` ignore of `@nuxt/eslint-config`, so no file
  * under a directory named `public` is linted, a layer source directory
  * included. Name a source directory anything else, such as `assets` or
- * `static-src`, to lint it.
+ * `static-src`, to lint it. It also leaves out the folders that
+ * `ajs dms prepare-types` writes, at any depth.
  *
  * @example
  * ```js
@@ -159,6 +161,10 @@ export function antelopeNuxtConfig(
         ? { tooling: true }
         : { tooling: true, typescript: true },
     dirs: { src: options.dirs ?? [] },
+  });
+  composer.append({
+    name: "antelopejs/prepared-types",
+    ignores: PREPARED_TYPES_PATTERNS,
   });
   const antelopejs = eslintPlugin(guardrailsPlugin);
   composer.append({
