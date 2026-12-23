@@ -133,13 +133,16 @@ export const ANTELOPE_NUXT_RULES: NuxtRules = {
  */
 const SCRIPT_FILES = ["**/*.?([cm])[jt]s?(x)"];
 
+const PREPARED_TYPES = ["**/.dms-types/", "**/.dms-types.*/"];
+
 /**
  * ESLint config for an AntelopeJS Nuxt layer.
  *
  * It inherits the `**\/public` ignore of `@nuxt/eslint-config`, so no file
  * under a directory named `public` is linted, a layer source directory
  * included. Name a source directory anything else, such as `assets` or
- * `static-src`, to lint it.
+ * `static-src`, to lint it. It also leaves out the folders that
+ * `ajs dms prepare-types` writes, at any depth.
  *
  * @example
  * ```js
@@ -159,6 +162,10 @@ export function antelopeNuxtConfig(
         ? { tooling: true }
         : { tooling: true, typescript: true },
     dirs: { src: options.dirs ?? [] },
+  });
+  composer.append({
+    name: "antelopejs/prepared-types",
+    ignores: PREPARED_TYPES,
   });
   const antelopejs = eslintPlugin(guardrailsPlugin);
   composer.append({
