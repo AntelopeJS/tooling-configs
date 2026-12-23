@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.12.0
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.13...v0.12.0)
+
+### 🚀 Enhancements
+
+- **sync:** Require Node.js 24 as the minimum engines.node ([#661](https://github.com/AntelopeJS/tooling-configs/pull/661))
+
+### 🩹 Fixes
+
+- **deps:** Move antelopejs-tsc to TypeScript 7.1 ([#659](https://github.com/AntelopeJS/tooling-configs/pull/659))
+
+### 📖 Documentation
+
+- **readme:** Name the default export both TypeScript 6 and 7 declare as any ([#660](https://github.com/AntelopeJS/tooling-configs/pull/660))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.11.13
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.12...v0.11.13)
