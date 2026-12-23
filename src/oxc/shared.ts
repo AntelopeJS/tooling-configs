@@ -1,5 +1,11 @@
 import { docsSkillPaths } from "../guardrails/docs-skills.ts";
 
+/** The folders `ajs dms prepare-types` writes: `.dms-types`, and the `.dms-types.next.<pid>` and `.dms-types.previous.<pid>` a run stages beside it. */
+export const PREPARED_TYPES_PATTERNS = [
+  "**/.dms-types/**",
+  "**/.dms-types.*/**",
+];
+
 /**
  * Paths every AntelopeJS project generates or vendors, and that no linter should read.
  * `.github/ISSUE_TEMPLATE/**` holds GitHub's legacy issue templates: Markdown with
@@ -14,6 +20,7 @@ export const IGNORE_PATTERNS = [
   "**/.antelope/**",
   "**/.nuxt/**",
   "**/.output/**",
+  ...PREPARED_TYPES_PATTERNS,
   "build/**",
   "output/**",
   "**/i18n-registry.generated.ts",

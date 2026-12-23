@@ -9,6 +9,7 @@ import {
   isRolloutRule,
   ruleSeverity,
 } from "./oxc/rollout.ts";
+import { PREPARED_TYPES_PATTERNS } from "./oxc/shared.ts";
 import { TYPE_AWARE_RULES, typeAwareRuleSetting } from "./type-aware-rules.ts";
 
 /** The rule map `overrideRules` accepts, derived so no transitive type is named. */
@@ -133,8 +134,6 @@ export const ANTELOPE_NUXT_RULES: NuxtRules = {
  */
 const SCRIPT_FILES = ["**/*.?([cm])[jt]s?(x)"];
 
-const PREPARED_TYPES = ["**/.dms-types/", "**/.dms-types.*/"];
-
 /**
  * ESLint config for an AntelopeJS Nuxt layer.
  *
@@ -165,7 +164,7 @@ export function antelopeNuxtConfig(
   });
   composer.append({
     name: "antelopejs/prepared-types",
-    ignores: PREPARED_TYPES,
+    ignores: PREPARED_TYPES_PATTERNS,
   });
   const antelopejs = eslintPlugin(guardrailsPlugin);
   composer.append({

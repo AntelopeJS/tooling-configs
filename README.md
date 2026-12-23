@@ -213,7 +213,7 @@ antelopePreset({
 
 ### Add ignore patterns
 
-oxlint reads `ignorePatterns` only from the root config, never from `extends`, so the synced `oxlint.config.ts` sets `ignorePatterns: ANTELOPE_IGNORE_PATTERNS`, and sync replaces the earlier template that did not. `ANTELOPE_IGNORE_PATTERNS` holds generated output and what sync writes under the agent directories: the synced files of each writing skill and its `.claude/skills` link. The repository's own files under `.agents/` and `.claude/` are linted. oxlint skips `node_modules` only when a `.gitignore` or the root config's `ignorePatterns` leaves it out, so a root config without the shared patterns, in a project with no `.gitignore`, makes a bare `oxlint` lint every dependency file with the type-aware rules. Spread the shared patterns when adding your own:
+oxlint reads `ignorePatterns` only from the root config, never from `extends`, so the synced `oxlint.config.ts` sets `ignorePatterns: ANTELOPE_IGNORE_PATTERNS`, and sync replaces the earlier template that did not. `ANTELOPE_IGNORE_PATTERNS` holds generated output, the folders `ajs dms prepare-types` writes included, and what sync writes under the agent directories: the synced files of each writing skill and its `.claude/skills` link. The repository's own files under `.agents/` and `.claude/` are linted. oxlint skips `node_modules` only when a `.gitignore` or the root config's `ignorePatterns` leaves it out, so a root config without the shared patterns, in a project with no `.gitignore`, makes a bare `oxlint` lint every dependency file with the type-aware rules. Spread the shared patterns when adding your own:
 
 ```ts
 // oxlint.config.ts
@@ -485,7 +485,7 @@ export default antelopeFmtPreset();
 
 The house style sets every field, so `.editorconfig` files cannot override it: `printWidth` 80, 2 spaces, semicolons, double quotes, `trailingComma: "all"`. Fix the repository's `.editorconfig` to match anyway, so editors agree with the formatter.
 
-The preset leaves import order to the linter and ignores `CHANGELOG.md`, which changelogen writes unformatted on every release. Other options of oxfmt pass through. Two are specific:
+The preset leaves import order to the linter. It ignores generated output, the folders `ajs dms prepare-types` writes included, and `CHANGELOG.md`, which changelogen writes unformatted on every release. Other options of oxfmt pass through. Two are specific:
 
 ```ts fragment
 // oxfmt.config.ts
