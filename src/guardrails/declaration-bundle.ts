@@ -1,6 +1,7 @@
 import type { generateDtsBundle } from "dts-bundle-generator";
 import { spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   cpSync,
   mkdirSync,
   readFileSync,
@@ -96,6 +97,18 @@ for (const job of jobs) {
 }
 `;
 
+/** Makes the generator's usage search keep its negative answers; on its own it keeps only the positive ones and walks the graph again for each declaration nothing uses. A negative answer holds for every symbol that a finished search visited. Before the search finishes it can be wrong, because a cycle leads back to symbols the search already entered and skips. */
+const USAGE_SEARCH = `
+exports.TypesUsageEvaluator.prototype.isSymbolUsedBySymbol = function (symbol, by) {
+  const target = this.getActualSymbol(by);
+  const visited = new Set();
+  const used = this.isSymbolUsedBySymbolImpl(this.getActualSymbol(symbol), target, visited);
+  if (!used)
+    for (const unused of visited) this.setUsageCacheValue(unused, target, false);
+  return used;
+};
+`;
+
 /** Places a copy of `dts-bundle-generator` beside a `typescript` link to the pack's own `typescript` 6. The generator requires `typescript` by name, and the one it was installed with may be TypeScript 7, which has no compiler API, so this makes it drive the pack's TypeScript 6. Returns a path to require the copy from. */
 function installGenerator(scratch: string): string {
   const require = createRequire(import.meta.url);
@@ -107,6 +120,10 @@ function installGenerator(scratch: string): string {
     recursive: true,
     filter: (path) => basename(path) !== "node_modules",
   });
+  appendFileSync(
+    join(modules, "dts-bundle-generator", "dist", "types-usage-evaluator.js"),
+    USAGE_SEARCH,
+  );
   symlinkSync(compilerRoot, join(modules, "typescript"), DIRECTORY_LINK);
   return join(modules, "index.js");
 }

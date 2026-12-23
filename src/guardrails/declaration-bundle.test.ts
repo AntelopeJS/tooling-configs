@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { generateDtsBundle } from "dts-bundle-generator";
+
 import {
   bundleDeclarations,
   WORKER_NODE_ARGS,
@@ -69,4 +71,40 @@ test("bundleDeclarations returns each entry's bundle at its own index whether on
   assert.equal(sequential.length, names.length);
   assert.match(sequential[3], /interface Delta/);
   assert.deepEqual(parallel, sequential);
+});
+
+test("bundleDeclarations keeps a declaration used only through a cycle, which a negative answer remembered before its search ends would drop", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "antelope-bundle-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const entry = join(root, "entry.d.ts");
+  writeFileSync(
+    entry,
+    [
+      "interface Leaf { leaf: string }",
+      "interface Back { cycle: Cycle }",
+      "interface Cycle { back: Back; leaf: Leaf }",
+      "export interface Root { cycle: Cycle }",
+      "export {};",
+      "",
+    ].join("\n"),
+  );
+  const config = join(root, "tsconfig.json");
+  writeFileSync(
+    config,
+    JSON.stringify({
+      compilerOptions: { types: [] },
+      files: ["entry.d.ts"],
+    }),
+  );
+  const entries = [
+    {
+      filePath: entry,
+      output: { exportReferencedTypes: false, noBanner: true },
+      libraries: { inlinedLibraries: [] },
+    },
+  ];
+  const options = { preferredConfigPath: config };
+  const [bundle] = bundleDeclarations(join(root, "copy"), entries, options, 1);
+  assert.match(bundle, /interface Back/);
+  assert.deepEqual([bundle], generateDtsBundle(entries, options));
 });
