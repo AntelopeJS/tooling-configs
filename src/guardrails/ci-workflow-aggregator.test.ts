@@ -3,10 +3,12 @@ import test from "node:test";
 import { parseDocument } from "yaml";
 
 import {
-  CI_CALLER,
-  CI_NODE_REF,
   CI_RENOVATE_SYNC_REF,
   RELEASE_APP_SECRETS_YAML,
+} from "./ci-maintenance.ts";
+import {
+  CI_CALLER,
+  CI_NODE_REF,
   ciTriggers,
   ciWorkflow,
 } from "./ci-workflow.ts";

@@ -1,8 +1,8 @@
+import { CI_RENOVATE_SYNC_REF } from "../../guardrails/ci-maintenance.ts";
 import {
   CI_CONTEXT,
   CI_NODE_REF,
   CI_PATH,
-  CI_RENOVATE_SYNC_REF,
 } from "../../guardrails/ci-workflow.ts";
 import { CI_JOB_ID } from "../../guardrails/ci-verdict.ts";
 import {

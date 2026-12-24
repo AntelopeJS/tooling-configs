@@ -74,6 +74,7 @@ export const RULE_ROLLOUT = {
     added: "2026-10-25",
     promoted: "2026-10-25",
   },
+  "antelopejs/no-dist-import": { added: "2026-12-24" },
   "antelopejs/no-fs-read-in-tests": {
     added: "2026-10-25",
     promoted: "2026-10-25",
@@ -98,6 +99,7 @@ export const RULE_ROLLOUT = {
     added: "2026-11-10",
     promoted: "2026-11-10",
   },
+  "antelopejs/no-reexported-import": { added: "2026-12-24" },
   "antelopejs/no-self-import-in-tests": {
     added: "2026-10-28",
     promoted: "2026-10-28",

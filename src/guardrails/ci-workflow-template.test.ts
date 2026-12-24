@@ -4,12 +4,14 @@ import test from "node:test";
 import {
   CI_CALLER,
   CI_NODE_REF,
-  CI_RENOVATE_SYNC_REF,
-  RELEASE_APP_SECRETS_YAML,
   ciTriggers,
   ciWorkflow,
 } from "./ci-workflow.ts";
-import { MODULE_LOCKS_REF } from "./ci-maintenance.ts";
+import {
+  MODULE_LOCKS_REF,
+  CI_RENOVATE_SYNC_REF,
+  RELEASE_APP_SECRETS_YAML,
+} from "./ci-maintenance.ts";
 import { NIGHTLY_INPUT } from "./ci-verdict.ts";
 import { jobsOf, syncCi } from "./helpers/ci-text.ts";
 

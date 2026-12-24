@@ -5,10 +5,12 @@ import { parseDocument } from "yaml";
 import { CANCEL_IN_PROGRESS } from "./ci-hand-jobs.ts";
 import { RUNS_ON } from "./ci-runners.ts";
 import {
-  CI_CALLER,
-  CI_NODE_REF,
   CI_RENOVATE_SYNC_REF,
   RELEASE_APP_SECRETS_YAML,
+} from "./ci-maintenance.ts";
+import {
+  CI_CALLER,
+  CI_NODE_REF,
   ciTriggers,
   ciWorkflow,
 } from "./ci-workflow.ts";

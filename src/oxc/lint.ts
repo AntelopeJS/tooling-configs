@@ -183,11 +183,13 @@ export function guardrailsRules() {
       "jest/expect-expect": "off",
       ...atRolloutSeverity(
         "antelopejs/no-comments",
+        "antelopejs/no-dist-import",
         "antelopejs/no-inherited-key-lookup",
         "antelopejs/no-interface-instanceof",
         "antelopejs/no-optional-dependency-value-import",
         "antelopejs/no-presence-only-type-guard",
         "antelopejs/no-read-then-insert",
+        "antelopejs/no-reexported-import",
         "antelopejs/refusal-key-in-locales",
         "antelopejs/refusal-message-is-key",
       ),

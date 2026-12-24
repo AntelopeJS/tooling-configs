@@ -5,10 +5,11 @@ import test from "node:test";
 import { parseDocument } from "yaml";
 
 import { bin, formatCheck, put, read, testRepo } from "./helpers/test-repo.ts";
-import { NEXT_SYNC_PATH, RELEASE_PATH } from "./release-workflow.ts";
+import {
+  NEXT_SYNC_PATH as NEXT_SYNC,
+  RELEASE_PATH,
+} from "./release-workflow.ts";
 import { syncRepository } from "./sync.ts";
-
-const NEXT_SYNC = NEXT_SYNC_PATH;
 
 const OLD_DISPATCH = `on:
   workflow_dispatch:

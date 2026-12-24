@@ -17,10 +17,8 @@ import { formalPlan, type FormalPlan } from "./ci-formal.ts";
 import { settleInterfaceConsumers } from "./ci-interface-consumers.ts";
 import {
   callersOf,
-  CI_RENOVATE_SYNC_REF,
   grant,
   keptJobs,
-  RELEASE_APP_SECRETS_YAML,
   RENOVATE_SYNC,
   RENOVATE_SYNC_JOB_ID,
   settleJobs,
@@ -49,7 +47,6 @@ export const CI_PATH = ".github/workflows/ci.yml";
 export const CI_NODE_JOB_ID = "checks";
 /** The status context GitHub derives from the caller job id and the shared workflow's `checks` job. */
 export const CI_CONTEXT = `${CI_JOB_ID} / ${CI_NODE_JOB_ID}`;
-export { CI_RENOVATE_SYNC_REF, RELEASE_APP_SECRETS_YAML };
 export const CI_NODE_REF = sharedWorkflow("ci-node.yml");
 
 /**
