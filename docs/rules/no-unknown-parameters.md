@@ -14,6 +14,7 @@ These pass:
 - A parameter decorated `@JSONBody`, `@JsonBody` or `@Parameter`: the request value interface-api and dms-lang inject.
 - The rejection reason of a callback written directly in `.catch(...)` or as the second argument of `.then(...)`, and the parameter of a `(reason: unknown) => void` type declared as `reject` or on a `new Promise` executor.
 - A validator's input that the body narrows before any other use. Every read is the argument of a type-guard call that is the test of an `if` or `?:` or the left operand of `&&` or `||`, the argument of a schema's `.decode`, `.parse` or `.safeParse`, or sits inside the branch such a guard makes true.
+- A parameter of a function type or method signature in an exported interface or type alias of an `interface-*` package, such as `handler: (data: unknown) => void` in `@antelopejs/interface-dms`. The consumers of the package own the value. Functions with a body are still reported there, and so are classes and types the file does not export.
 
 The rule reads only the written annotation, so a parameter typed with an alias of `unknown` passes here. `anti-slop/no-unknown-type-aliases` reports that alias.
 

@@ -1,5 +1,6 @@
 import { RuleTester } from "oxlint/plugins-dev";
 
+import { typedCwd } from "../../helpers/typed-cwd.ts";
 import { noUnknownParametersRule } from "./no-unknown-parameters.ts";
 
 const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
@@ -195,3 +196,50 @@ tester.run("anti-slop/no-unknown-parameters", noUnknownParametersRule, {
 		},
 	],
 });
+
+const PAGE_EVENT_BUS =
+	"export interface PageSetupContext { on(component: string, event: string, handler: (data: unknown) => void): () => void; emit(component: string, event: string, data?: unknown): void }";
+
+const inPackage = (name: string) =>
+	new RuleTester({
+		cwd: typedCwd({ "package.json": JSON.stringify({ name }) }),
+		languageOptions: { parserOptions: { lang: "ts" } },
+	});
+
+inPackage("@antelopejs/interface-dms").run(
+	"anti-slop/no-unknown-parameters in an interface package",
+	noUnknownParametersRule,
+	{
+		valid: [
+			{ name: "dms@ce89d63 interface-dms/src/page/types.ts:46 the page event bus", code: PAGE_EVENT_BUS },
+			"export type Listener = (data: unknown) => void;",
+		],
+		invalid: [
+			{
+				name: "dms@ce89d63 interface-dms/src/component-options/data-type.ts:185 a function with a body: fails one that exempts every exported declaration",
+				code: "export function CreateDataType(id: string, options?: unknown) { return new DataType(id, options); }",
+				errors: [{ ...error, data: { parameter: "options" } }],
+			},
+			{
+				name: "a type the file keeps to itself: fails one that exempts the whole package",
+				code: "type Listener = (data: unknown) => void;",
+				errors: [{ ...error, data: { parameter: "data" } }],
+			},
+		],
+	},
+);
+
+inPackage("@antelopejs/dms").run(
+	"anti-slop/no-unknown-parameters in an implementation package",
+	noUnknownParametersRule,
+	{
+		valid: [],
+		invalid: [
+			{
+				name: "an exported type of a package that is no interface: fails one that reads the export alone",
+				code: PAGE_EVENT_BUS,
+				errors: 2,
+			},
+		],
+	},
+);
