@@ -4,10 +4,11 @@ The files under a module's `dist` are its build output. A release that moves one
 
 ## What it flags
 
-An import of `@antelopejs/<module>/dist/…`, or of the same files by path (`../node_modules/@antelopejs/<module>/dist/…`), in source and in tests: `import`, `import type`, `export … from`, `import()`, `require()`, `import x = require()` and `import("…").Type`.
+An import of `@antelopejs/<module>/dist/…`, or of the same files by path (`../node_modules/@antelopejs/<module>/dist/…`): `import`, `import type`, `export … from`, `import()`, `require()`, `import x = require()` and `import("…").Type`.
 
 These pass:
 
+- Any import in a test file, because the preset turns the rule off there: a file under `test`, `tests` or `__tests__`, or named `*.test.*` or `*.spec.*`. Some modules publish no entry for what their consumers' tests read.
 - A subpath the module publishes, such as `@antelopejs/interface-dms/ai`.
 - The `dist` of the package itself by relative path, such as `../dist/index.js`.
 - `require.resolve("@antelopejs/<module>/dist/cli.js")`, which returns a path and loads nothing.
@@ -17,7 +18,6 @@ These pass:
 
 - Import what the module publishes in its `exports`, or the interface package that declares the contract.
 - When the module publishes no such thing, add the export to that module first, then import it.
-- In a test, drive the module through its interface instead of an internal class.
 
 ## Example
 

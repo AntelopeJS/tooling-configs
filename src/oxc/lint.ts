@@ -198,6 +198,7 @@ export function guardrailsRules() {
       {
         files: TEST_FILE_GLOBS,
         rules: {
+          "antelopejs/no-dist-import": "off",
           "antelopejs/no-read-then-insert": "off",
           ...atRolloutSeverity(
             "antelopejs/no-fs-read-in-tests",
