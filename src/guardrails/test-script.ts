@@ -37,6 +37,12 @@ interface PackageScript {
   script: string;
 }
 
+/** A command that may run a test, with quoted text that holds a space or an operator emptied, and the directory it runs in. */
+export interface TestCommand {
+  directory: string;
+  command: string;
+}
+
 interface Walk extends Workspace {
   seen: Set<string>;
 }
@@ -65,13 +71,14 @@ function scriptsRun(
   });
 }
 
-function mayRunTest(
+function commandsOf(
   walk: Walk,
   { directory, name, script }: PackageScript,
-): boolean {
+): TestCommand[] {
   const key = `${directory}\0${name}`;
-  if (walk.seen.has(key)) return false;
+  if (walk.seen.has(key)) return [];
   walk.seen.add(key);
+  const found: TestCommand[] = [];
   let current = directory;
   for (const command of commands(script)) {
     const [step] = commandSteps(command);
@@ -82,11 +89,20 @@ function mayRunTest(
     if (step?.kind === "tsc") continue;
     const followed =
       step?.kind === "script" ? scriptsRun(walk, current, step) : [];
-    if (followed.some((run) => mayRunTest(walk, run))) return true;
+    found.push(...followed.flatMap((run) => commandsOf(walk, run)));
     if (followed.length > 0 || NO_TEST.has(command.split(/\s/u)[0])) continue;
-    if (NAMES_TEST.test(name) || NAMES_TEST.test(command)) return true;
+    if (NAMES_TEST.test(name) || NAMES_TEST.test(command))
+      found.push({ directory: current, command });
   }
-  return false;
+  return found;
+}
+
+/** The commands the script `name` of the repository at `root` runs that may be a test, following each run of another script. */
+export function testCommands(root: string, name = "test"): TestCommand[] {
+  const script = scriptsIn(root).get(name);
+  return script
+    ? commandsOf({ root, seen: new Set() }, { directory: root, name, script })
+    : [];
 }
 
 /**
@@ -98,8 +114,6 @@ function mayRunTest(
  */
 export function checkTestScript(root: string): string {
   const script = scriptsIn(root).get("test");
-  const walk: Walk = { root, seen: new Set() };
-  if (!script || mayRunTest(walk, { directory: root, name: "test", script }))
-    return "";
+  if (!script || testCommands(root).length > 0) return "";
   return `package.json: the test script runs no test: ${JSON.stringify(script)}. A build, an echo or another check is not a test. Make it run the package's tests, such as node --test, vitest run or ajs module test.\n`;
 }
