@@ -28,6 +28,7 @@ import {
   templateCanary,
   templateMembership,
 } from "./checks/templates.ts";
+import { testSetup } from "./checks/test-setup.ts";
 import { PartialFailure, type Check } from "./check.ts";
 import { GardenContext } from "./context.ts";
 import type { Finding, Report, Skipped } from "./types.ts";
@@ -55,6 +56,7 @@ function checksFor(cutoffs: ReadonlyMap<string, number>): readonly Check[] {
     captureScenes,
     lineEndings,
     staleBranches,
+    testSetup,
     flakyTestsSince(cutoffs),
   ];
 }
