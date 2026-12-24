@@ -4,9 +4,21 @@ import test, { type TestContext } from "node:test";
 import { CHECK_STEPS } from "./checks.ts";
 import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
 
-/** A repository with `scripts`, checked with every step but `test:runs` skipped. */
-function testRuns(t: TestContext, scripts: Record<string, string>) {
+/** A repository with `scripts`, and with the workspace package `@acme/shop` when `shop` gives its scripts, checked with every step but `test:runs` skipped. */
+function testRuns(
+  t: TestContext,
+  scripts: Record<string, string>,
+  shop?: Record<string, string>,
+) {
   const root = testRepo(t);
+  if (shop) {
+    put(root, "pnpm-workspace.yaml", "packages:\n  - packages/*\n");
+    put(
+      root,
+      "packages/shop/package.json",
+      JSON.stringify({ name: "@acme/shop", scripts: shop }),
+    );
+  }
   put(
     root,
     "package.json",
@@ -57,3 +69,45 @@ test("a test script that runs another package's tests passes, caught by a check 
   });
   assert.equal(result.status, 0, result.stdout);
 });
+
+test("a runner after || passes, caught by a check that does not split commands on ||", (t) => {
+  const result = testRuns(t, { test: '[ -n "$PREBUILT" ] || vitest run' });
+  assert.equal(result.status, 0, result.stdout);
+});
+
+test("a compiler behind a VAR=value prefix fails, caught by a check that reads the assignment as the program", (t) => {
+  const result = testRuns(t, { test: "NODE_ENV=test CI=1 tsup" });
+  assert.equal(result.status, 1, result.stdout);
+});
+
+test("a runner the package manager starts by name passes, caught by a check that follows a script the package does not have", (t) => {
+  const result = testRuns(t, { test: "pnpm vitest run" });
+  assert.equal(result.status, 0, result.stdout);
+});
+
+const CHECK_EXPORTS = { "check:exports": "node scripts/check-exports.mjs" };
+
+for (const command of [
+  "pnpm --filter @acme/shop check:exports",
+  'pnpm --filter "@acme/shop" run check:exports',
+  "pnpm --dir packages/shop check:exports",
+  "cd packages/shop && pnpm check:exports",
+])
+  test(`${command} fails when that script is no test, as dms-saas's is, caught by a check that counts any run in another package`, (t) => {
+    const result = testRuns(t, { test: command }, CHECK_EXPORTS);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(report(result.stdout), /the test script runs no test/);
+  });
+
+for (const [name, script] of [
+  ["test:unit", "node scripts/run.mjs"],
+  ["check", "tsc && mocha dist"],
+])
+  test(`a run of another package's ${name}, ${script}, passes, caught by a check that fails every run in another package`, (t) => {
+    const result = testRuns(
+      t,
+      { test: `pnpm --filter @acme/shop ${name}` },
+      { [name]: script },
+    );
+    assert.equal(result.status, 0, result.stdout);
+  });
