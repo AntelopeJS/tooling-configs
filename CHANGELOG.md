@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.12.2
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.12.1...v0.12.2)
+
+### 🩹 Fixes
+
+- **lint:** Stop reporting a used private member as unused ([#667](https://github.com/AntelopeJS/tooling-configs/pull/667))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.12.1
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.12.0...v0.12.1)
