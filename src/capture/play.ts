@@ -38,7 +38,7 @@ async function failureIn(
   }
 }
 
-/** Plays the setup scenes in one context and answers the session they leave, or none without setup scenes. */
+/** Plays the setup scenes in one context up to the first that fails, and answers the session they leave, or none without setup scenes or after a failure. */
 async function setUp<Context>(
   browser: SceneBrowser<Context>,
   scenes: CaptureScene[],
@@ -53,7 +53,10 @@ async function setUp<Context>(
         await browser.render(context, scene);
         return undefined;
       });
-      if (failure !== undefined) failures.push(failure);
+      if (failure !== undefined) {
+        failures.push(failure);
+        return undefined;
+      }
     }
     return await browser.save(context);
   } finally {
@@ -64,6 +67,7 @@ async function setUp<Context>(
 /**
  * Plays the setup scenes in one context, then each screenshot scene in a fresh context seeded with the
  * session the setup left, or empty when the scene is `signedOut`, so no scene sees what another changed.
+ * A setup scene that fails ends the run: no later scene plays.
  * Answers the failures, one line per scene.
  */
 export async function playScenes<Context>(
@@ -77,6 +81,7 @@ export async function playScenes<Context>(
     scenes.filter((scene) => scene.setup),
     failures,
   );
+  if (failures.length > 0) return failures;
   for (const scene of scenes.filter((each) => !each.setup)) {
     const failure = await failureIn(scene, async () => {
       const context = await browser.open(

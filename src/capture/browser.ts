@@ -112,6 +112,25 @@ export interface ScenePage {
   shoot(crop: string | undefined): Promise<Buffer>;
 }
 
+/** Performs the step; in a setup scene, whose failure ends the run, the error names the step and its selector or key. */
+async function performStep(
+  page: ScenePage,
+  scene: CaptureScene,
+  step: CaptureStep,
+  number: number,
+): Promise<void> {
+  try {
+    await page.perform(step);
+  } catch (error) {
+    if (!scene.setup || !(error instanceof Error)) throw error;
+    const target = step.action === "press" ? step.key : step.selector;
+    throw new Error(
+      `step ${number} (${step.action} ${JSON.stringify(target)}): ${error.message}`,
+      { cause: error },
+    );
+  }
+}
+
 /**
  * Opens the scene's route, waits for the page to be ready, runs its steps, waits again, and answers its
  * PNG; a setup scene answers nothing. The `load` event comes before the app mounts, so a step taken then
@@ -123,7 +142,8 @@ export async function playScene(
 ): Promise<Buffer | undefined> {
   await page.open(scene.route);
   await page.ready();
-  for (const step of scene.steps) await page.perform(step);
+  for (const [index, step] of scene.steps.entries())
+    await performStep(page, scene, step, index + 1);
   if (scene.setup) return undefined;
   await page.ready();
   return page.shoot(scene.crop);

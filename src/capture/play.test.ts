@@ -36,6 +36,8 @@ const browser: SceneBrowser<FakeContext> = {
     Promise.resolve({ cookies: [...context.cookies], origins: [] }),
   render: (context, scene) => {
     for (const step of scene.steps) {
+      if (step.action === "wait" && step.selector === "missing")
+        return Promise.reject(new Error("Timeout 30000ms exceeded."));
       if (step.action === "fill" && step.selector === "session")
         context.cookies = [sessionCookie(step.value)];
       if (step.action === "click" && step.selector === "sign-out")
@@ -90,5 +92,41 @@ test("a signed-out scene opens with no session, and the scenes after it keep the
   assert.deepEqual(await shots(scenes), {
     "sign-in-page": "signed out",
     dashboard: "admin",
+  });
+});
+
+const FAILING: JsonValue[] = [{ action: "wait", selector: "missing" }];
+
+async function played(scenes: CaptureScene[]) {
+  const kept: string[] = [];
+  const failures = await playScenes(browser, scenes, (scene) => {
+    kept.push(scene.id);
+    return Promise.resolve(undefined);
+  });
+  return { kept, failures };
+}
+
+test("after a setup scene fails, no later scene plays", async () => {
+  const scenes = parseScenes([
+    { id: "onboarding", route: "/", setup: true, steps: FAILING },
+    { id: "seed", route: "/", setup: true, steps: FAILING },
+    shot("dashboard"),
+    shot("sign-in-page", { signedOut: true }),
+  ]);
+  assert.deepEqual(await played(scenes), {
+    kept: [],
+    failures: ["scene onboarding: Timeout 30000ms exceeded."],
+  });
+});
+
+test("after a screenshot scene fails, the later scenes still play", async () => {
+  const scenes = parseScenes([
+    SIGN_IN,
+    shot("broken", { steps: FAILING }),
+    shot("dashboard"),
+  ]);
+  assert.deepEqual(await played(scenes), {
+    kept: ["dashboard"],
+    failures: ["scene broken: Timeout 30000ms exceeded."],
   });
 });
