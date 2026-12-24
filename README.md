@@ -623,7 +623,7 @@ export default defineLocaleChecks({
 
 ### Exports
 
-`antelopejs-check-exports` needs a built `dist`. It fails when a directory index has no entry of its own (a `./*` pattern never matches it), when an entry names a missing file, types included, when `require` cannot resolve an entry, and when no entry reaches a built module. Map a subpath to `null` to hide it on purpose.
+`antelopejs-check-exports` needs a built `dist`. It fails when a directory index has no entry of its own (a `./*` pattern never matches it), when an entry names a file that `npm pack` does not ship, types included and even when it is on disk, when a pattern matches no shipped file, when `require` cannot resolve an entry, and when no entry reaches a built module. Map a subpath to `null` to hide it on purpose.
 
 ### Docs version
 

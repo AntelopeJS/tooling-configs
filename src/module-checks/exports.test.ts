@@ -11,10 +11,20 @@ const EXPORTS = {
   "./internal": null,
 };
 
+const manifest = (exports: ExportTarget) =>
+  JSON.stringify({
+    name: "pack",
+    version: "1.0.0",
+    files: ["dist", "!dist/.tsbuildinfo"],
+    exports,
+  });
+
 function check(t: TestContext, exports: ExportTarget, files: string[] = []) {
   const root = testRepo(t);
-  put(root, "package.json", JSON.stringify({ name: "pack", exports }));
+  put(root, "package.json", manifest(exports));
+  put(root, "src/index.ts", "");
   for (const file of [
+    ".tsbuildinfo",
     "index.js",
     "a/index.js",
     "a/index.d.ts",
@@ -34,7 +44,7 @@ test("a map that reaches or hides every built module passes", (t) => {
 
 test("a package that is not built fails", (t) => {
   const root = testRepo(t);
-  put(root, "package.json", JSON.stringify({ name: "pack", exports: EXPORTS }));
+  put(root, "package.json", manifest(EXPORTS));
   const { status, stderr } = bin(root, "check-exports");
   assert.equal(status, 1);
   assert.match(stderr, /build the package/u);
@@ -66,6 +76,30 @@ for (const [name, exports, files, failure] of [
     { ...EXPORTS, "./a": { types: a.types } },
     [],
     /exports\["\.\/a"\] does not resolve/u,
+  ],
+  [
+    "an entry whose file is in a directory the package does not publish",
+    { ...EXPORTS, "./extra": "./src/index.ts" },
+    [],
+    /exports\["\.\/extra"\] names \.\/src\/index\.ts, which the package does not publish/u,
+  ],
+  [
+    "an entry whose file `files` excludes",
+    { ...EXPORTS, "./info": "./dist/.tsbuildinfo" },
+    [],
+    /exports\["\.\/info"\] names \.\/dist\/\.tsbuildinfo, which the package does not publish/u,
+  ],
+  [
+    "a pattern whose one file is gone",
+    { ...EXPORTS, "./x/*": "./dist/gone.js" },
+    [],
+    /exports\["\.\/x\/\*"\] names \.\/dist\/gone\.js, which does not exist/u,
+  ],
+  [
+    "a pattern over a directory the package does not publish",
+    { ...EXPORTS, "./src/*": "./src/*.ts" },
+    [],
+    /exports\["\.\/src\/\*"\] names \.\/src\/\*\.ts, which matches no published file/u,
   ],
   [
     "a module no entry reaches",

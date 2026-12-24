@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 
 import { parseManifest, type ExportTarget } from "../guardrails/package.ts";
+import { runCommand } from "../guardrails/run-command.ts";
 import { isText } from "../oxc/guardrails/self-package.ts";
 
 /** Whether `text` is `pattern`, whose one `*` stands for any text, as in an `exports` map. */
@@ -47,6 +48,44 @@ function builtModules(directory: string): string[] {
     .toSorted();
 }
 
+/** The packages `npm pack --json` lists: an array, or from npm 12 an object by package name. */
+type PackList = Record<string, { files: { path: string }[] }>;
+
+/** The files npm puts in the tarball of the package at `directory`, as an `exports` map writes them. */
+async function publishedFiles(directory: string): Promise<Set<string>> {
+  const { status, stdout, output } = await runCommand(
+    "npm",
+    ["pack", "--dry-run", "--json", "--ignore-scripts"],
+    { cwd: directory },
+  );
+  if (status !== 0)
+    throw new Error(
+      `npm pack cannot list the files of ${directory}: ${output}`,
+    );
+  const packages: PackList = JSON.parse(stdout);
+  return new Set(
+    Object.values(packages).flatMap(({ files }) =>
+      files.map(({ path }) => `./${path}`),
+    ),
+  );
+}
+
+/** Why no consumer finds `file`, an `exports` target, among the `published` files, undefined when one does. */
+function missingReason(
+  directory: string,
+  file: string,
+  published: ReadonlySet<string>,
+): string | undefined {
+  if (file.includes("*"))
+    return [...published].some((path) => matchesPattern(path, file))
+      ? undefined
+      : "matches no published file";
+  if (published.has(file)) return undefined;
+  return existsSync(join(directory, file))
+    ? "the package does not publish"
+    : "does not exist";
+}
+
 /** The subpath a consumer expects for a built module: `./a` for `./dist/a.js` and for `./dist/a/index.js`. */
 function subpathOf(module: string): string {
   const path = module.replace(/^\.\/dist\//u, "").replace(/\.js$/u, "");
@@ -64,12 +103,13 @@ function loadError(directory: string, specifier: string): string | undefined {
   }
 }
 
-/** Compares the `exports` map of the built package at `directory` with its `dist`, and returns each mismatch. A subpath mapped to `null` is hidden on purpose. */
-export function checkExports(directory: string): string[] {
+/** Compares the `exports` map of the built package at `directory` with its `dist` and the files npm publishes, and returns each mismatch. A subpath mapped to `null` is hidden on purpose. */
+export async function checkExports(directory: string): Promise<string[]> {
   const { name = "", exports } = parseManifest(
     readFileSync(join(directory, "package.json"), "utf8"),
   );
   const modules = builtModules(directory);
+  const published = await publishedFiles(directory);
   const entries = subpathsOf(exports);
   const hidden = entries.flatMap(([key, target]) =>
     target === null ? [key] : [],
@@ -77,7 +117,7 @@ export function checkExports(directory: string): string[] {
   const literal = entries.filter(
     ([key, target]) => !key.includes("*") && target !== null,
   );
-  const published = entries.flatMap(([, target]) => filesOf(target));
+  const targets = entries.flatMap(([, target]) => filesOf(target));
   const isHidden = (subpath: string): boolean =>
     hidden.some((pattern) => matchesPattern(subpath, pattern));
 
@@ -92,12 +132,13 @@ export function checkExports(directory: string): string[] {
       (subpath) =>
         `exports has no "${subpath}" entry: a "./*" pattern never matches the index of a directory`,
     );
-  const missingFiles = literal.flatMap(([key, target]) =>
-    filesOf(target)
-      .filter(
-        (file) => !file.includes("*") && !existsSync(join(directory, file)),
-      )
-      .map((file) => `exports["${key}"] names ${file}, which does not exist`),
+  const missingFiles = entries.flatMap(([key, target]) =>
+    filesOf(target).flatMap((file) => {
+      const reason = missingReason(directory, file, published);
+      return reason === undefined
+        ? []
+        : [`exports["${key}"] names ${file}, which ${reason}`];
+    }),
   );
   const unloadable = literal
     .filter(([key]) => key !== "./package.json")
@@ -110,7 +151,7 @@ export function checkExports(directory: string): string[] {
   const unreachable = modules
     .filter(
       (module) =>
-        !published.some((file) => matchesPattern(module, file)) &&
+        !targets.some((file) => matchesPattern(module, file)) &&
         !isHidden(subpathOf(module)),
     )
     .map((module) => `no exports entry reaches ${module}`);
