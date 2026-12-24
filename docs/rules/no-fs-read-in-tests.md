@@ -10,14 +10,16 @@ In a test file (`*.test.*`, `*.spec.*`, or a file under `test/`, `tests/` or `__
 - `readFileSync` or `readdirSync` called through an `fs` namespace or default import, or through `require("fs")`, such as `fs.readFileSync(...)`.
 - `readFileSync` or `readdirSync` destructured from `require("node:fs")`.
 
+In a test file under `fixtures/`, `helpers/` or `locales/`, which may read data, only a `readFileSync` of a source file: a script (`.ts`, `.js` and their variants), a `.vue` file or a stylesheet outside the test folders. The rule works out the path from the file itself, through its constants, the `join`, `resolve` and `new URL` calls, and what the same file passes to a function that reads.
+
 These pass:
 
-- Files under `fixtures/`, `helpers/` and `locales/`, which may read files.
+- In those folders, a read of any other file, such as JSON, of a source file in a test folder, `node_modules` or `dist`, of a path only the caller knows, or one passed straight to a parser or compiler, such as `postcss.parse(readFileSync(path, "utf8"))`.
 - `import type` from `fs`, and every other `fs` function, such as `mkdtempSync`, `writeFileSync`, `fs.readFile` or `node:fs/promises`.
 
 ## Fix
 
-Import the module under test and assert what it returns or does. When a test needs file content as input, such as a sample payload or a locale file, move the read into a helper under `fixtures/` or `helpers/` and import that helper from the test.
+Import the module under test and assert what it returns or does. When a test needs file content as input, such as a sample payload or a locale file, move the read into a helper under `fixtures/` or `helpers/` and import that helper from the test. When a helper is flagged, import or render what the source file defines, or compile it with the tool that ships it, and assert the result.
 
 ## Example
 
@@ -37,6 +39,14 @@ describe("greeting", () => {
     assert.match(source, /Hello/u);
   });
 });
+```
+
+Moving the read into a helper changes nothing:
+
+```ts flagged fragment [test/helpers/source.ts]
+import { readFileSync } from "node:fs";
+
+export const greetingSource = readFileSync("src/greeting.ts", "utf8");
 ```
 
 ```ts fixed fragment [test/greeting.test.ts]

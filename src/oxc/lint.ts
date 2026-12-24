@@ -208,12 +208,6 @@ export function guardrailsRules() {
         },
       },
       {
-        files: ["**/fixtures/**", "**/helpers/**", "**/locales/**"],
-        rules: {
-          "antelopejs/no-fs-read-in-tests": "off",
-        },
-      },
-      {
         files: ["**/vitest.config.*"],
         rules: atRolloutSeverity("antelopejs/shared-test-timeout"),
       },

@@ -137,7 +137,7 @@ test("antelopejs@b0c06d3:test/core/cli/git-operations.test.ts:9 has no assertion
   }
 });
 
-test("fixture, helper and locale directories can read files while tests and ordinary source differ", () => {
+test("fixture, helper and locale directories can read data, not source files, while tests can read neither", () => {
   const project = lintProject();
   try {
     const source =
@@ -150,13 +150,20 @@ test("fixture, helper and locale directories can read files while tests and ordi
       "source.ts",
     ])
       project.write(path, source);
+    project.write(
+      "tests/helpers/b.ts",
+      source.replace("fixture.json", "source.ts"),
+    );
     const result = project.run();
     const reads = result.diagnostics.filter(
       (diagnostic: { code: string }) =>
         diagnostic.code === "antelopejs(no-fs-read-in-tests)",
     );
-    assert.equal(reads.length, 1, JSON.stringify(result));
-    assert.equal(reads[0].filename, "a.test.ts");
+    assert.deepEqual(
+      reads.map(({ filename }: { filename: string }) => filename).sort(),
+      ["a.test.ts", "tests/helpers/b.ts"],
+      JSON.stringify(result),
+    );
   } finally {
     project.remove();
   }
