@@ -10,7 +10,6 @@ type Manifest = Parameters<typeof JSON.stringify>[0];
 
 const manifest = (body: Manifest) => JSON.stringify(body);
 
-/** The findings of the check over an organization of these repositories. */
 async function findings(repos: Record<string, Files>): Promise<Finding[]> {
   const api = new FakeApi().org(Object.keys(repos).map((name) => ({ name })));
   for (const [name, files] of Object.entries(repos)) api.repo(name, files);

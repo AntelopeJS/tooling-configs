@@ -30,7 +30,6 @@ const SCRIPT_RUN =
   /\b(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?(?:-s\s+)?([\w:.-]+)/gu;
 const MOCKED = /\buseMock:\s*true\b/u;
 
-/** The test tools compared across the organization, by package name. */
 const TOOLS = new Map([
   ["vitest", "vitest"],
   ["mocha", "mocha"],
@@ -48,7 +47,6 @@ interface ToolRange {
   major: number;
 }
 
-/** An AntelopeJS package and the test configuration `ajs module test` runs it with. */
 interface TestedPackage {
   repo: string;
   name: string;
@@ -64,13 +62,11 @@ interface RepoSetup {
   packages: TestedPackage[];
 }
 
-/** The files of a repository that say which tests it runs. */
 interface RepoFiles {
   tree: string[];
   manifests: Map<string, string>;
   scripts: Map<string, string>;
-  /** The workflow files without their comments. */
-  workflows: string;
+  uncommentedWorkflows: string;
   commands: TestCommand[];
 }
 
@@ -113,7 +109,7 @@ async function repoFiles(
       (path) => posix.basename(path) === MANIFEST || path === PNPM_WORKSPACE,
     ),
   );
-  const workflows = [
+  const uncommentedWorkflows = [
     ...(
       await textsByPath(
         context,
@@ -134,9 +130,9 @@ async function repoFiles(
     tree,
     manifests,
     scripts,
-    workflows,
+    uncommentedWorkflows,
     commands: remoteTestCommands(manifests, [
-      ...new Set(["test", ...scriptsNamed(workflows)]),
+      ...new Set(["test", ...scriptsNamed(uncommentedWorkflows)]),
     ]),
   };
 }
@@ -154,7 +150,6 @@ function testScript(repo: string, { manifests, scripts }: RepoFiles) {
   ];
 }
 
-/** The test files the command block of a SKILL.md runs, itself or through a script of the repository. */
 function skillTests(markdown: string, { tree, scripts }: RepoFiles): string[] {
   const block = [...markdown.matchAll(FENCE)]
     .map(([, body]) => body)
@@ -176,7 +171,7 @@ async function formalSkills(
 ): Promise<Finding[]> {
   const skills = files.tree.flatMap((path) => {
     const name = FORMAL_SKILL.exec(path)?.[1];
-    return name === undefined || files.workflows.includes(name)
+    return name === undefined || files.uncommentedWorkflows.includes(name)
       ? []
       : [{ name, path }];
   });
@@ -284,8 +279,7 @@ function toolRanges({ manifests }: RepoFiles): ToolRange[] {
   });
 }
 
-/** The newest major that more than half of the repositories using a tool are at or past. */
-function commonMajor(newest: readonly number[]): number | undefined {
+function newestMajorMostReached(newest: readonly number[]): number | undefined {
   return [...new Set(newest)]
     .sort((a, b) => b - a)
     .find(
@@ -305,7 +299,7 @@ function oldMajors(setups: readonly RepoSetup[]): Finding[] {
     const newest = users.map(({ ranges }) =>
       Math.max(...ranges.map((range) => range.major)),
     );
-    const common = commonMajor(newest);
+    const common = newestMajorMostReached(newest);
     if (common === undefined) return [];
     const upToDate = newest.filter((value) => value >= common).length;
     return users.flatMap(({ repo, ranges }) => {
@@ -324,20 +318,17 @@ function oldMajors(setups: readonly RepoSetup[]): Finding[] {
   });
 }
 
-/** Interfaces whose suite runs against a mocked module both in their own repository and in that of every module that implements them. */
-function mockedSuites(packages: readonly TestedPackage[]): Finding[] {
+function mockOnlySuites(packages: readonly TestedPackage[]): Finding[] {
   const isMocked = ({ configText }: TestedPackage) =>
     configText !== undefined && MOCKED.test(configText);
   return packages.flatMap((entry) => {
     const modules = packages.filter((other) =>
       other.implements.includes(entry.name),
     );
-    if (
-      !isMocked(entry) ||
-      !modules.every(isMocked) ||
-      !modules.some(({ name }) => entry.configText?.includes(name))
-    )
-      return [];
+    const runsAnImplementer = modules.some(({ name }) =>
+      entry.configText?.includes(name),
+    );
+    if (!runsAnImplementer || ![entry, ...modules].every(isMocked)) return [];
     const configs = [entry, ...modules].map(
       ({ repo, config }) => `${repo} ${config}`,
     );
@@ -380,7 +371,7 @@ export const testSetup: Check = {
     const findings = [
       ...results.flatMap((setup) => setup.findings),
       ...oldMajors(results),
-      ...mockedSuites(results.flatMap(({ packages }) => packages)),
+      ...mockOnlySuites(results.flatMap(({ packages }) => packages)),
     ];
     if (failures.length) throw new PartialFailure(findings, failures);
     return found(findings);
