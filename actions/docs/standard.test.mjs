@@ -102,13 +102,14 @@ it("fails a page above 3000 words and counts neither fences nor frontmatter", (t
   ]);
 });
 
-it("fails a folder above 12 pages and subfolders, and counts neither what the site never publishes nor a folder without pages", (t) => {
+it("fails a folder above 12 pages and subfolders, and counts neither what the site does not show nor a folder without pages", (t) => {
   const page = PAGE("Body text for the page.");
   const files = {
     "README.md": README,
     "docs/design/log.md": page,
     "docs/grill-log.md": page,
     "docs/images/logo.svg": "<svg/>",
+    "docs/hidden.md": PAGE("Body text for the page.", { navigation: "false" }),
     "docs/full/index.md": page,
     "docs/full/sub/page.md": page,
     "docs/over/index.md": page,

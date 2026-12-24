@@ -34,6 +34,8 @@ function unpublished(base, path, entry) {
     ? relative(base, path) === UNPUBLISHED_FOLDER
     : UNPUBLISHED_FILE.test(entry.name);
 }
+/** The frontmatter line that keeps a page out of the sidebar. */
+const HIDDEN_PAGE = /^navigation:[ \t]*false[ \t]*$/m;
 const fields = new Set([
   "dependencies",
   "peerDependencies",
@@ -289,6 +291,11 @@ export function checkDocs({
   };
   const selected = new Set();
   const folders = new Map();
+  const cache = new Map();
+  const load = (path) => {
+    if (!cache.has(path)) cache.set(path, document(localPath(path)));
+    return cache.get(path);
+  };
   const collect = (path, base = path) => {
     localPath(path);
     if (statSync(path).isDirectory()) {
@@ -304,18 +311,13 @@ export function checkDocs({
       return entries > 0;
     } else if (markdown.test(path)) {
       selected.add(path);
-      return true;
+      return !HIDDEN_PAGE.test(load(path).frontmatter);
     } else {
       throw new Error(`expected a Markdown file or directory: ${path}`);
     }
   };
   for (const file of files) collect(resolve(root, file));
   if (selected.size === 0) throw new Error("no Markdown files selected");
-  const cache = new Map();
-  const load = (path) => {
-    if (!cache.has(path)) cache.set(path, document(localPath(path)));
-    return cache.get(path);
-  };
   const documents = [...selected].map(load);
   const context = { root, load, localPath, fail };
   let links = 0;
