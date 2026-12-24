@@ -53,6 +53,12 @@ function check(t: TestContext, files: Record<string, string>, config = "") {
   return stderr;
 }
 
+const titles = (english: string, french: string) => ({
+  [ENGLISH]: catalog({ title: english }),
+  [FRENCH]: catalog({ title: french }),
+  [VIEW]: "<script setup>t('mail.title')</script>\n",
+});
+
 const both = (change: (text: string) => string) => ({
   [ENGLISH]: change(FILES[ENGLISH] ?? ""),
   [FRENCH]: change(FILES[FRENCH] ?? ""),
@@ -75,6 +81,18 @@ for (const [name, files] of [
       [VIEW]:
         "<script setup>const key = 'mail.list.empty'; t(`${key}_title`)</script>\n",
     },
+  ],
+  [
+    "a brace literal that both languages show",
+    titles("Write {'{name}'}", "Écrivez {'{name}'}"),
+  ],
+  [
+    "a literal with an escaped quote before its braces",
+    titles(String.raw`Write {'\'{name}'}`, String.raw`Écrivez {'\'{name}'}`),
+  ],
+  [
+    "a placeholder beside a literal of the same name",
+    titles("Write {'{name}'} for {name}", "Écrivez à {name}"),
   ],
   [
     "an event type of the backend and a key only a test names",
@@ -103,6 +121,16 @@ for (const [name, files, failure] of [
     "a placeholder French lacks",
     { [FRENCH]: FILES[FRENCH]?.replace("{count}", "des") ?? "" },
     /fr-FR: "mail\.list\.count" has the placeholders/u,
+  ],
+  [
+    "a placeholder French has where English shows a literal",
+    titles("Write {'{name}'}", "Écrivez {name}"),
+    /fr-FR: "mail\.title" has the placeholders \{name\}, not \{\}/u,
+  ],
+  [
+    "a literal French shows where English has a placeholder",
+    titles("Write {name}", "Écrivez {'{name}'}"),
+    /fr-FR: "mail\.title" has the placeholders \{\}, not \{name\}/u,
   ],
   [
     "a block written twice",

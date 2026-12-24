@@ -80,14 +80,14 @@ const BACKEND = "src";
 const FRONTEND = "frontend-vue/app";
 
 const PLACEHOLDER = /\{(?<name>\w+)\}/gu;
-/** The only braces a message holds: a placeholder, or a literal such as `{'@'}`. */
-const BRACED = /\{'[^']*'\}|\{\w+\}/gu;
+/** Text that vue-i18n shows as written, such as `{'@'}` or `{'{name}'}`. */
+const LITERAL = /\{\s*'(?:[^'\\]|\\.)*'\s*\}/gu;
 /** What a translation keeps as it is: a placeholder or a path. */
 const KEPT = /\{[^}]*\}|\S*\/\S*/gu;
 const WORD = /\p{L}[\p{L}\w-]+/gu;
 
 function placeholders(message: string): string {
-  const names = [...message.matchAll(PLACEHOLDER)].map(
+  const names = [...message.replaceAll(LITERAL, "").matchAll(PLACEHOLDER)].map(
     ({ groups }) => groups?.name,
   );
   return [...new Set(names)].toSorted().join(", ");
@@ -98,8 +98,8 @@ function messageDefect(message: string): string | undefined {
   const errors: string[] = [];
   baseCompile(message, { onError: (error) => errors.push(error.message) });
   if (errors.length > 0) return `does not compile: ${errors.join(", ")}`;
-  if (/[{}@]/u.test(message.replaceAll(BRACED, "")))
-    return "has a stray brace or an unescaped @";
+  const text = message.replaceAll(LITERAL, "").replaceAll(PLACEHOLDER, "");
+  if (/[{}@]/u.test(text)) return "has a stray brace or an unescaped @";
   return message.trim() === message ? undefined : "starts or ends with a space";
 }
 
