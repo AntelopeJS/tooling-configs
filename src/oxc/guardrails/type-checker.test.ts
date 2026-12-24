@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
 import { typedFile } from "./type-checker.ts";
@@ -84,5 +86,81 @@ test("a component whose script switches between lang tsx and lang ts in one proc
     ]);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/** A repository of one directory per `packages` entry, each with its own tsconfig, whose compiler options differ in `module`, and the files the entry names. */
+function packagesOf(
+  packages: Record<string, { module: string; files: Record<string, string> }>,
+) {
+  const root = mkdtempSync(join(tmpdir(), "antelope-typed-file-"));
+  for (const [name, { module, files }] of Object.entries(packages)) {
+    mkdirSync(join(root, name));
+    writeFileSync(
+      join(root, name, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          types: [],
+          allowJs: true,
+          noEmit: true,
+          jsx: "preserve",
+          module,
+        },
+        include: ["*"],
+      }),
+    );
+    for (const [file, text] of Object.entries(files))
+      writeFileSync(join(root, name, file), text);
+  }
+  return {
+    path: (file: string) => join(root, file),
+    remove: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+test("a JavaScript or TSX file asked about twice is typed by one program (fails if a file whose extension means JSX never matches its cached parse, so each question about it rebuilds the program of its tsconfig)", () => {
+  const files = {
+    "a.js": "export const a = 1;\n",
+    "b.mjs": "export const b = 1;\n",
+    "c.tsx": "export const c = 1;\n",
+  };
+  const repo = packagesOf({ app: { module: "esnext", files } });
+  try {
+    const programs = Object.entries(files).flatMap(([file, text]) =>
+      [1, 2].map(() => typedFile(repo.path(`app/${file}`), text)?.program),
+    );
+    assert.notEqual(programs[0], undefined);
+    assert.equal(new Set(programs).size, 1);
+  } finally {
+    repo.remove();
+  }
+});
+
+test("the program of a tsconfig is collected once a file of another tsconfig is typed (fails if the lint run holds one program per tsconfig, so the heap grows with each of them until oxlint dies)", async () => {
+  const text = "export const value = 1;\n";
+  const repo = packagesOf({
+    app: { module: "esnext", files: { "a.ts": text } },
+    tools: { module: "nodenext", files: { "b.ts": text } },
+  });
+  try {
+    const held = (file: string) => {
+      const typed = typedFile(repo.path(file), text);
+      assert.notEqual(typed, undefined);
+      return [typed?.program, typed?.sourceFile].map(
+        (value) => new WeakRef(value ?? {}),
+      );
+    };
+    const dropped = held("app/a.ts");
+    held("tools/b.ts");
+    await new Promise((resolve) => setImmediate(resolve));
+    setFlagsFromString("--expose-gc");
+    runInNewContext("gc")();
+    assert.deepEqual(
+      dropped.map((reference) => reference.deref() === undefined),
+      [true, true],
+    );
+  } finally {
+    repo.remove();
   }
 });
