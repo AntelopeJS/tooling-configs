@@ -2,7 +2,7 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
 import ts from "../../../typescript6.ts";
 
 import { programConfig, project, resolves } from "../tsconfig-program.ts";
-import { nodeAt, typedFile } from "../type-checker.ts";
+import { typeQuestion } from "../type-checker.ts";
 
 const TYPE_LINTED = /\.[cm]?[jt]sx?$/u;
 
@@ -35,6 +35,15 @@ function isStringLiteral(
   return node.type === "Literal" && typeof node.value === "string";
 }
 
+/** Whether the program holds the module an import or export names, as it does an ambient one no file resolves to. */
+const programHolds = typeQuestion({
+  matches: ts.isStringLiteral,
+  mayAsk: ({ parent }) =>
+    ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent),
+  answer: ({ checker }, specifier) =>
+    checker.getSymbolAtLocation(specifier) !== undefined,
+});
+
 /** Whether the program of `config` finds the module `source` names in `filename`, by file, package or ambient declaration. */
 function moduleResolves(
   config: string,
@@ -42,13 +51,9 @@ function moduleResolves(
   text: string,
   source: ESTree.StringLiteral,
 ): boolean {
-  if (resolves(config, source.value, filename)) return true;
-  const typed = typedFile(filename, text);
-  const literal = typed && nodeAt(typed.sourceFile, source, ts.isStringLiteral);
   return (
-    typed === undefined ||
-    literal === undefined ||
-    typed.checker.getSymbolAtLocation(literal) !== undefined
+    resolves(config, source.value, filename) ||
+    programHolds(filename, text, source.range) !== false
   );
 }
 

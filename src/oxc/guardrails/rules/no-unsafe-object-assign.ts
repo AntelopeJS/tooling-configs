@@ -3,7 +3,7 @@ import ts from "../../../typescript6.ts";
 
 import { callName } from "../shared.ts";
 import { literalFits, valueTypes } from "../literal-fit.ts";
-import { nodeAt, typedFile } from "../type-checker.ts";
+import { typeQuestion } from "../type-checker.ts";
 import { lintedSource } from "../vue-script.ts";
 
 const UNTYPED = ts.TypeFlags.Any | ts.TypeFlags.Unknown;
@@ -201,6 +201,31 @@ function sourceWrites(
   return [...writes.values()];
 }
 
+/** The unsafe writes of each source of an `Object.assign` call, from its second argument on. */
+const unsafeWrites = typeQuestion({
+  matches: ts.isCallExpression,
+  mayAsk: ({ expression, arguments: { length } }) =>
+    ts.isPropertyAccessExpression(expression) &&
+    expression.name.text === "assign" &&
+    length >= 2,
+  answer({ checker, options }, call): readonly (readonly Write[])[] {
+    const declared = checker.getTypeAtLocation(call.arguments[0]);
+    const target = declared.isTypeParameter()
+      ? (checker.getBaseConstraintOfType(declared) ?? declared)
+      : declared;
+    if (checker.getPropertiesOfType(target).length === 0) return [];
+    const check = {
+      checker,
+      exactOptional: options.exactOptionalPropertyTypes === true,
+    };
+    return call.arguments
+      .slice(1)
+      .map((source) =>
+        ts.isSpreadElement(source) ? [] : sourceWrites(check, target, source),
+      );
+  },
+});
+
 /** `Object.assign<T, U>` returns `T & U` without comparing `U` with `T`, so a source can write `unknown`, `any` or a wrong type over a field `T` declares. */
 export const noUnsafeObjectAssignRule = defineRule({
   meta: {
@@ -227,29 +252,15 @@ export const noUnsafeObjectAssignRule = defineRule({
         )
           return;
         const linted = lintedSource(context.filename, context.sourceCode.text);
-        const typed = linted && typedFile(context.filename, linted.text);
         const [start, end] = node.range;
-        const call =
+        const writes =
           linted &&
-          typed &&
-          nodeAt(
-            typed.sourceFile,
-            { range: [start + linted.offset, end + linted.offset] },
-            ts.isCallExpression,
-          );
-        if (typed === undefined || call === undefined) return;
-        const declared = typed.checker.getTypeAtLocation(call.arguments[0]);
-        const target = declared.isTypeParameter()
-          ? (typed.checker.getBaseConstraintOfType(declared) ?? declared)
-          : declared;
-        if (typed.checker.getPropertiesOfType(target).length === 0) return;
-        const check = {
-          checker: typed.checker,
-          exactOptional: typed.options.exactOptionalPropertyTypes === true,
-        };
-        call.arguments.slice(1).forEach((source, index) => {
-          if (ts.isSpreadElement(source)) return;
-          for (const write of sourceWrites(check, target, source))
+          unsafeWrites(context.filename, linted.text, [
+            start + linted.offset,
+            end + linted.offset,
+          ]);
+        writes?.forEach((source, index) => {
+          for (const write of source)
             context.report({
               node: node.arguments[index + 1],
               messageId: write.kind,

@@ -7,7 +7,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
-import { typedFile } from "./type-checker.ts";
+import { typedFile, typeQuestion } from "./type-checker.ts";
 
 const SCRIPT = 'const a: string = "x";\nvoid a;';
 
@@ -160,6 +160,36 @@ test("the program of a tsconfig is collected once a file of another tsconfig is 
       dropped.map((reference) => reference.deref() === undefined),
       [true, true],
     );
+  } finally {
+    repo.remove();
+  }
+});
+
+test("a question about a file whose program was dropped is answered from what that program recorded, and a changed text by a new program (fails if each switch between tsconfigs builds the program again, or an edited file gets the answer of its old text)", () => {
+  const text = "export const value = 1;\n";
+  const edited = 'export const value = "";\n';
+  const repo = packagesOf({
+    app: { module: "esnext", files: { "a.ts": text } },
+    tools: { module: "nodenext", files: { "b.ts": text } },
+  });
+  try {
+    const typeOf = typeQuestion({
+      matches: ts.isIdentifier,
+      mayAsk: () => true,
+      answer: ({ checker }, name) =>
+        checker.typeToString(checker.getTypeAtLocation(name)),
+    });
+    const ask = (file: string, source: string) =>
+      typeOf(repo.path(file), source, [13, 18]);
+    const toolsProgram = () =>
+      typedFile(repo.path("tools/b.ts"), text)?.program;
+    typedFile(repo.path("app/a.ts"), text);
+    const held = toolsProgram();
+    assert.notEqual(held, undefined);
+    assert.equal(ask("app/a.ts", text), "1");
+    assert.equal(toolsProgram(), held);
+    assert.equal(ask("app/a.ts", edited), '""');
+    assert.notEqual(toolsProgram(), held);
   } finally {
     repo.remove();
   }

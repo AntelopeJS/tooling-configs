@@ -4,7 +4,7 @@ import ts from "../../typescript6.ts";
 import { enclosingPackage } from "./self-package.ts";
 import { argumentParameters } from "../anti-slop/shared/function-parameters.ts";
 import { resolveVariable, unwrapExpression } from "./local-types.ts";
-import { nodeAt, typedFile } from "./type-checker.ts";
+import { isWrapper, typeQuestion } from "./type-checker.ts";
 import { lintedSource } from "./vue-script.ts";
 
 const DMS_PACKAGE = /^(@[^/]+\/)?(interface-)?dms(-|$)/;
@@ -100,38 +100,88 @@ export interface RefusalContext {
   readonly sourceCode: SourceCode;
 }
 
-/** The members of the type the checker gives the expression at `node`, empty when the file has no typed program. */
-function typeMembers(node: ESTree.Node, context: RefusalContext): ts.Type[] {
-  const linted = lintedSource(context.filename, context.sourceCode.text);
-  const typed = linted && typedFile(context.filename, linted.text);
-  if (linted === undefined || typed === undefined) return [];
-  const [start, end] = node.range;
-  const expression = nodeAt(
-    typed.sourceFile,
-    { range: [start + linted.offset, end + linted.offset] },
-    ts.isExpression,
+const REFUSALS = new Set(["assert", "HTTPResult"]);
+
+/** Whether a refusal may read `expression`: an argument, the `message` of an object argument, or a branch of either, in a call of a refusal or of a function the file declares, which may forward it. A literal there needs no type. */
+function isRefusalArgument(expression: ts.Expression): boolean {
+  const { parent } = expression;
+  if (
+    ts.isConditionalExpression(parent) ||
+    ts.isBinaryExpression(parent) ||
+    isWrapper(parent)
+  )
+    return isRefusalArgument(parent);
+  if (ts.isPropertyAssignment(parent))
+    return (
+      parent.name.getText() === "message" && isRefusalArgument(parent.parent)
+    );
+  if (
+    !(ts.isCallExpression(parent) || ts.isNewExpression(parent)) ||
+    !ts.isIdentifier(parent.expression) ||
+    parent.expression === expression ||
+    ts.isLiteralExpression(expression)
+  )
+    return false;
+  const callee = parent.expression.text;
+  const { text } = parent.getSourceFile();
+  return (
+    REFUSALS.has(callee) ||
+    (text.includes(`function ${callee}(`) &&
+      [...REFUSALS].some((refusal) => text.includes(`${refusal}(`)))
   );
-  if (expression === undefined) return [];
-  const type = typed.checker.getTypeAtLocation(expression);
-  return type.isUnion() ? type.types : [type];
+}
+
+/** The string and the number literals the type of an expression allows. */
+const allowedLiterals = typeQuestion({
+  matches: ts.isExpression,
+  mayAsk: isRefusalArgument,
+  answer({ checker }, expression) {
+    const type = checker.getTypeAtLocation(expression);
+    const members = type.isUnion() ? type.types : [type];
+    return {
+      strings: members.flatMap((member) =>
+        member.isStringLiteral() ? [member.value] : [],
+      ),
+      numbers: members.flatMap((member) =>
+        member.isNumberLiteral() ? [member.value] : [],
+      ),
+    };
+  },
+});
+
+/** The literals the checker allows the expression at `node`, undefined when the file has no typed program. */
+function literalsOf(
+  node: ESTree.Node,
+  context: RefusalContext,
+): ReturnType<typeof allowedLiterals> {
+  const linted = lintedSource(context.filename, context.sourceCode.text);
+  const [start, end] = node.range;
+  return (
+    linted &&
+    allowedLiterals(context.filename, linted.text, [
+      start + linted.offset,
+      end + linted.offset,
+    ])
+  );
 }
 
 function literalTypes(
   message: ESTree.Node,
   context: RefusalContext,
 ): RefusalText[] {
-  return typeMembers(message, context).flatMap((member): RefusalText[] =>
-    member.isStringLiteral()
-      ? [{ kind: "text", text: member.value, exact: true }]
-      : [],
-  );
+  return (literalsOf(message, context)?.strings ?? []).map((text) => ({
+    kind: "text",
+    text,
+    exact: true,
+  }));
 }
 
 /** The numbers a status expression can hold, each read from a number literal type, as an `as const` or imported `const` status has. */
-function statusTypes(status: ESTree.Node, context: RefusalContext): number[] {
-  return typeMembers(status, context).flatMap((member) =>
-    member.isNumberLiteral() ? [member.value] : [],
-  );
+function statusTypes(
+  status: ESTree.Node,
+  context: RefusalContext,
+): readonly number[] {
+  return literalsOf(status, context)?.numbers ?? [];
 }
 
 /** The texts a refusal message can hold: its static value, otherwise, when `typed` allows it, each string literal its type allows, as a member of an `as const` object read from this file or another one has. Empty when neither tells. */
