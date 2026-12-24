@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.12.1
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.12.0...v0.12.1)
+
+### 🚀 Enhancements
+
+- **docs:** Event store: logs and events in an opt-in database ([#665](https://github.com/AntelopeJS/tooling-configs/pull/665))
+
+### 🩹 Fixes
+
+- **api-diff:** Keep the negative answers of the bundler's usage search ([#662](https://github.com/AntelopeJS/tooling-configs/pull/662))
+- **checks:** Read every resolved peer of the @antelopejs packages in a lockfile ([#663](https://github.com/AntelopeJS/tooling-configs/pull/663))
+- **lint:** Leave out the folders of ajs dms prepare-types in ESLint, oxlint and oxfmt ([#664](https://github.com/AntelopeJS/tooling-configs/pull/664))
+- **checks:** Run lockfile:frozen alone so lint never lists its temporary lockfile ([#666](https://github.com/AntelopeJS/tooling-configs/pull/666))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.12.0
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.11.13...v0.12.0)
