@@ -90,6 +90,7 @@ export const ANTI_SLOP_RULES = [
 /**
  * Correctness must fail CI; underscore bindings and omitted rest siblings are intentional; `@ts-ignore` is banned because `@ts-expect-error` fails once the error is gone.
  * A test builds thenable stand-ins on purpose, so `unicorn/no-thenable` checks production code only.
+ * `no-unused-private-class-members` reports a TypeScript `private` member that is only used on a value of inferred type, such as a callback parameter: off until oxlint counts that use.
  */
 function basePreset(importCycles: boolean) {
   return defineConfig({
@@ -106,6 +107,7 @@ function basePreset(importCycles: boolean) {
         },
       ],
       "eslint/eqeqeq": ["error", "always", { null: "ignore" }],
+      "eslint/no-unused-private-class-members": "off",
       "eslint/radix": "error",
       "eslint/prefer-regex-literals": "error",
       "import/no-cycle": importCycles ? "error" : "off",
