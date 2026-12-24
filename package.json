@@ -23,6 +23,9 @@
   "bin": {
     "antelopejs-api-diff": "./dist/bin/api-diff.mjs",
     "antelopejs-capture": "./dist/bin/capture.mjs",
+    "antelopejs-check-docs-version": "./dist/bin/check-docs-version.mjs",
+    "antelopejs-check-exports": "./dist/bin/check-exports.mjs",
+    "antelopejs-check-locales": "./dist/bin/check-locales.mjs",
     "antelopejs-check-size": "./dist/bin/check-size.mjs",
     "antelopejs-checks": "./dist/bin/checks.mjs",
     "antelopejs-comment-proof": "./dist/bin/comment-proof.mjs",
@@ -52,6 +55,7 @@
     "./eslint": "./dist/eslint.mjs",
     "./formal": "./dist/formal/index.mjs",
     "./capture": "./dist/capture/index.mjs",
+    "./locales": "./dist/module-checks/locales.mjs",
     "./guardrails/dependency-ranges": {
       "types": "./dist/guardrails/dependency-ranges.d.mts",
       "default": "./dist/guardrails/dependency-ranges.mjs"
@@ -88,6 +92,7 @@
     "ci:gates": "npx -y --loglevel=error github:AntelopeJS/.github#v2 docs skills extra module-locks secrets"
   },
   "dependencies": {
+    "@intlify/message-compiler": "^11.5.3",
     "@oxlint/plugins": "1.99.0",
     "dts-bundle-generator": "9.5.1",
     "minimatch": "^10.2.6",
