@@ -288,18 +288,23 @@ export function checkDocs({
     return path;
   };
   const selected = new Set();
+  const folders = new Map();
   const collect = (path, base = path) => {
     localPath(path);
     if (statSync(path).isDirectory()) {
+      let entries = 0;
       for (const entry of readdirSync(path, { withFileTypes: true })) {
         const child = resolve(path, entry.name);
         if (unpublished(base, child, entry)) continue;
         if (entry.isDirectory() || markdown.test(entry.name)) {
-          collect(child, base);
+          if (collect(child, base)) entries += 1;
         }
       }
+      folders.set(path, entries);
+      return entries > 0;
     } else if (markdown.test(path)) {
       selected.add(path);
+      return true;
     } else {
       throw new Error(`expected a Markdown file or directory: ${path}`);
     }
@@ -326,6 +331,7 @@ export function checkDocs({
     checkStandard({
       root,
       documents,
+      folders,
       fail,
       valeBin: valeBin ?? process.env.VALE_BIN ?? "vale",
     });
