@@ -15,7 +15,7 @@ export interface TypedFile {
 /** The program of the tsconfig that lists the file typed last. The lint run holds no other: the programs of all the tsconfigs of a large repository do not fit in Node's default heap. */
 let current: { config: string; program: ts.Program } | undefined;
 
-/** The files the current program read, parsed once per text. The next program shares them when its compiler options change no parse, as those of a monorepo's Nuxt sites do; otherwise they go with the program. */
+/** The parsed files, which consecutive programs share while their compiler options parse a file alike, as those of a monorepo's Nuxt sites do. */
 let documents = {
   settings: "",
   registry: ts.createDocumentRegistry(ts.sys.useCaseSensitiveFileNames),
@@ -98,12 +98,11 @@ type Dropped = ReadonlyMap<string, View>;
 
 const dropped = new Map<string, Dropped>();
 
-/** Records what one question may be asked about `node`, in the answers it keeps for `files`. */
 type Recorder = (files: Dropped, typed: TypedFile, node: ts.Node) => void;
 
 const recorders: Recorder[] = [];
 
-/** Drops the current program, once every question has recorded what a rule may still ask about the files its tsconfig lists: oxlint interleaves the files of every tsconfig, so a program built again for each of them would be built hundreds of times. */
+/** Drops the current program, once every question has recorded what a rule may still ask about the files its tsconfig lists: oxlint interleaves the files of every tsconfig. */
 function dropCurrent(): void {
   if (current === undefined) return;
   const { config, program } = current;
@@ -202,12 +201,19 @@ export function typedFile(file: string, text: string): TypedFile | undefined {
   return program && sourceFile ? typedBy(program, sourceFile) : undefined;
 }
 
+/** Data that holds no type or node, either of which would keep its whole program in the heap. */
+type Plain =
+  | string
+  | number
+  | boolean
+  | readonly Plain[]
+  | { readonly [key: string]: Plain };
+
 /** What a rule asks the type checker about the nodes `matches` accepts. */
-interface TypeQuestion<N extends ts.Node, A> {
+interface TypeQuestion<N extends ts.Node, A extends Plain> {
   matches: (node: ts.Node) => node is N;
   /** Whether a rule may ask about `node`, whose answer is then recorded before its program is dropped. A node this leaves out costs a program built again when a rule asks about it, never another answer. */
   mayAsk: (node: N) => boolean;
-  /** The answer as plain data: a type or a node in it would keep the whole program in the heap. */
   answer: (typed: TypedFile, node: N) => A;
 }
 
@@ -218,8 +224,8 @@ type AskType<A> = (
   range: readonly [number, number],
 ) => A | undefined;
 
-/** A question to the type checker whose answers outlive the program that gave them, so the lint run holds one program at a time and builds each once. */
-export function typeQuestion<N extends ts.Node, A>({
+/** A question to the type checker whose answers outlive the program that gave them, so the lint run holds one program at a time. */
+export function typeQuestion<N extends ts.Node, A extends Plain>({
   matches,
   mayAsk,
   answer,
@@ -278,7 +284,7 @@ export function isWrapper(
 }
 
 /** The node `test` accepts that spans exactly the `range` of an ESTree node, as oxlint and ESLint give it. */
-export function nodeAt<T extends ts.Node>(
+function nodeAt<T extends ts.Node>(
   sourceFile: ts.SourceFile,
   { range: [start, end] }: { range: readonly [number, number] },
   test: (node: ts.Node) => node is T,

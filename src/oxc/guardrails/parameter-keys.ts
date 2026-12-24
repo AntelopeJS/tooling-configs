@@ -71,12 +71,28 @@ function isPlainStringType(type: ts.Type): boolean {
   );
 }
 
-/** How the program of the file's tsconfig declares the name or the member a key reads: `open` when it can hold a string outside a closed set of literals, `plainString` when it is `string`, `string | undefined` or `string | null`. A narrowing at the read is not trusted: a type predicate such as `k is keyof typeof T` built on `k in T` also holds for `constructor`. */
+function mayNameAnnotatedParameter(key: ts.Identifier): boolean {
+  return (
+    ts.findAncestor(
+      key,
+      (node) =>
+        ts.isFunctionLike(node) &&
+        node.parameters.some(
+          ({ name, type }) =>
+            type !== undefined && name.getText().includes(key.text),
+        ),
+    ) !== undefined
+  );
+}
+
+/** How the program of the file's tsconfig declares the name or the member a key reads: `open` when it can hold a string outside a closed set of literals, `plainString` when it is `string`, `string | undefined` or `string | null`. */
 const declaredKey = typeQuestion({
   matches: (node): node is ts.Identifier | ts.PropertyAccessExpression =>
     ts.isIdentifier(node) || ts.isPropertyAccessExpression(node),
-  mayAsk: ({ parent }) =>
-    ts.isElementAccessExpression(parent) || ts.isComputedPropertyName(parent),
+  mayAsk: (key) =>
+    (ts.isElementAccessExpression(key.parent) ||
+      ts.isComputedPropertyName(key.parent)) &&
+    (!ts.isIdentifier(key) || mayNameAnnotatedParameter(key)),
   answer({ checker }, key) {
     const symbol = checker.getSymbolAtLocation(
       ts.isIdentifier(key) ? key : key.name,
@@ -125,7 +141,6 @@ function isInAnnotatedPattern(name: ESTree.Node): boolean {
   return false;
 }
 
-/** Whether the program of the file's tsconfig declares the key `string`, `string | undefined` or `string | null`. */
 function typedKeyIsString(
   key: ESTree.Node,
   source: SourceCode,

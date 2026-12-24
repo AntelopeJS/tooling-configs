@@ -185,7 +185,6 @@ function onlyStoresFresh(typed: TypedFile, property: Property): boolean {
   return written;
 }
 
-/** Whether a source file inserts a row whose `_id` is `access`, itself or through the name it initialises. */
 function mayKeyRow(access: ts.PropertyAccessExpression): boolean {
   let value: ts.Expression = access;
   while (isWrapper(value.parent)) value = value.parent;

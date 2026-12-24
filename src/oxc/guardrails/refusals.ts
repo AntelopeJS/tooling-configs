@@ -102,18 +102,17 @@ export interface RefusalContext {
 
 const REFUSALS = new Set(["assert", "HTTPResult"]);
 
-/** Whether a refusal may read `expression`: an argument, the `message` of an object argument, or a branch of either, in a call of a refusal or of a function the file declares, which may forward it. A literal there needs no type. */
-function isRefusalArgument(expression: ts.Expression): boolean {
+function mayReachRefusal(expression: ts.Expression): boolean {
   const { parent } = expression;
   if (
     ts.isConditionalExpression(parent) ||
     ts.isBinaryExpression(parent) ||
     isWrapper(parent)
   )
-    return isRefusalArgument(parent);
+    return mayReachRefusal(parent);
   if (ts.isPropertyAssignment(parent))
     return (
-      parent.name.getText() === "message" && isRefusalArgument(parent.parent)
+      parent.name.getText() === "message" && mayReachRefusal(parent.parent)
     );
   if (
     !(ts.isCallExpression(parent) || ts.isNewExpression(parent)) ||
@@ -134,7 +133,7 @@ function isRefusalArgument(expression: ts.Expression): boolean {
 /** The string and the number literals the type of an expression allows. */
 const allowedLiterals = typeQuestion({
   matches: ts.isExpression,
-  mayAsk: isRefusalArgument,
+  mayAsk: mayReachRefusal,
   answer({ checker }, expression) {
     const type = checker.getTypeAtLocation(expression);
     const members = type.isUnion() ? type.types : [type];
