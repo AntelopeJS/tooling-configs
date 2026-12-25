@@ -69,6 +69,8 @@ function unchecked(failure: string): Checked {
   return { failure, known: [], compiled: false };
 }
 
+const MINUTES_PER_DAY = 1440;
+
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 
 /** An `exports` map that names declarations: a `types` condition or a `.d.ts`, `.d.mts` or `.d.cts` target. */
@@ -201,7 +203,7 @@ async function siblingTarballs(
   return { failure: "", tarballs };
 }
 
-/** Writes the consumer's `package.json`, and for pnpm its `pnpm-workspace.yaml` in block style, which pnpm edits when it records a setting, so each sibling resolves to its tarball wherever it is required. It carries the repository policy `minimumReleaseAge` with AntelopeJS's own packages excluded, so a release published today installs. */
+/** Writes the consumer's `package.json`, and for pnpm its `pnpm-workspace.yaml` in block style, which pnpm edits when it records a setting, so each sibling resolves to its tarball wherever it is required. It carries the repository policy `minimumReleaseAge`, in npm's `.npmrc` in days, with AntelopeJS's own packages excluded, so a release published today installs. */
 function writeConsumer(
   consumer: string,
   manager: "pnpm" | "npm",
@@ -221,7 +223,12 @@ function writeConsumer(
         : { ...manifest, pnpm: { overrides } },
     ),
   );
-  if (manager === "pnpm")
+  if (manager === "npm")
+    writeFileSync(
+      join(consumer, ".npmrc"),
+      `min-release-age=${MINIMUM_RELEASE_AGE / MINUTES_PER_DAY}\nmin-release-age-exclude[]=${FRESH_RELEASES}\n`,
+    );
+  else
     writeFileSync(
       join(consumer, "pnpm-workspace.yaml"),
       stringify({
