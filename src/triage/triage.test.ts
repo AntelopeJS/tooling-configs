@@ -195,6 +195,20 @@ test("text output prints one line per item and the count not shown, and nothing 
   );
 });
 
+test("a control or text-direction character of a title prints as a space, which joining the raw title would send to the terminal", () => {
+  const item = {
+    ref: "AntelopeJS/dms#1",
+    url: "https://github.com/AntelopeJS/dms/issues/1",
+    kind: "bug" as const,
+    title: "Save\u001b[2K\rfails\u009b1A \u202eé 😀",
+    firstLine: "",
+    created: "2026-11-01",
+  };
+  assert.deepEqual(lines({ items: [item], notShown: 0 }), [
+    "AntelopeJS/dms#1 bug 2026-11-01 Save [2K fails 1A  é 😀",
+  ]);
+});
+
 test("a GraphQL answer that carries errors throws instead of reading as no issues", async (context) => {
   context.mock.method(
     globalThis,
