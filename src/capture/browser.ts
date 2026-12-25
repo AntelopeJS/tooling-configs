@@ -14,6 +14,30 @@ const READY: ReadyOptions = { timeoutMs: 60_000, quietMs: 500, pollMs: 50 };
 
 export type Sharp = typeof sharp;
 
+/**
+ * Makes each `Date.now()` later than the one before, over the frozen clock. Vue skips a listener attached at the
+ * event's own `Date.now()`, so a standing one loses events: a menu item then misses its `pointerdown` and is clicked
+ * twice. A read adds 1/1024 ms, so a page's thousands of reads move no relative time it shows, and `new Date()`
+ * stays on the frozen instant.
+ */
+function keepNowRising(): void {
+  const frozen = Date.now.bind(Date);
+  let reads = 0;
+  Date.now = () => frozen() + ++reads / 1024;
+}
+
+/** The members of a browser context that set its clock. */
+interface ClockedContext {
+  clock: { setFixedTime(time: Date): Promise<void> };
+  addInitScript(script: () => void): Promise<object | void>;
+}
+
+/** Sets the context's clock on the demo's instant: the date stays there and `Date.now()` rises. */
+export async function freezeClock(context: ClockedContext): Promise<void> {
+  await context.clock.setFixedTime(new Date(DEMO_NOW));
+  await context.addInitScript(keepNowRising);
+}
+
 /** A browser that opens every scene dark, with the clock frozen on the demo's instant, at 2x, seeded with `session` when given. */
 async function openContext(
   browser: Browser,
@@ -30,7 +54,7 @@ async function openContext(
     timezoneId: "UTC",
   });
   context.setDefaultTimeout(STEP_TIMEOUT_MS);
-  await context.clock.setFixedTime(new Date(DEMO_NOW));
+  await freezeClock(context);
   return context;
 }
 

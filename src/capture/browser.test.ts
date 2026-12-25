@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { createContext, runInContext } from "node:vm";
 
-import { playScene, type ScenePage } from "./browser.ts";
+import { freezeClock, playScene, type ScenePage } from "./browser.ts";
 import type { CaptureScene, CaptureStep } from "./scenes.ts";
 
 const MOUNT_MS = 200;
@@ -81,3 +82,45 @@ for (const [setup, message] of [
         : Promise.resolve();
     await assert.rejects(playScene(page, scene(setup)), { message });
   });
+
+/** Answers what `read` sees in a page whose clock `freezeClock` set, over a clock frozen as Playwright freezes it. */
+async function inScenePage(read: string): Promise<string> {
+  const page = createContext({});
+  await freezeClock({
+    clock: {
+      setFixedTime: (time) => {
+        runInContext(
+          `Date = class extends Date {
+            constructor(...args) { super(...(args.length ? args : [${time.getTime()}])); }
+            static now() { return ${time.getTime()}; }
+          };`,
+          page,
+        );
+        return Promise.resolve();
+      },
+    },
+    addInitScript: (script) => {
+      runInContext(`(${script.toString()})()`, page);
+      return Promise.resolve();
+    },
+  });
+  return String(runInContext(read, page));
+}
+
+test("Date.now() rises between two reads, so Vue never takes a listener for one attached after the event", async () => {
+  assert.equal(await inScenePage("Date.now() < Date.now()"), "true");
+});
+
+test("a scene reads the demo's instant as the date, however often it read the time", async () => {
+  const date = await inScenePage(
+    "Date.now(); Date.now(); new Date().toISOString()",
+  );
+  assert.equal(date, "2026-06-15T09:00:00.000Z");
+});
+
+test("10 000 reads of the time, more than a DMS page makes, move it by less than a second", async () => {
+  const moved = await inScenePage(
+    "const first = Date.now(); for (let i = 0; i < 10_000; i++) Date.now(); Date.now() - first",
+  );
+  assert.ok(Number(moved) < 1000, `moved ${String(moved)} ms`);
+});
