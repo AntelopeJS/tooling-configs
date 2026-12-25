@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, Page, Request } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import type sharp from "sharp";
 
 import { DEMO_NOW } from "./demo.ts";
@@ -69,7 +69,11 @@ async function openContext(
   return context;
 }
 
-/** Loads every face the text of the page uses, its form fields included, for the characters it shows. */
+/**
+ * Loads every face the text of the page uses, its form fields included, for the characters it shows. A load
+ * that rejects is left alone: a `local()` face the host lacks rejects, and the browser draws it with the next
+ * font of the stack. `watchPage` fails the run for a font file that did not load.
+ */
 async function loadUsedFonts(): Promise<void> {
   const used = new Map<string, Set<string>>();
   const add = (element: Element, text: string): void => {
@@ -89,7 +93,7 @@ async function loadUsedFonts(): Promise<void> {
       field instanceof HTMLTextAreaElement
     )
       add(field, `${field.value}${field.placeholder}`);
-  await Promise.all(
+  await Promise.allSettled(
     [...used].map(([font, characters]) =>
       document.fonts.load(font, [...characters].join("")),
     ),
@@ -97,20 +101,67 @@ async function loadUsedFonts(): Promise<void> {
   await document.fonts.ready;
 }
 
-/** Follows the page's requests, event streams aside, from now on, so call it before the page navigates. */
-function watchPage(page: Page): ReadyPage {
-  const network = new NetworkLog<Request>();
-  const ended = (request: Request): void => {
+/** What `watchPage` reads of a request. */
+interface WatchedRequest {
+  url(): string;
+  resourceType(): string;
+  failure(): { errorText: string } | null;
+}
+
+/** What `watchPage` reads of a page: a Playwright page is one. */
+interface WatchedPage {
+  on(
+    event: "request" | "requestfinished" | "requestfailed",
+    listener: (request: WatchedRequest) => void,
+  ): void;
+  on(
+    event: "response",
+    listener: (response: {
+      request(): WatchedRequest;
+      status(): number;
+      headers(): Record<string, string>;
+    }) => void,
+  ): void;
+  on(event: "console", listener: (message: { text(): string }) => void): void;
+  evaluate<Result>(script: () => Result | Promise<Result>): Promise<Result>;
+}
+
+/** What Chromium warns when a font file it downloaded is not a font, such as an HTML page answered with a 200. */
+const UNDECODABLE_FONT = "Failed to decode downloaded font: ";
+
+/**
+ * Follows the page's requests, event streams aside, from now on, so call it before the page navigates. Its
+ * `loadFonts` fails, naming the file, once a font file of the page did not download or is not a font.
+ * A `net::ERR_ABORTED` request is not such a failure: Chromium aborts the request of a 404, which its
+ * response reports, and one a navigation leaves behind.
+ */
+export function watchPage(page: WatchedPage): ReadyPage {
+  const network = new NetworkLog<WatchedRequest>();
+  const brokenFonts = new Map<string, string>();
+  const ended = (request: WatchedRequest): void => {
     network.end(request);
   };
   page.on("request", (request) => {
     network.start(request, request.url(), request.resourceType());
   });
   page.on("response", (response) => {
-    network.respond(response.request(), response.headers()["content-type"]);
+    const request = response.request();
+    network.respond(request, response.headers()["content-type"]);
+    if (request.resourceType() === "font" && response.status() >= 400)
+      brokenFonts.set(request.url(), `HTTP ${response.status()}`);
   });
   page.on("requestfinished", ended);
-  page.on("requestfailed", ended);
+  page.on("requestfailed", (request) => {
+    ended(request);
+    const reason = request.failure()?.errorText;
+    if (request.resourceType() === "font" && reason !== "net::ERR_ABORTED")
+      brokenFonts.set(request.url(), reason ?? "request failed");
+  });
+  page.on("console", (message) => {
+    const text = message.text();
+    if (text.startsWith(UNDECODABLE_FONT))
+      brokenFonts.set(text.slice(UNDECODABLE_FONT.length), "not a font");
+  });
   return {
     pendingRequests: () => network.pendingRequests(),
     lastRequestAt: () => network.lastRequestAt(),
@@ -118,7 +169,14 @@ function watchPage(page: Page): ReadyPage {
       page.evaluate(() =>
         document.documentElement.hasAttribute("data-dms-ready"),
       ),
-    loadFonts: () => page.evaluate(loadUsedFonts),
+    loadFonts: async () => {
+      await page.evaluate(loadUsedFonts);
+      const [broken] = brokenFonts;
+      if (broken)
+        throw new Error(
+          `the font file ${broken[0]} did not load: ${broken[1]}`,
+        );
+    },
   };
 }
 
