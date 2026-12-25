@@ -55,7 +55,10 @@ export async function fakeGitHub(
 }
 
 /** Sets `vars` in `process.env`, deleting those set to undefined, until the test ends. */
-function useEnv(t: TestContext, vars: Record<string, string | undefined>) {
+export function useEnv(
+  t: TestContext,
+  vars: Record<string, string | undefined>,
+) {
   const saved = Object.fromEntries(
     Object.keys(vars).map((key) => [key, process.env[key]]),
   );
@@ -89,7 +92,7 @@ const FAKE_GH = [
  * credentials with a helper of its own (password `orb-token`), as an Amp orb's does, until the test ends. Its `gh`
  * honours `GH_TOKEN`, has a login of its own only when `ghLogin` is set, and without either asks `git credential fill`
  * for its token, as gh does in an orb, unless `ghOffline` makes it fail at once. That gh counts its runs and fails from the sixth on, so a credential helper that
- * re-enters it ends instead of storming.
+ * re-enters it ends instead of storming. `origin` stands in for github.com in place of the server on `port`.
  */
 export function orbMachine(
   t: TestContext,
@@ -98,7 +101,13 @@ export function orbMachine(
     ghLogin,
     ghToken,
     ghOffline,
-  }: { ghLogin?: string; ghToken?: string; ghOffline?: boolean },
+    origin = `http://127.0.0.1:${port}/`,
+  }: {
+    ghLogin?: string;
+    ghToken?: string;
+    ghOffline?: boolean;
+    origin?: string;
+  },
 ) {
   const root = mkdtempSync(join(tmpdir(), "consumers-orb-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -109,7 +118,7 @@ export function orbMachine(
   const global = join(root, "gitconfig");
   writeFileSync(
     global,
-    `[url "http://127.0.0.1:${port}/"]\n\tinsteadOf = https://github.com/\n[credential]\n\thelper = "!f() { echo username=orb; echo password=orb-token; }; f"\n`,
+    `[url "${origin}"]\n\tinsteadOf = https://github.com/\n[credential]\n\thelper = "!f() { echo username=orb; echo password=orb-token; }; f"\n`,
   );
   const calls = join(root, "gh-calls");
   useEnv(t, {
@@ -126,6 +135,7 @@ export function orbMachine(
     GITHUB_TOKEN: undefined,
   });
   return {
+    bin,
     dir: join(root, "checkouts"),
     ghCalls: () =>
       existsSync(calls) ? Number(readFileSync(calls, "utf8")) : 0,
