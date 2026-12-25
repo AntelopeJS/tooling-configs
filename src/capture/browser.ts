@@ -10,20 +10,31 @@ import { type ReadyOptions, type ReadyPage, waitForReady } from "./ready.ts";
 
 const DEVICE_SCALE_FACTOR = 2;
 const STEP_TIMEOUT_MS = 30_000;
+/** Longer than the 1 s interval at which a relative time such as "Updated 12 s ago" redraws. */
+const REDRAW_MS = 1100;
 const READY: ReadyOptions = { timeoutMs: 60_000, quietMs: 500, pollMs: 50 };
 
 export type Sharp = typeof sharp;
 
+declare global {
+  /** Set in a captured page: puts `Date.now()` back on the frozen instant, for the shot. */
+  var holdCaptureClock: () => void;
+}
+
 /**
- * Makes each `Date.now()` later than the one before, over the frozen clock. Vue skips a listener attached at the
- * event's own `Date.now()`, so a standing one loses events: a menu item then misses its `pointerdown` and is clicked
- * twice. A read adds 1/1024 ms, so a page's thousands of reads move no relative time it shows, and `new Date()`
- * stays on the frozen instant.
+ * Lets `Date.now()` follow real time from the frozen clock, each read later than the one before, until the shot.
+ * Vue skips a listener attached at the event's own `Date.now()`, so a standing one loses events: a menu item then
+ * misses its `pointerdown` and is clicked twice. Page code that waits for a delay needs the time to pass too.
+ * `new Date()` stays on the frozen instant.
  */
 function keepNowRising(): void {
   const frozen = Date.now.bind(Date);
   let reads = 0;
-  Date.now = () => frozen() + ++reads / 1024;
+  let held = false;
+  Date.now = () => frozen() + (held ? 0 : performance.now()) + ++reads / 1024;
+  globalThis.holdCaptureClock = () => {
+    held = true;
+  };
 }
 
 /** The members of a browser context that set its clock. */
@@ -32,7 +43,7 @@ interface ClockedContext {
   addInitScript(script: () => void): Promise<object | void>;
 }
 
-/** Sets the context's clock on the demo's instant: the date stays there and `Date.now()` rises. */
+/** Sets the context's clock on the demo's instant: the date stays there and `Date.now()` follows real time. */
 export async function freezeClock(context: ClockedContext): Promise<void> {
   await context.clock.setFixedTime(new Date(DEMO_NOW));
   await context.addInitScript(keepNowRising);
@@ -192,11 +203,14 @@ async function renderScene(
           await perform(page, step);
         },
         ready: () => waitForReady(watched, READY),
-        shoot: (crop) =>
-          (crop ? page.locator(crop).first() : page).screenshot({
+        shoot: async (crop) => {
+          await page.evaluate(() => globalThis.holdCaptureClock());
+          await page.waitForTimeout(REDRAW_MS);
+          return (crop ? page.locator(crop).first() : page).screenshot({
             type: "png",
             animations: "disabled",
-          }),
+          });
+        },
       },
       scene,
     );

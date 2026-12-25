@@ -83,9 +83,18 @@ for (const [setup, message] of [
     await assert.rejects(playScene(page, scene(setup)), { message });
   });
 
-/** Answers what `read` sees in a page whose clock `freezeClock` set, over a clock frozen as Playwright freezes it. */
+/**
+ * Answers what `read` sees in a page whose clock `freezeClock` set, over a clock frozen as Playwright freezes it:
+ * `performance.now()` still follows real time, which `read` moves with `pass(ms)`.
+ */
 async function inScenePage(read: string): Promise<string> {
-  const page = createContext({});
+  let elapsed = 0;
+  const page = createContext({
+    performance: { now: () => elapsed },
+    pass: (ms: number) => {
+      elapsed += ms;
+    },
+  });
   await freezeClock({
     clock: {
       setFixedTime: (time) => {
@@ -118,9 +127,16 @@ test("a scene reads the demo's instant as the date, however often it read the ti
   assert.equal(date, "2026-06-15T09:00:00.000Z");
 });
 
-test("10 000 reads of the time, more than a DMS page makes, move it by less than a second", async () => {
-  const moved = await inScenePage(
-    "const first = Date.now(); for (let i = 0; i < 10_000; i++) Date.now(); Date.now() - first",
+test("page code that waits 300 ms of Date.now() finishes after 300 ms of real time", async () => {
+  const waited = await inScenePage(
+    "const changedAt = Date.now(); pass(300); Date.now() - changedAt >= 300",
   );
-  assert.ok(Number(moved) < 1000, `moved ${String(moved)} ms`);
+  assert.equal(waited, "true");
+});
+
+test('a time read before the shot is no age once the shot holds the clock, so "Updated 12 s ago" reads 0 s', async () => {
+  const age = await inScenePage(
+    "const readAt = Date.now(); pass(12_000); holdCaptureClock(); Date.now() - readAt",
+  );
+  assert.ok(Number(age) < 1000, `${age} ms old`);
 });
