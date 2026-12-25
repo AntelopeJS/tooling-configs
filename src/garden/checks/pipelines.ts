@@ -41,11 +41,10 @@ export const captureScenes: Check = {
   async run(context) {
     let wired = 0;
     const result = await perRepo(await context.scope(), async (repo) => {
-      const runs = await context.workflowRuns(
+      const runs = await context.branchRuns(
         repo,
         "docs-captures.yml",
         repo.defaultBranch,
-        "",
       );
       if (runs === undefined) return [];
       wired++;

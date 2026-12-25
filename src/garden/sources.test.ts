@@ -7,7 +7,7 @@ import { run } from "./helpers/builders.ts";
 import { FakeApi, zip } from "./helpers/fake-api.ts";
 import type { CheckResult } from "./types.ts";
 
-const WORKFLOW = "/repos/AntelopeJS/.github/contents/.github/workflows";
+const LINK_ROT = "/repos/AntelopeJS/.github/actions";
 
 function keys(result: CheckResult): string[] {
   assert.equal(result.kind, "findings");
@@ -16,43 +16,76 @@ function keys(result: CheckResult): string[] {
     : [];
 }
 
-function artifact(repo: string, name: string, content: string): FakeApi {
-  return new FakeApi()
-    .route(`/repos/AntelopeJS/${repo}/actions/artifacts`, {
-      artifacts: [
-        {
-          id: 9,
-          name,
-          created_at: "2026-10-27T00:00:00Z",
-          expired: false,
-          workflow_run: { id: 5 },
-        },
-      ],
-    })
-    .archive(
-      `/repos/AntelopeJS/${repo}/actions/artifacts/9/zip`,
-      zip(`${name}.json`, content),
-    );
+function linkRotRuns(
+  runs: { id: number; event: string; report?: string }[],
+): FakeApi {
+  const api = new FakeApi().org([{ name: ".github" }]);
+  api.route(`${LINK_ROT}/workflows/link-rot.yml/runs`, {
+    workflow_runs: runs.map(({ id, event }) => ({
+      ...run(id, "success", 10 - id),
+      event,
+    })),
+  });
+  for (const { id, report } of runs) {
+    api.route(`${LINK_ROT}/runs/${id}/artifacts`, {
+      artifacts:
+        report === undefined
+          ? []
+          : [
+              {
+                id: 90 + id,
+                name: "link-rot",
+                created_at: "2026-10-27T00:00:00Z",
+                expired: false,
+                workflow_run: { id },
+              },
+            ],
+    });
+    if (report !== undefined)
+      api.archive(
+        `${LINK_ROT}/artifacts/${90 + id}/zip`,
+        zip("link-rot.json", report),
+      );
+  }
+  return api;
 }
 
-test("link rot is skipped until the artifact exists, then reports one Finding per repository and file", async () => {
-  const missing = new FakeApi()
-    .route(`${WORKFLOW}/link-rot.yml`, {})
-    .route("/repos/AntelopeJS/.github/actions/artifacts", { artifacts: [] });
-  assert.equal((await linkRot.run(missing.context())).kind, "skipped");
-  const report = JSON.stringify({
+function deadLink(repo: string): string {
+  return JSON.stringify({
     generatedAt: "2026-10-27T04:00:00Z",
     repos: {
-      mongodb: {
+      [repo]: {
         "README.md": [{ url: "https://dead.example", status: "404" }],
         "docs/a.md": [],
       },
     },
   });
-  const api = artifact(".github", "link-rot", report).route(
-    `${WORKFLOW}/link-rot.yml`,
-    {},
+}
+
+test("link rot is skipped until the workflow and its artifact exist, then reports one Finding per repository and file", async () => {
+  const none = new FakeApi().org([{ name: ".github" }]);
+  assert.deepEqual(await linkRot.run(none.context()), {
+    kind: "skipped",
+    reason: "AntelopeJS/.github has no link-rot.yml yet",
+  });
+  assert.deepEqual(
+    await linkRot.run(linkRotRuns([{ id: 5, event: "schedule" }]).context()),
+    { kind: "skipped", reason: "no link-rot artifact exists yet" },
   );
+  const api = linkRotRuns([
+    { id: 6, event: "schedule" },
+    { id: 5, event: "schedule", report: deadLink("mongodb") },
+  ]);
+  assert.deepEqual(keys(await linkRot.run(api.context())), [
+    "mongodb|link-rot|README.md",
+  ]);
+});
+
+test("link rot reads the report of a scheduled run, not the newer one of a pull request whose branch is named main", async () => {
+  const api = linkRotRuns([
+    { id: 6, event: "pull_request", report: deadLink("made-up") },
+    { id: 5, event: "schedule", report: deadLink("mongodb") },
+  ]);
   assert.deepEqual(keys(await linkRot.run(api.context())), [
     "mongodb|link-rot|README.md",
   ]);
@@ -93,6 +126,21 @@ test("captures are skipped while no repository has the workflow", async () => {
     kind: "skipped",
     reason: "no repository runs docs-captures.yml yet",
   });
+});
+
+test("captures judge the last run of the default branch, not a newer green one of a pull request whose branch has its name", async () => {
+  const api = scenes("failure", ["scene dashboard-home: gone"]).route(
+    "/repos/AntelopeJS/dms/actions/workflows/docs-captures.yml/runs",
+    {
+      workflow_runs: [
+        { ...run(5, "success", 1), event: "pull_request" },
+        run(4, "failure", 3),
+      ],
+    },
+  );
+  assert.deepEqual(keys(await captureScenes.run(api.context())), [
+    "dms|capture-scenes|dashboard-home",
+  ]);
 });
 
 function web(workflow: string, runs: ReturnType<typeof run>[]): FakeApi {
