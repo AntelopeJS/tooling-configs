@@ -4,7 +4,7 @@ import {
   type ChildProcess,
   type SpawnOptions,
 } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -82,6 +82,11 @@ export function cleanup(t: TestContext, step: Step): void {
       }
     if (failures.length > 0) throw failures[0];
   });
+}
+
+/** The libraries directly in `dir`. */
+export function librariesIn(dir: string): string[] {
+  return readdirSync(dir).filter((file) => file.endsWith(".dll"));
 }
 
 /** A fresh directory under the system tmp, by real path, removed after the test. */

@@ -148,6 +148,7 @@ public static class AntelopeLease {
 }
 `;
 
+/** Compiles {@link SOURCE} once into the user's own application data folder, which no other user can write, and loads it from there. */
 const SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   "[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false",
@@ -155,10 +156,11 @@ const SCRIPT = [
   "$op = $env:ANTELOPEJS_LEASE_WIN_OP",
   "$arg = $env:ANTELOPEJS_LEASE_WIN_ARG",
   "$wait = [int]$env:ANTELOPEJS_LEASE_WIN_WAIT",
-  "$name = Join-Path ([IO.Path]::GetTempPath()) ('antelopejs-lease-' + $env:ANTELOPEJS_LEASE_WIN_HASH)",
+  "$folder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData', 'DoNotVerify')) 'antelopejs-lease'",
+  "$name = Join-Path $folder $env:ANTELOPEJS_LEASE_WIN_HASH",
   "$dll = $name + '.dll'",
   "Remove-Item Env:ANTELOPEJS_LEASE_WIN_*",
-  "if (-not (Test-Path $dll)) { $own = $name + '-' + $PID + '.dll'; Add-Type -TypeDefinition $source -OutputAssembly $own; try { Move-Item $own $dll -ErrorAction Stop } catch { $dll = $own } }",
+  "if (-not (Test-Path $dll)) { $null = New-Item $folder -ItemType Directory -Force; $own = $name + '-' + $PID + '.dll'; Add-Type -TypeDefinition $source -OutputAssembly $own; try { Move-Item $own $dll -ErrorAction Stop } catch { $dll = $own } }",
   "Add-Type -Path $dll",
   "switch ($op) { 'list' { [AntelopeLease]::List($arg) } 'kill' { [AntelopeLease]::Kill($arg, $wait) } 'start' { [AntelopeLease]::Start($arg) } }",
 ].join("; ");
