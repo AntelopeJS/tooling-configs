@@ -3,7 +3,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   rmSync,
 } from "node:fs";
@@ -27,12 +26,10 @@ import {
   type ReadRequired,
   requiredContextProblems,
 } from "./required-contexts.ts";
-import { pnpmLockfiles } from "../guardrails/singleton-packages.ts";
+import { consumerEnv, install, parseManifest, RUN_ENV } from "./install.ts";
 import {
   child,
   children,
-  isObject,
-  isString,
   type JsonValue,
   list,
   object,
@@ -61,7 +58,6 @@ export function parseConcurrency(value: string | undefined): number {
   return Number(value);
 }
 
-const CHECKED_SCRIPTS = new Set(["checks:prepare", "typecheck", "lint"]);
 const CREDENTIALS = [
   "-c",
   "credential.helper=",
@@ -97,16 +93,6 @@ function dependsOnPackage(manifest: Record<string, JsonValue>): boolean {
     const group = optChild(manifest, key);
     return group !== undefined && Object.hasOwn(group, PACKAGE);
   });
-}
-
-function parseManifest(text: string | undefined): Record<string, JsonValue> {
-  if (text === undefined) return {};
-  try {
-    const value = parseJson(text);
-    return isObject(value) ? value : {};
-  } catch {
-    return {};
-  }
 }
 
 /**
@@ -303,7 +289,7 @@ function run(
 ): Promise<CommandResult> {
   return runCommand(command, args, {
     cwd,
-    env: { ...process.env, CI: "true", NODE_NO_WARNINGS: "1", ...env },
+    env: { ...process.env, ...RUN_ENV, ...env },
   });
 }
 
@@ -361,78 +347,38 @@ async function gitCredentials(): Promise<GitCredentials> {
     : { args: [], env: {} };
 }
 
+/** Clones `name` into `dir` anew: code of the consumer ran in an earlier checkout and could have changed its git config, which git obeys while it holds the token. */
 async function checkout(
   dir: string,
   name: string,
   credentials: GitCredentials,
 ): Promise<CommandResult> {
   const url = `https://github.com/${ORG}/${name}.git`;
-  const { args: auth, env } = credentials;
-  if (!existsSync(join(dir, ".git"))) {
-    mkdirSync(dirname(dir), { recursive: true });
-    return run(
-      "git",
-      [...auth, "clone", "--depth", "1", "--quiet", url, dir],
-      dirname(dir),
-      env,
-    );
-  }
-  const steps = [
-    [...auth, "fetch", "--depth", "1", "--quiet", "origin", "HEAD"],
-    ["reset", "--hard", "--quiet", "FETCH_HEAD"],
-    ["clean", "-ffdxq"],
-  ];
-  let result: CommandResult = { status: 0, stdout: "", output: "" };
-  for (const args of steps) {
-    result = await run("git", args, dir, env);
-    if (result.status !== 0) break;
-  }
-  return result;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dirname(dir), { recursive: true });
+  return run(
+    "git",
+    [...credentials.args, "clone", "--depth", "1", "--quiet", url, dir],
+    dirname(dir),
+    credentials.env,
+  );
 }
 
-async function trackedFiles(dir: string): Promise<string[]> {
-  const result = await run("git", ["ls-files", "-z"], dir);
+async function trackedFiles(
+  dir: string,
+  env: NodeJS.ProcessEnv,
+): Promise<string[]> {
+  const result = await runCommand("git", ["ls-files", "-z"], { cwd: dir, env });
   return result.stdout.split("\0").filter(Boolean);
-}
-
-/** The scripts `antelopejs-checks` runs for `typecheck` and `lint`: `checks:prepare`, `typecheck`, `lint` and `lint:*`. */
-function checkScripts(dir: string): string[] {
-  const manifest = parseManifest(
-    readFileSync(join(dir, "package.json"), "utf8"),
-  );
-  return Object.entries(optChild(manifest, "scripts") ?? {}).flatMap(
-    ([key, text]) =>
-      (CHECKED_SCRIPTS.has(key) || key.startsWith("lint:")) && isString(text)
-        ? [text]
-        : [],
-  );
-}
-
-async function install(dir: string): Promise<CommandResult> {
-  const root = await run("pnpm", ["install", "--frozen-lockfile"], dir);
-  if (root.status !== 0) return root;
-  const scripts = checkScripts(dir);
-  const nested = pnpmLockfiles(dir)
-    .map((file) => dirname(file))
-    .filter((sub) => sub !== "." && !existsSync(join(dir, sub, "node_modules")))
-    .filter((sub) => scripts.some((script) => script.includes(sub)));
-  for (const sub of nested) {
-    const result = await run(
-      "pnpm",
-      ["install", "--frozen-lockfile"],
-      join(dir, sub),
-    );
-    if (result.status !== 0) return result;
-  }
-  return root;
 }
 
 async function swapPackage(
   dir: string,
   tarball: string,
+  env: NodeJS.ProcessEnv,
 ): Promise<CommandResult> {
   const installed = new Set<string>();
-  for (const file of await trackedFiles(dir)) {
+  for (const file of await trackedFiles(dir, env)) {
     if (basename(file) !== "package.json") continue;
     const copy = join(dir, dirname(file), "node_modules", PACKAGE);
     if (existsSync(copy)) installed.add(realpathSync(copy));
@@ -479,17 +425,24 @@ async function checkConsumer(
     ? lostCheckVerdict(repo, dir)
     : undefined;
   if (lost !== undefined) return lost;
-  const installed = await install(dir);
+  const env = consumerEnv(dirname(dir));
+  const installed = await install(dir, env);
   if (installed.status !== 0)
     return { repo, kind: "install failed", output: installed.output };
-  const swapped = await swapPackage(dir, tarball);
+  const swapped = await swapPackage(dir, tarball, env);
   if (swapped.status !== 0)
     return { repo, kind: "install failed", output: swapped.output };
-  const checked = await run(
+  const checked = await runCommand(
     "pnpm",
     ["exec", "antelopejs-checks", ...consumerRun.args],
-    dir,
-    { ...consumerRun.env, [CHECKS_SKIP_ENV]: consumerRun.skip.join(",") },
+    {
+      cwd: dir,
+      env: {
+        ...env,
+        ...consumerRun.env,
+        [CHECKS_SKIP_ENV]: consumerRun.skip.join(","),
+      },
+    },
   );
   return checked.status === 0
     ? { repo, kind: "clean" }

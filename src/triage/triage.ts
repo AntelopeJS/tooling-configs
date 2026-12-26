@@ -171,11 +171,12 @@ export async function triage(graphql: Graphql): Promise<Shortlist> {
   return rank(issues);
 }
 
-/** One line per shortlisted issue and one for the rest; nothing when no issue waits. */
+/** One line per shortlisted issue, each control or text-direction character of its title as a space, and one for the rest; nothing when no issue waits. */
 export function lines(shortlist: Shortlist): string[] {
   return [
     ...shortlist.items.map(
-      (entry) => `${entry.ref} ${entry.kind} ${entry.created} ${entry.title}`,
+      ({ ref, kind, created, title }) =>
+        `${ref} ${kind} ${created} ${title.replace(/[\p{Cc}\p{Bidi_Control}]/gu, " ")}`,
     ),
     ...(shortlist.notShown > 0 ? [`${shortlist.notShown} more not shown`] : []),
   ];

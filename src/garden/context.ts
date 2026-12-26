@@ -2,7 +2,6 @@ import { ApiError, type GardenApi, type Graphql } from "./api.ts";
 import {
   alert,
   annotation,
-  artifacts,
   branch,
   checkRuns,
   adminLogins,
@@ -13,7 +12,6 @@ import {
   workflowRun,
   type Alert,
   type Annotation,
-  type Artifact,
   type Branch,
   type CheckRun,
   type OrgRepo,
@@ -552,15 +550,6 @@ export class GardenContext {
         ),
       );
     });
-  }
-
-  async artifactsNamed(repo: string, name: string): Promise<Artifact[]> {
-    const body = await this.api.json(
-      `/repos/${ORG}/${repo}/actions/artifacts?name=${name}&per_page=100`,
-    );
-    return artifacts(body)
-      .filter((artifact) => !artifact.expired)
-      .sort((a, b) => b.createdAt - a.createdAt);
   }
 
   organizationOwners(): Promise<string[]> {

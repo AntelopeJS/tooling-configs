@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { checkConsumers } from "./consumers.ts";
+import { consumerMachine } from "./helpers/consumer-machine.ts";
+
+const POSIX = {
+  skip: process.platform === "win32" && "the fake gh is a shell script",
+};
+
+test(
+  "a second run over a consumer whose install changed its git config hands the operator's variables to no program of the consumer, which reusing the checkout or passing the whole environment would not",
+  POSIX,
+  async (t) => {
+    const { dir, calls } = consumerMachine(t);
+    for (let run = 0; run < 2; run += 1)
+      assert.deepEqual(
+        await checkConsumers(["alpha"], dir, "unused.tgz", "registry", 1),
+        [{ repo: "alpha", kind: "clean" }],
+      );
+    const seen = calls();
+    assert.deepEqual(
+      seen
+        .filter(({ secrets }) => secrets)
+        .map(({ args, secrets }) => `${args.split(" ")[0]}: ${secrets}`),
+      ["fetch: NPM_ANTELOPE_TOKEN", "fetch: NPM_ANTELOPE_TOKEN"],
+    );
+    assert.deepEqual(
+      new Set(seen.map(({ heap }) => heap)),
+      new Set(["--max-old-space-size=4096"]),
+    );
+  },
+);
+
+test(
+  "the step that holds the registry token sees the lockfile and no other file or home of the consumer, and fills the store its install reads, which fetching in the checkout would not",
+  POSIX,
+  async (t) => {
+    const { dir, calls } = consumerMachine(t);
+    await checkConsumers(["alpha"], dir, "unused.tgz", "registry", 1);
+    const seen = calls();
+    const fetched = seen.find(({ args }) => args.startsWith("fetch"));
+    const installed = seen.find(({ args }) => args.startsWith("install"));
+    assert.ok(fetched && installed);
+    assert.equal(fetched.files, "home package.json pnpm-lock.yaml");
+    assert.notEqual(fetched.home, installed.home);
+    assert.equal(fetched.args, `fetch --store-dir ${installed.store}`);
+  },
+);

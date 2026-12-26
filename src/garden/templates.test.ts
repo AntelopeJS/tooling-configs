@@ -154,7 +154,7 @@ test("a Registry that differs is stale with no PR or a PR older than 24 hours, a
   );
 });
 
-test("the canary is skipped without the workflow and a Finding when its latest run is red", async () => {
+test("the canary is skipped without the workflow and a Finding when its latest run on the default branch is red, whatever a newer pull request run says", async () => {
   const none = new FakeApi().org([
     { name: "template-dms-demo", pack: "template" },
   ]);
@@ -163,7 +163,12 @@ test("the canary is skipped without the workflow and a Finding when its latest r
     .org([{ name: "template-dms-demo", pack: "template" }])
     .route(
       "/repos/AntelopeJS/template-dms-demo/actions/workflows/template-canary.yml/runs",
-      { workflow_runs: [run(1, "failure", 2)] },
+      {
+        workflow_runs: [
+          { ...run(2, "success", 1), event: "pull_request" },
+          run(1, "failure", 2),
+        ],
+      },
     );
   assert.deepEqual(keys(await templateCanary.run(red.context())), [
     "template-dms-demo|template-canary|canary",

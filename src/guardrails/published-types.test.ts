@@ -421,3 +421,35 @@ process.exit(result.status ?? 1);
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+
+test("the scratch project of an npm repository holds releases for a day and excludes @antelopejs/*, caught by an implementation that writes the hold for pnpm only", (t) => {
+  const root = typedRepo(
+    t,
+    { packageManager: "npm@11.0.0" },
+    { "index.d.ts": "export declare const claims: string;\n" },
+  );
+  const tools = mkdtempSync(join(tmpdir(), "fake-npm-"));
+  t.after(() => rmSync(tools, { recursive: true, force: true }));
+  writeTool(
+    tools,
+    "npm",
+    `
+const { readFileSync, existsSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const { delimiter } = require("node:path");
+const args = process.argv.slice(2);
+const held = existsSync(".npmrc") && readFileSync(".npmrc", "utf8") === "min-release-age=1\\nmin-release-age-exclude[]=@antelopejs/*\\n";
+if (args[0] === "install" && !held) {
+  console.error("no hold on fresh releases");
+  process.exit(1);
+}
+const path = process.env.PATH.split(delimiter).filter((entry) => entry !== ${JSON.stringify(tools)}).join(delimiter);
+const result = spawnSync("npm", args, { stdio: "inherit", env: { ...process.env, PATH: path }, shell: process.platform === "win32" });
+process.exit(result.status ?? 1);
+`,
+  );
+  const result = bin(root, "checks", ["--registry", "--no-services"], {
+    PATH: `${tools}${delimiter}${process.env.PATH}`,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});

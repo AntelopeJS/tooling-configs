@@ -218,12 +218,7 @@ export const templateCanary: Check = {
   async run(context) {
     let wired = 0;
     const result = await perRepo(await templates(context), async (repo) => {
-      const runs = await context.workflowRuns(
-        repo,
-        CANARY,
-        repo.defaultBranch,
-        "",
-      );
+      const runs = await context.branchRuns(repo, CANARY, repo.defaultBranch);
       if (runs === undefined) return [];
       wired++;
       const latest = runs[0];
