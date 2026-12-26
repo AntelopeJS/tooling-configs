@@ -70,7 +70,7 @@ export function checkDocsVersion(
         if (isCurrent(spec)) return whole;
         if (!write)
           failures.push(
-            `${relative(root, file)}:${text.slice(0, offset).split("\n").length}: version "${spec}" is not a caret range that installs ${version}; write "^${version}"`,
+            `${relative(root, file).replaceAll("\\", "/")}:${text.slice(0, offset).split("\n").length}: version "${spec}" is not a caret range that installs ${version}; write "^${version}"`,
           );
         return `${source}^${version}"`;
       },
