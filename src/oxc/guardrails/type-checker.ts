@@ -12,10 +12,25 @@ export interface TypedFile {
   sourceFile: ts.SourceFile;
 }
 
-const programs = new Map<string, ts.Program>();
+/** The program of the tsconfig that lists the file typed last. The lint run holds no other: the programs of all the tsconfigs of a large repository do not fit in Node's default heap. */
+let current: { config: string; program: ts.Program } | undefined;
 
-/** The source files every program of the lint run shares, parsed once per text and per set of compiler options that change a parse. */
-const documents = ts.createDocumentRegistry(ts.sys.useCaseSensitiveFileNames);
+/** The parsed files, which consecutive programs share while their compiler options parse a file alike, as those of a monorepo's Nuxt sites do. */
+let documents = {
+  settings: "",
+  registry: ts.createDocumentRegistry(ts.sys.useCaseSensitiveFileNames),
+};
+
+/** The registry of {@link documents} for `settings`, a new one when they parse a file another way than the current program's. */
+function registryFor(settings: ts.CompilerOptions): ts.DocumentRegistry {
+  const key = documents.registry.getKeyForCompilationSettings(settings);
+  if (documents.settings !== key)
+    documents = {
+      settings: key,
+      registry: ts.createDocumentRegistry(ts.sys.useCaseSensitiveFileNames),
+    };
+  return documents.registry;
+}
 
 /** `options` without `pathsBasePath`, the directory of the config that declares `paths`, which TypeScript adds to the key of a parse in {@link documents} though it changes no parse. The programs of configs that keep `paths` in different directories, as the tsconfig Nuxt generates for each site does, then share the files they all read. */
 function registrySettings(options: ts.CompilerOptions): ts.CompilerOptions {
@@ -69,12 +84,50 @@ function readView(host: ts.CompilerHost, name: string): View | undefined {
   return text === undefined ? undefined : viewOf(name, text);
 }
 
-/** Whether `sourceFile` is `view` parsed as its kind, JSX read as JSX. */
+/** Whether `sourceFile` is `view` parsed as its kind. Only a component changes kind with its text; the extension of any other file decides whether it holds JSX, as a `.js` or `.tsx` file does. */
 function parses(sourceFile: ts.SourceFile | undefined, view: View): boolean {
   return (
     sourceFile?.text === view.text &&
-    (sourceFile.languageVariant === ts.LanguageVariant.JSX) === view.tsx
+    (!isVue(sourceFile.fileName) ||
+      (sourceFile.languageVariant === ts.LanguageVariant.JSX) === view.tsx)
   );
+}
+
+/** The files of a tsconfig whose program was dropped, as that program read them. */
+type Dropped = ReadonlyMap<string, View>;
+
+const dropped = new Map<string, Dropped>();
+
+type Recorder = (files: Dropped, typed: TypedFile, node: ts.Node) => void;
+
+const recorders: Recorder[] = [];
+
+/** Drops the current program, once every question has recorded what a rule may still ask about the files its tsconfig lists: oxlint interleaves the files of every tsconfig. */
+function dropCurrent(): void {
+  if (current === undefined) return;
+  const { config, program } = current;
+  current = undefined;
+  const files = new Map<string, View>();
+  for (const file of project(config)?.files ?? []) {
+    const sourceFile = program.getSourceFile(file);
+    if (
+      sourceFile === undefined ||
+      sourceFile.isDeclarationFile ||
+      file.includes("/node_modules/")
+    )
+      continue;
+    files.set(normalize(file), {
+      text: sourceFile.text,
+      tsx: isVue(file) && sourceFile.languageVariant === ts.LanguageVariant.JSX,
+    });
+    const typed = typedBy(program, sourceFile);
+    const visit = (node: ts.Node): void => {
+      for (const record of recorders) record(files, typed, node);
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  dropped.set(config, files);
 }
 
 function build(
@@ -84,18 +137,22 @@ function build(
 ): ts.Program | undefined {
   const parsed = project(config);
   if (parsed === undefined) return undefined;
+  const oldProgram = current?.config === config ? current.program : undefined;
+  if (oldProgram === undefined) dropCurrent();
+  dropped.delete(config);
   const rootNames = [...parsed.files];
   const options = rootNames.some(isVue)
     ? { ...parsed.options, allowNonTsExtensions: true }
     : parsed.options;
   const host = ts.createCompilerHost(options, true);
   const settings = registrySettings(options);
+  const registry = registryFor(settings);
   host.getSourceFile = (name, language) => {
     const content = normalize(name) === path ? view : readView(host, name);
     if (content === undefined) return undefined;
     return content.tsx
       ? tsxView(name, content.text, language)
-      : documents.acquireDocument(
+      : registry.acquireDocument(
           name,
           settings,
           ts.ScriptSnapshot.fromString(content.text),
@@ -108,17 +165,27 @@ function build(
     rootNames,
     options,
     host,
-    oldProgram: programs.get(config),
+    oldProgram,
   });
-  programs.set(config, program);
+  current = { config, program };
   return program;
 }
 
+function typedBy(program: ts.Program, sourceFile: ts.SourceFile): TypedFile {
+  return {
+    checker: program.getTypeChecker(),
+    program,
+    options: program.getCompilerOptions(),
+    sourceFile,
+  };
+}
+
 /**
- * The type checker of the tsconfig program that lists `file`, built once per
- * lint run and rebuilt from the previous one when `text` differs from what it
- * read. Undefined when no tsconfig lists the file, or when it is a component
- * with no script view.
+ * The type checker of the tsconfig program that lists `file`, rebuilt from the
+ * previous one when `text` differs from what it read, and built again when the
+ * file typed before is another tsconfig's: a rule that types many files asks a
+ * {@link typeQuestion} instead. Undefined when no tsconfig lists the file, or
+ * when it is a component with no script view.
  */
 export function typedFile(file: string, text: string): TypedFile | undefined {
   const config = programConfig(file);
@@ -126,23 +193,98 @@ export function typedFile(file: string, text: string): TypedFile | undefined {
   const path = normalize(file);
   const view = viewOf(path, text);
   if (view === undefined) return undefined;
-  const cached = programs.get(config);
+  const cached = current?.config === config ? current.program : undefined;
   const program = parses(cached?.getSourceFile(path), view)
     ? cached
     : build(config, path, view);
   const sourceFile = program?.getSourceFile(path);
-  return program && sourceFile
-    ? {
-        checker: program.getTypeChecker(),
-        program,
-        options: program.getCompilerOptions(),
-        sourceFile,
-      }
-    : undefined;
+  return program && sourceFile ? typedBy(program, sourceFile) : undefined;
+}
+
+/** Data that holds no type or node, either of which would keep its whole program in the heap. */
+type Plain =
+  | string
+  | number
+  | boolean
+  | readonly Plain[]
+  | { readonly [key: string]: Plain };
+
+/** What a rule asks the type checker about the nodes `matches` accepts. */
+interface TypeQuestion<N extends ts.Node, A extends Plain> {
+  matches: (node: ts.Node) => node is N;
+  /** Whether a rule may ask about `node`, whose answer is then recorded before its program is dropped. A node this leaves out costs a program built again when a rule asks about it, never another answer. */
+  mayAsk: (node: N) => boolean;
+  answer: (typed: TypedFile, node: N) => A;
+}
+
+/** Asks about the node that spans `range` in `file`, whose text is `text`; undefined when no tsconfig lists the file or no such node matches. */
+type AskType<A> = (
+  file: string,
+  text: string,
+  range: readonly [number, number],
+) => A | undefined;
+
+/** A question to the type checker whose answers outlive the program that gave them, so the lint run holds one program at a time. */
+export function typeQuestion<N extends ts.Node, A extends Plain>({
+  matches,
+  mayAsk,
+  answer,
+}: TypeQuestion<N, A>): AskType<A> {
+  const recorded = new WeakMap<Dropped, Map<string, A>>();
+  function keyOf(path: string, start: number, end: number): string {
+    return `${path}:${start}:${end}`;
+  }
+  recorders.push((files, typed, node) => {
+    if (!matches(node) || !mayAsk(node)) return;
+    const { sourceFile } = typed;
+    const answers = recorded.get(files) ?? new Map<string, A>();
+    recorded.set(files, answers);
+    const key = keyOf(
+      normalize(sourceFile.fileName),
+      node.getStart(sourceFile),
+      node.end,
+    );
+    if (!answers.has(key)) answers.set(key, answer(typed, node));
+  });
+  return (file, text, range) => {
+    const config = programConfig(file);
+    const files = config === undefined ? undefined : dropped.get(config);
+    const path = normalize(file);
+    const read = files?.get(path);
+    const view = viewOf(path, text);
+    if (
+      files !== undefined &&
+      read !== undefined &&
+      read.text === view?.text &&
+      read.tsx === view.tsx
+    ) {
+      const known = recorded.get(files)?.get(keyOf(path, ...range));
+      if (known !== undefined) return known;
+    }
+    const typed = typedFile(file, text);
+    const node = typed && nodeAt(typed.sourceFile, { range }, matches);
+    return node && answer(typed, node);
+  };
+}
+
+/** Whether `node` is the parentheses, `as`, `<T>`, `satisfies` or `!` around an expression, which change no value. */
+export function isWrapper(
+  node: ts.Node,
+): node is
+  | ts.ParenthesizedExpression
+  | ts.AssertionExpression
+  | ts.SatisfiesExpression
+  | ts.NonNullExpression {
+  return (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAssertionExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node)
+  );
 }
 
 /** The node `test` accepts that spans exactly the `range` of an ESTree node, as oxlint and ESLint give it. */
-export function nodeAt<T extends ts.Node>(
+function nodeAt<T extends ts.Node>(
   sourceFile: ts.SourceFile,
   { range: [start, end] }: { range: readonly [number, number] },
   test: (node: ts.Node) => node is T,

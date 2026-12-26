@@ -5,8 +5,7 @@ import ts from "../../../typescript6.ts";
 
 import type { ESTree } from "@oxlint/plugins";
 import { memberName } from "../shared.ts";
-import { nodeAt, typedFile } from "../type-checker.ts";
-import type { TypedFile } from "../type-checker.ts";
+import { isWrapper, typeQuestion } from "../type-checker.ts";
 import { argumentParameters } from "../../anti-slop/shared/function-parameters.ts";
 
 type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression;
@@ -195,13 +194,7 @@ const executorsByFile = new WeakMap<ts.SourceFile, Set<ts.Node>>();
 
 /** `expression` without the parentheses, `as`, `<T>`, `satisfies` and `!` around it. */
 function unwrapped(expression: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(expression) ||
-    ts.isAsExpression(expression) ||
-    ts.isTypeAssertionExpression(expression) ||
-    ts.isSatisfiesExpression(expression) ||
-    ts.isNonNullExpression(expression)
-    ? unwrapped(expression.expression)
-    : expression;
+  return isWrapper(expression) ? unwrapped(expression.expression) : expression;
 }
 
 /** The function a declaration holds: the initialiser of a variable or property, the value a shorthand property names, or the declaration itself. */
@@ -320,6 +313,77 @@ function resolvedValue(
     : undefined;
 }
 
+/** Whether the caller awaits what the function around `node` returns, as {@link resultIsAwaited} reads it on the other tree. */
+function inAwaitedFunction(node: ts.Node): boolean {
+  const fn = ts.findAncestor(node, ts.isFunctionLike);
+  return (
+    fn !== undefined &&
+    ((ts.getCombinedModifierFlags(fn) & ts.ModifierFlags.Async) !== 0 ||
+      isPromiseCallbackArgument(fn))
+  );
+}
+
+/** Whether `node` is an argument of `then`, `catch` or `finally`. */
+function isPromiseCallbackArgument(node: ts.Node): boolean {
+  const { parent } = node;
+  return (
+    ts.isCallExpression(parent) &&
+    parent.expression !== node &&
+    ts.isPropertyAccessExpression(parent.expression) &&
+    PROMISE_CALLBACK_METHODS.has(parent.expression.name.text)
+  );
+}
+
+/** Whether a rule may ask about `node`: its repository installs interface-database. */
+function readsQueries(node: ts.Node): boolean {
+  return installsInterfaceDatabase(dirname(node.getSourceFile().fileName));
+}
+
+/** Whether a return statement returns an unrun query. */
+const returnsQuery = typeQuestion({
+  matches: ts.isReturnStatement,
+  mayAsk: (node) => inAwaitedFunction(node) && readsQueries(node),
+  answer: ({ checker }, { expression }) =>
+    expression !== undefined &&
+    holdsQuery(checker, checker.getTypeAtLocation(expression)),
+});
+
+/** Whether the expression an arrow function returns is an unrun query. */
+const yieldsQuery = typeQuestion({
+  matches: ts.isArrowFunction,
+  mayAsk: ({ body }) =>
+    !ts.isBlock(body) && inAwaitedFunction(body) && readsQueries(body),
+  answer: ({ checker }, { body }) =>
+    holdsQuery(checker, checker.getTypeAtLocation(body)),
+});
+
+/** Whether a function value handed to `then`, `catch` or `finally` resolves the promise to an unrun query. */
+const callbackReturnsQuery = typeQuestion({
+  matches: ts.isExpression,
+  mayAsk: (node) =>
+    isPromiseCallbackArgument(node) &&
+    !ts.isFunctionLike(node) &&
+    readsQueries(node),
+  answer: ({ checker }, callback) =>
+    callbackResult(checker, callback).some((type) => holdsQuery(checker, type)),
+});
+
+/** Whether a call resolves the promise of an executor with an unrun query. */
+const resolvesQuery = typeQuestion({
+  matches: ts.isCallExpression,
+  mayAsk: (node) =>
+    ts.isIdentifier(node.expression) &&
+    node.arguments.length > 0 &&
+    readsQueries(node),
+  answer({ checker }, call) {
+    const value = resolvedValue(checker, call);
+    return (
+      value !== undefined &&
+      holdsQuery(checker, checker.getTypeAtLocation(value))
+    );
+  },
+});
+
 /** Since interface-database 0.4.0 a query is no longer thenable, so an awaited function that returns one, alone or wrapped, resolves to the unrun query and sends nothing. */
 export const noUnrunQueryRule = defineRule({
   meta: {
@@ -336,65 +400,34 @@ export const noUnrunQueryRule = defineRule({
   createOnce(context) {
     function check(
       value: ESTree.Node,
-      resolved: (typed: TypedFile) => readonly ts.Type[],
+      isUnrun: typeof returnsQuery,
+      asked: ESTree.Node = value,
     ): void {
-      if (!installsInterfaceDatabase(dirname(resolve(context.filename))))
-        return;
-      const typed = typedFile(context.filename, context.sourceCode.text);
       if (
-        typed !== undefined &&
-        resolved(typed).some((type) => holdsQuery(typed.checker, type))
+        installsInterfaceDatabase(dirname(resolve(context.filename))) &&
+        isUnrun(context.filename, context.sourceCode.text, asked.range) === true
       )
         context.report({ node: value, messageId: "unrun" });
-    }
-    function typeOf(
-      node: ts.Node | undefined,
-      { checker }: TypedFile,
-    ): ts.Type[] {
-      return node === undefined ? [] : [checker.getTypeAtLocation(node)];
     }
     return {
       ReturnStatement(node) {
         const fn = enclosingFunction(node);
         if (fn === null || node.argument === null || !resultIsAwaited(fn))
           return;
-        check(node.argument, (typed) =>
-          typeOf(
-            nodeAt(typed.sourceFile, node, ts.isReturnStatement)?.expression,
-            typed,
-          ),
-        );
+        check(node.argument, returnsQuery, node);
       },
       ArrowFunctionExpression(node) {
         if (node.body.type === "BlockStatement" || !resultIsAwaited(node))
           return;
-        check(node.body, (typed) =>
-          typeOf(
-            nodeAt(typed.sourceFile, node, ts.isArrowFunction)?.body,
-            typed,
-          ),
-        );
+        check(node.body, yieldsQuery, node);
       },
       CallExpression(node) {
         if (isPromiseCallback(node))
           for (const argument of node.arguments)
-            if (!isFunction(argument))
-              check(argument, (typed) => {
-                const callback = nodeAt(
-                  typed.sourceFile,
-                  argument,
-                  ts.isExpression,
-                );
-                return callback === undefined
-                  ? []
-                  : callbackResult(typed.checker, callback);
-              });
+            if (!isFunction(argument)) check(argument, callbackReturnsQuery);
         const [value] = node.arguments;
         if (value !== undefined && callsFirstParameter(node))
-          check(value, (typed) => {
-            const call = nodeAt(typed.sourceFile, node, ts.isCallExpression);
-            return typeOf(call && resolvedValue(typed.checker, call), typed);
-          });
+          check(value, resolvesQuery, node);
       },
     };
   },

@@ -3,7 +3,7 @@ import ts from "../../typescript6.ts";
 
 import { isFresh } from "./fresh-arguments.ts";
 import { keyMember } from "./insert-arguments.ts";
-import { nodeAt, typedFile, type TypedFile } from "./type-checker.ts";
+import { isWrapper, typeQuestion, type TypedFile } from "./type-checker.ts";
 import { lintedSource } from "./vue-script.ts";
 import { isTestFile, workspaceRoot } from "./workspace-calls.ts";
 
@@ -174,17 +174,58 @@ function writtenValues(
 function onlyStoresFresh(typed: TypedFile, property: Property): boolean {
   const { checker, program, sourceFile } = typed;
   const root = workspaceRoot(sourceFile.fileName);
-  const values = program
-    .getSourceFiles()
-    .filter(
-      (file) => isOwnSource(program, file) && !isTestFile(root, file.fileName),
-    )
-    .flatMap((file) => writtenValues(checker, file, property));
+  let written = false;
+  for (const file of program.getSourceFiles()) {
+    if (!isOwnSource(program, file) || isTestFile(root, file.fileName))
+      continue;
+    const values = writtenValues(checker, file, property);
+    if (!values.every((value) => isFresh(value, file))) return false;
+    written ||= values.length > 0;
+  }
+  return written;
+}
+
+function mayKeyRow(access: ts.PropertyAccessExpression): boolean {
+  let value: ts.Expression = access;
+  while (isWrapper(value.parent)) value = value.parent;
+  const { parent } = value;
+  const { fileName, text } = access.getSourceFile();
+  const keys = ts.isVariableDeclaration(parent)
+    ? text.includes(`_id: ${parent.name.getText()}`)
+    : ts.isPropertyAssignment(parent) && isNamed(parent.name, "_id");
   return (
-    values.length > 0 &&
-    values.every((value) => isFresh(value, value.getSourceFile()))
+    keys &&
+    text.includes(".insert(") &&
+    !isTestFile(workspaceRoot(fileName), fileName)
   );
 }
+
+/** Whether a member names a field of this workspace that only ever stores a fresh `randomUUID()`. */
+const storesFresh = typeQuestion({
+  matches: ts.isPropertyAccessExpression,
+  mayAsk: mayKeyRow,
+  answer(typed, access) {
+    const { checker, program } = typed;
+    const { declarations = [] } =
+      checker.getSymbolAtLocation(access.name) ?? {};
+    if (
+      declarations.length === 0 ||
+      !declarations.every((declaration) => isOwnField(program, declaration))
+    )
+      return false;
+    const known = verdicts.get(program) ?? new Map<string, boolean>();
+    verdicts.set(program, known);
+    const cacheKey = declarationsKey(declarations);
+    const verdict =
+      known.get(cacheKey) ??
+      onlyStoresFresh(typed, {
+        name: access.name.text,
+        declarations: new Set(declarations),
+      });
+    known.set(cacheKey, verdict);
+    return verdict;
+  },
+});
 
 /**
  * Whether a key is a member, such as `handles.tenantId`, or a name bound once
@@ -205,36 +246,12 @@ export function isStoredFresh(
   const member = keyMember(source, key);
   const linted =
     member === null ? undefined : lintedSource(filename, source.text);
-  const typed = linted && typedFile(filename, linted.text);
   const [start, end] = member?.range ?? [0, 0];
-  const access =
-    member === null || linted === undefined || typed === undefined
-      ? undefined
-      : nodeAt(
-          typed.sourceFile,
-          { range: [start + linted.offset, end + linted.offset] },
-          ts.isPropertyAccessExpression,
-        );
-  const declarations = access
-    ? typed?.checker.getSymbolAtLocation(access.name)?.declarations
-    : undefined;
-  if (
-    typed === undefined ||
-    access === undefined ||
-    declarations === undefined ||
-    declarations.length === 0 ||
-    !declarations.every((declaration) => isOwnField(typed.program, declaration))
-  )
-    return false;
-  const known = verdicts.get(typed.program) ?? new Map<string, boolean>();
-  verdicts.set(typed.program, known);
-  const cacheKey = declarationsKey(declarations);
-  const verdict =
-    known.get(cacheKey) ??
-    onlyStoresFresh(typed, {
-      name: access.name.text,
-      declarations: new Set(declarations),
-    });
-  known.set(cacheKey, verdict);
-  return verdict;
+  return (
+    linted !== undefined &&
+    storesFresh(filename, linted.text, [
+      start + linted.offset,
+      end + linted.offset,
+    ]) === true
+  );
 }

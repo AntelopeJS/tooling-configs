@@ -3,7 +3,7 @@ import ts from "../../typescript6.ts";
 
 import { resolveVariable, unwrapExpression } from "./local-types.ts";
 import { isNullPrototypeTable } from "./null-prototype.ts";
-import { nodeAt, typedFile } from "./type-checker.ts";
+import { typeQuestion } from "./type-checker.ts";
 import { lintedSource } from "./vue-script.ts";
 
 /** The key types that name no key outside the ones they list: string literals, and the primitives that never convert to the name of an `Object.prototype` property. */
@@ -17,11 +17,8 @@ const CLOSED_KEY =
   ts.TypeFlags.Null |
   ts.TypeFlags.Never;
 
-/** Whether the parameter `key` reads is declared with a union member outside {@link CLOSED_KEY}, each type parameter standing for its base constraint and one with no constraint for any value. A narrowing at the read is not trusted: a type predicate such as `k is keyof typeof T` built on `k in T` also holds for `constructor`. */
-function isOpenKeyType(checker: ts.TypeChecker, key: ts.Identifier): boolean {
-  const parameter = checker.getSymbolAtLocation(key);
-  if (parameter === undefined) return true;
-  const declared = checker.getTypeOfSymbol(parameter);
+/** Whether a key declared `declared` has a union member outside {@link CLOSED_KEY}, each type parameter standing for its base constraint and one with no constraint for any value. */
+function isOpenKeyType(checker: ts.TypeChecker, declared: ts.Type): boolean {
   const type = checker.getBaseConstraintOfType(declared) ?? declared;
   const members = type.isUnion() ? type.types : [type];
   return members.some((member) => (member.flags & CLOSED_KEY) === 0);
@@ -45,16 +42,7 @@ export function isOpenStringParameter(
     definition.name.typeAnnotation == null
   )
     return false;
-  const linted = lintedSource(filename, source.text);
-  const typed = linted && typedFile(filename, linted.text);
-  if (linted === undefined || typed === undefined) return false;
-  const [start, end] = key.range;
-  const node = nodeAt(
-    typed.sourceFile,
-    { range: [start + linted.offset, end + linted.offset] },
-    ts.isIdentifier,
-  );
-  return node !== undefined && isOpenKeyType(typed.checker, node);
+  return declarationOf(key, source, filename)?.open === true;
 }
 
 function isPlainStringAnnotation(type: ESTree.TSType): boolean {
@@ -83,6 +71,56 @@ function isPlainStringType(type: ts.Type): boolean {
   );
 }
 
+function mayNameAnnotatedParameter(key: ts.Identifier): boolean {
+  return (
+    ts.findAncestor(
+      key,
+      (node) =>
+        ts.isFunctionLike(node) &&
+        node.parameters.some(
+          ({ name, type }) =>
+            type !== undefined && name.getText().includes(key.text),
+        ),
+    ) !== undefined
+  );
+}
+
+/** How the program of the file's tsconfig declares the name or the member a key reads: `open` when it can hold a string outside a closed set of literals, `plainString` when it is `string`, `string | undefined` or `string | null`. */
+const declaredKey = typeQuestion({
+  matches: (node): node is ts.Identifier | ts.PropertyAccessExpression =>
+    ts.isIdentifier(node) || ts.isPropertyAccessExpression(node),
+  mayAsk: (key) =>
+    (ts.isElementAccessExpression(key.parent) ||
+      ts.isComputedPropertyName(key.parent)) &&
+    (!ts.isIdentifier(key) || mayNameAnnotatedParameter(key)),
+  answer({ checker }, key) {
+    const symbol = checker.getSymbolAtLocation(
+      ts.isIdentifier(key) ? key : key.name,
+    );
+    const declared = symbol && checker.getTypeOfSymbol(symbol);
+    return {
+      open: declared === undefined || isOpenKeyType(checker, declared),
+      plainString: declared !== undefined && isPlainStringType(declared),
+    };
+  },
+});
+
+function declarationOf(
+  key: ESTree.Node,
+  source: SourceCode,
+  filename: string,
+): ReturnType<typeof declaredKey> {
+  const linted = lintedSource(filename, source.text);
+  const [start, end] = key.range;
+  return (
+    linted &&
+    declaredKey(filename, linted.text, [
+      start + linted.offset,
+      end + linted.offset,
+    ])
+  );
+}
+
 /** Whether a destructured binding sits in a parameter or variable pattern that carries a type annotation, as `name` in `([name, config]: Entry)`. */
 function isInAnnotatedPattern(name: ESTree.Node): boolean {
   for (let node = name.parent; node !== null; node = node.parent) {
@@ -103,28 +141,12 @@ function isInAnnotatedPattern(name: ESTree.Node): boolean {
   return false;
 }
 
-/** Whether the program of the file's tsconfig declares the key `string`, `string | undefined` or `string | null`: the symbol a destructured name or a member names, never the type narrowed at the read. */
 function typedKeyIsString(
   key: ESTree.Node,
   source: SourceCode,
   filename: string,
 ): boolean {
-  const linted = lintedSource(filename, source.text);
-  const typed = linted && typedFile(filename, linted.text);
-  if (linted === undefined || typed === undefined) return false;
-  const [start, end] = key.range;
-  const range = {
-    range: [start + linted.offset, end + linted.offset],
-  } as const;
-  const name =
-    key.type === "MemberExpression"
-      ? nodeAt(typed.sourceFile, range, ts.isPropertyAccessExpression)?.name
-      : nodeAt(typed.sourceFile, range, ts.isIdentifier);
-  const symbol = name && typed.checker.getSymbolAtLocation(name);
-  return (
-    symbol !== undefined &&
-    isPlainStringType(typed.checker.getTypeOfSymbol(symbol))
-  );
+  return declarationOf(key, source, filename)?.plainString === true;
 }
 
 /** A key declared `string`, `string | undefined` or `string | null`, whatever the table it reads: an annotated parameter or variable, a name destructured under an annotation, or a member whose property is declared so. */
