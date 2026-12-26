@@ -68,3 +68,16 @@ test("a screenshot scene shoots the mounted app", async () => {
   const shot = await playScene(new DmsPage(), scene(false));
   assert.equal(shot?.toString(), "app");
 });
+
+for (const [setup, message] of [
+  [true, 'step 2 (click "button:has-text(\\"Continue\\")"): Timeout'],
+  [false, "Timeout"],
+] as const)
+  test(`a failed step of a ${setup ? "setup" : "screenshot"} scene reports ${message}`, async () => {
+    const page = new DmsPage();
+    page.perform = (step) =>
+      step.action === "click"
+        ? Promise.reject(new Error("Timeout"))
+        : Promise.resolve();
+    await assert.rejects(playScene(page, scene(setup)), { message });
+  });
