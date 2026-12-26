@@ -1,87 +1,19 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import { minimatch } from "minimatch";
+import { existsSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import ts from "../typescript6.ts";
 
-import { workspaceDirectories } from "./docs-compat.ts";
-import { parseManifest } from "./package.ts";
+import { matchingScripts, stepsOf, type Step } from "./script-steps.ts";
 import {
-  matchingScripts,
-  stepsOf,
-  type Step,
-  type Target,
-} from "./script-steps.ts";
+  scriptsIn,
+  stepDirectories,
+  type Workspace,
+} from "./script-targets.ts";
 
 const MAX_DEPTH = 5;
 const BUILD = "build";
-const UNRESOLVED_SELECTOR = /^!|\.\.\.|\^|\[|\$/u;
 
-interface Walk {
-  root: string;
+interface Walk extends Workspace {
   seen: Set<string>;
-  packages?: { directory: string; path: string; name: string | undefined }[];
-}
-
-function scriptsIn(directory: string): Map<string, string> {
-  const file = join(directory, "package.json");
-  if (!existsSync(file)) return new Map();
-  const { scripts = {} } = parseManifest(readFileSync(file, "utf8"));
-  return new Map(Object.entries(scripts));
-}
-
-function workspacePackages(walk: Walk) {
-  walk.packages ??= workspaceDirectories(walk.root).map((path) => {
-    const directory = join(walk.root, path);
-    const { name } = parseManifest(
-      readFileSync(join(directory, "package.json"), "utf8"),
-    );
-    return { directory, path, name };
-  });
-  return walk.packages;
-}
-
-/** The workspace packages a `--filter` or `--workspace` selector matches by name or by path, `undefined` for one this does not model. */
-function selected(walk: Walk, from: string, selector: string) {
-  if (UNRESOLVED_SELECTOR.test(selector)) return undefined;
-  const path = relative(
-    walk.root,
-    resolve(from, selector.replace(/^\{|\}$/gu, "")),
-  );
-  const matches = workspacePackages(walk)
-    .filter(
-      (item) =>
-        (item.name !== undefined && minimatch(item.name, selector)) ||
-        minimatch(item.path, path),
-    )
-    .map((item) => item.directory);
-  return matches.length ? matches : undefined;
-}
-
-function targetDirectories(walk: Walk, from: string, target: Target) {
-  if (target.kind === "all")
-    return workspacePackages(walk).map((item) => item.directory);
-  if (target.kind === "select") return selected(walk, from, target.selector);
-  const directory = resolve(from, target.path);
-  return target.path.includes("$") ||
-    !existsSync(join(directory, "package.json"))
-    ? undefined
-    : [directory];
-}
-
-/** The package directories a script step runs in, `undefined` when a target cannot be resolved. */
-function stepDirectories(
-  walk: Walk,
-  from: string,
-  targets: readonly Target[],
-): string[] | undefined {
-  if (targets.length === 0) return [from];
-  const directories = new Set<string>();
-  for (const target of targets) {
-    const found = targetDirectories(walk, from, target);
-    if (found === undefined) return undefined;
-    for (const directory of found) directories.add(directory);
-  }
-  return [...directories];
 }
 
 function configFile(directory: string, project: string): string {
