@@ -30,6 +30,7 @@ The AntelopeJS guardrail pack: shared lint, format and dead-code presets, the co
 | `./eslint`                       | `import { antelopeNuxtConfig } from "@antelopejs/tooling-configs/eslint"`                                               | ESLint for Nuxt layers                                                                                                                                                                                                                                                                                                                                              |
 | `./knip`                         | `import { antelopeKnipConfig } from "@antelopejs/tooling-configs/knip"`                                                 | Knip for AntelopeJS modules                                                                                                                                                                                                                                                                                                                                         |
 | `./vitest`                       | `import { testTimeouts } from "@antelopejs/tooling-configs/vitest"`                                                     | The shared CI test timeout as vitest's `testTimeout` and `hookTimeout` ([Test timeout](#test-timeout))                                                                                                                                                                                                                                                              |
+| `./locales`                      | `import { defineLocaleChecks } from "@antelopejs/tooling-configs/locales"`                                              | The type of `locales.config.mts`, for `antelopejs-check-locales` ([Module checks](#module-checks))                                                                                                                                                                                                                                                                  |
 | `./oxc/anti-slop`                | Loaded by the oxlint preset as a JS plugin                                                                              | The vendored [anti-slop](https://github.com/dmmulroy/anti-slop) rules                                                                                                                                                                                                                                                                                               |
 | `./oxc/guardrails`               | Loaded by the oxlint preset as a JS plugin                                                                              | The `antelopejs` comment and test-quality rules                                                                                                                                                                                                                                                                                                                     |
 | `./guardrails/dependency-ranges` | `import { checkDependencyRanges, type RangeViolation } from "@antelopejs/tooling-configs/guardrails/dependency-ranges"` | The `dependency:ranges` check as a function, to call from a test                                                                                                                                                                                                                                                                                                    |
@@ -38,6 +39,9 @@ The AntelopeJS guardrail pack: shared lint, format and dead-code presets, the co
 | bin                              | `antelopejs-suppressions`                                                                                               | Fails when suppressions exceed their budget or a directive suppresses nothing; `--update` lowers the budget                                                                                                                                                                                                                                                         |
 | bin                              | `antelopejs-lint-staged <files>`                                                                                        | The commit hook's oxlint; files whose tsconfig cannot load skip only the type-aware rules, with a note that CI runs them                                                                                                                                                                                                                                            |
 | bin                              | `antelopejs-lint-summary [paths]`                                                                                       | Runs oxlint once and prints one line per finding, then the counts per rule with the page that documents it and per file                                                                                                                                                                                                                                             |
+| bin                              | `antelopejs-check-locales [module]`                                                                                     | Checks the locale catalogs of a module and the message keys its sources name ([Module checks](#module-checks))                                                                                                                                                                                                                                                      |
+| bin                              | `antelopejs-check-exports [package]`                                                                                    | Compares the `exports` map of a built package with its `dist` ([Module checks](#module-checks))                                                                                                                                                                                                                                                                     |
+| bin                              | `antelopejs-check-docs-version [package] [--write]`                                                                     | Checks that each config example installs the version of the package ([Module checks](#module-checks)); `--write` fixes the ranges                                                                                                                                                                                                                                   |
 | bin                              | `antelopejs-check-size`                                                                                                 | Fails on authored files over 20,000 bytes, on blanket disable directives and on any disable of a `dms/*` rule                                                                                                                                                                                                                                                       |
 | bin                              | `antelopejs-api-diff <base-ref>`                                                                                        | Compares published declaration bundles against committed HEAD                                                                                                                                                                                                                                                                                                       |
 | bin                              | `antelopejs-comment-proof <base-ref>`                                                                                   | Compares comment-free JavaScript emit against committed HEAD                                                                                                                                                                                                                                                                                                        |
@@ -576,6 +580,54 @@ export default {
 ```
 
 Without a `frontend-vue/` folder, `config` is the root workspace. With one, the spread replaces `"."` with the module's config and adds `frontend-vue`. Remove `frontend-vue` from `ignoreWorkspaces` and `frontend-vue/**` from `ignore`: either one turns the check off.
+
+## Module checks
+
+Three commands check what an AntelopeJS module publishes. Each takes a directory, the current one by default, prints one line per failure and exits 1 when it prints any. `antelopejs-checks` does not run them: call them from the `lint` script of the module, or after its build for `antelopejs-check-exports`.
+
+### Locales
+
+`antelopejs-check-locales` reads every `<name>-<locale>.json` of `frontend-vue/i18n/locales`, merged by locale as the front end loads them. It fails when:
+
+- a language lacks a key of another one, or has other placeholders than `en-GB`;
+- a file names a key twice in one object, or a value is no text;
+- a message does not compile with vue-i18n, holds a stray brace or an unescaped `@`, or starts or ends with a space;
+- `src` or `frontend-vue/app` names a key that has no message, or one of them names no key at all.
+
+It finds a key as `$my_module.a.b` in both directories, as `t("my_module.a.b")`, and as a whole string `"my_module.a.b"` in the front end. It writes out the constants a template interpolates, so `` `${PAGE}.title` `` counts. It skips tests, and checks a key completed at run time only up to the part it can read.
+
+A module adds its own rules in a `locales.config.mts` beside its `package.json`. Every field is optional:
+
+```ts
+import { defineLocaleChecks } from "@antelopejs/tooling-configs/locales";
+
+export default defineLocaleChecks({
+  namespaces: ["my_module.overview", "my_module.errors"],
+  backendKeys: /^my_module\.errors\./,
+  pluralForms: { "fr-FR": 3 },
+});
+```
+
+| Field          | What it does                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `namespaces`   | Keys that must hold messages                                                                                                         |
+| `required`     | Keys that must have a message for a `reason` no source shows, such as each value of an enum                                          |
+| `keys`         | Keys a helper builds: a `pattern` to find in the directory `in`, the `keys` each use needs, and the fewest different uses, `atLeast` |
+| `backendKeys`  | The plain strings of `src` that are keys without the `$`                                                                             |
+| `notKeys`      | The strings of the front end that look like keys and are none, such as permission ids                                                |
+| `atLeast`      | The fewest times the sources name a key, repeats included                                                                            |
+| `untranslated` | `true` fails a text of several words that a translation leaves in English                                                            |
+| `pluralForms`  | The number of forms every plural of a locale has                                                                                     |
+| `forbidden`    | Words a locale never uses, and what to `use` instead                                                                                 |
+| `check`        | A function that gets the catalogs and returns one line per failure                                                                   |
+
+### Exports
+
+`antelopejs-check-exports` needs a built `dist`. It fails when a directory index has no entry of its own (a `./*` pattern never matches it), when an entry names a file that `npm pack` does not ship, types included and even when it is on disk, when a pattern matches no shipped file, when `require` cannot resolve an entry, and when no entry reaches a built module. Map a subpath to `null` to hide it on purpose.
+
+### Docs version
+
+`antelopejs-check-docs-version` reads the README, `docs` and `skills` of the repository and of each workspace package. Each example that installs the package, `package: "<name>", version: "<range>"`, must have a caret range that admits the version in its `package.json`: `^0.6.0` never installs 0.7. It also fails when it finds no example, or when that version is a prerelease. `--write` replaces each wrong range with `^<version>`; run it when you bump the version.
 
 ## Dependency ranges
 
