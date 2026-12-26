@@ -183,11 +183,13 @@ export function guardrailsRules() {
       "jest/expect-expect": "off",
       ...atRolloutSeverity(
         "antelopejs/no-comments",
+        "antelopejs/no-dist-import",
         "antelopejs/no-inherited-key-lookup",
         "antelopejs/no-interface-instanceof",
         "antelopejs/no-optional-dependency-value-import",
         "antelopejs/no-presence-only-type-guard",
         "antelopejs/no-read-then-insert",
+        "antelopejs/no-reexported-import",
         "antelopejs/refusal-key-in-locales",
         "antelopejs/refusal-message-is-key",
       ),
@@ -196,6 +198,7 @@ export function guardrailsRules() {
       {
         files: TEST_FILE_GLOBS,
         rules: {
+          "antelopejs/no-dist-import": "off",
           "antelopejs/no-read-then-insert": "off",
           ...atRolloutSeverity(
             "antelopejs/no-fs-read-in-tests",
