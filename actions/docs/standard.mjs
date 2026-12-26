@@ -11,6 +11,7 @@ import { repoPath } from "./paths.mjs";
 const MODES = ["tutorial", "how-to", "reference", "explanation"];
 const REQUIRED = ["title", "description", "mode"];
 const WORD_LIMIT = 3000;
+const ENTRY_LIMIT = 12;
 const ILLUSTRATION = "illustration";
 const CAPTURES = "docs/captures.ts";
 const VALE_CONFIG = fileURLToPath(new URL("vale/vale.ini", import.meta.url));
@@ -159,7 +160,17 @@ function checkWords(doc, name, fail) {
     .split(/\s+/)
     .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
   if (count > WORD_LIMIT)
-    fail(`${name}: ${count} words, split the page at ${WORD_LIMIT}`);
+    fail(
+      `${name}: ${count} words, shorten the page to ${WORD_LIMIT} words or fewer; split it only if it covers two subjects`,
+    );
+}
+
+function checkFolders(root, folders, fail) {
+  for (const [path, count] of folders)
+    if (count > ENTRY_LIMIT)
+      fail(
+        `${repoPath(root, path) || "."}: ${count} entries, a folder shows at most ${ENTRY_LIMIT} pages and subfolders; merge pages on one subject or group them in a subfolder`,
+      );
 }
 
 function checkVersionProse(doc, name, fail) {
@@ -257,11 +268,12 @@ function runVale(valeBin, root, documents, fail) {
 
 /**
  * The Docs standard, run only when the repository opts in. Each page needs `title`, `description` and a `mode`
- * in its frontmatter, no body H1 and at most 3,000 words; every file reads as English, names no Node, framework or tool version in prose,
+ * in its frontmatter, no body H1 and at most 3,000 words; a folder shows at most 12 pages and subfolders; every file reads as English, names no Node, framework or tool version in prose,
  * references only images that a `docs/captures.ts` scene writes or that are marked `illustration`, and has no Vale warning.
  * A README keeps its H1 and needs no frontmatter.
  */
-export function checkStandard({ root, documents, fail, valeBin }) {
+export function checkStandard({ root, documents, folders, fail, valeBin }) {
+  checkFolders(root, folders, fail);
   const outputs = captureOutputs(root);
   for (const doc of documents) {
     const name = repoPath(root, doc.path);

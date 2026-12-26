@@ -98,7 +98,28 @@ it("fails a page above 3000 words and counts neither fences nor frontmatter", (t
     ),
   });
   assert.deepEqual(failures, [
-    "docs/long.md: 3001 words, split the page at 3000",
+    "docs/long.md: 3001 words, shorten the page to 3000 words or fewer; split it only if it covers two subjects",
+  ]);
+});
+
+it("fails a folder above 12 pages and subfolders, and counts neither what the site does not show nor a folder without pages", (t) => {
+  const page = PAGE("Body text for the page.");
+  const files = {
+    "README.md": README,
+    "docs/design/log.md": page,
+    "docs/grill-log.md": page,
+    "docs/images/logo.svg": "<svg/>",
+    "docs/hidden.md": PAGE("Body text for the page.", { navigation: "false" }),
+    "docs/full/index.md": page,
+    "docs/full/sub/page.md": page,
+    "docs/over/index.md": page,
+    "docs/over/sub/deep/page.md": page,
+  };
+  for (let n = 1; n <= 10; n += 1) files[`docs/full/${n}.md`] = page;
+  for (let n = 1; n <= 11; n += 1) files[`docs/over/${n}.md`] = page;
+  for (let n = 1; n <= 10; n += 1) files[`docs/${n}.md`] = page;
+  assert.deepEqual(run(t, files).failures, [
+    "docs/over: 13 entries, a folder shows at most 12 pages and subfolders; merge pages on one subject or group them in a subfolder",
   ]);
 });
 
