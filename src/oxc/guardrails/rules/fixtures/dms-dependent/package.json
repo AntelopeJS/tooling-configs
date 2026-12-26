@@ -2,6 +2,6 @@
   "name": "billing",
   "version": "0.0.0",
   "dependencies": {
-    "@antelopejs/interface-dms": "~0.21.0"
+    "@antelopejs/interface-dms": "~0.22.0"
   }
 }
