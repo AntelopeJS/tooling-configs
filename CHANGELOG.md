@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.13.0
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.12.2...v0.13.0)
+
+### 🚀 Enhancements
+
+- **checks:** Catch a test helper that reads sources and a root test script that runs none ([#668](https://github.com/AntelopeJS/tooling-configs/pull/668))
+- **garden:** Report repositories whose tests are not uniform or not run ([#669](https://github.com/AntelopeJS/tooling-configs/pull/669))
+- **docs:** Ask for a shorter page and fail a folder above 12 entries ([#674](https://github.com/AntelopeJS/tooling-configs/pull/674))
+- **guardrails:** Refuse a re-exported import and an import from a module's dist ([#673](https://github.com/AntelopeJS/tooling-configs/pull/673))
+- Check locales, exports and docs versions with one shared command each ([#675](https://github.com/AntelopeJS/tooling-configs/pull/675))
+
+### 🩹 Fixes
+
+- **deps:** Update antelopejs packages ([#678](https://github.com/AntelopeJS/tooling-configs/pull/678))
+- Give each consumer its own environment and read reports from the default branch ([#679](https://github.com/AntelopeJS/tooling-configs/pull/679))
+- **guardrails:** Hold one TypeScript program at a time in oxlint ([#671](https://github.com/AntelopeJS/tooling-configs/pull/671))
+- **anti-slop:** Accept unknown in the exported types of an interface package ([#672](https://github.com/AntelopeJS/tooling-configs/pull/672))
+- **capture:** End the run when a setup scene fails ([#676](https://github.com/AntelopeJS/tooling-configs/pull/676))
+- **capture:** Run a captured menu action once ([#677](https://github.com/AntelopeJS/tooling-configs/pull/677))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.12.2
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.12.1...v0.12.2)
