@@ -6,6 +6,7 @@ import {
 	createTypeEnvironment,
 	type TypeEnvironment,
 } from "../shared/dictionary-types.ts";
+import { isInPublishedContract } from "../shared/published-contracts.ts";
 import { visibleTypeAlias } from "../shared/type-alias-resolution.ts";
 import { enclosingTypeGuard } from "../shared/type-guards.ts";
 
@@ -154,6 +155,7 @@ export const noUnsafeDictionaryTypeRule = defineRule({
 	createOnce(context) {
 		let environment: TypeEnvironment | null = null;
 		const report = (node: ESTree.Node, value: string) => {
+			if (value === "unknown" && isInPublishedContract(node, context.filename)) return;
 			context.report({ node, messageId: "unsafeDictionary", data: { value } });
 		};
 		const reportIfUnsafe = (node: ESTree.TSType) => {

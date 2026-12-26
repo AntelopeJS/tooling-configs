@@ -1,5 +1,6 @@
 import { RuleTester } from "oxlint/plugins-dev";
 
+import { typedCwd } from "../../helpers/typed-cwd.ts";
 import { noUnsafeDictionaryTypeRule } from "./no-unsafe-dictionary-type.ts";
 
 const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
@@ -148,3 +149,66 @@ tester.run("anti-slop/no-unsafe-dictionary-type", noUnsafeDictionaryTypeRule, {
 		},
 	],
 });
+
+const PUBLISH_OPTIONS =
+	"export interface PublishMessageOptions { payload?: Record<string, unknown>; actorId?: string }";
+
+const inPackage = (name: string) =>
+	new RuleTester({
+		cwd: typedCwd({ "package.json": JSON.stringify({ name }) }),
+		languageOptions: { parserOptions: { lang: "ts" } },
+	});
+
+inPackage("@antelopejs/interface-dms").run(
+	"anti-slop/no-unsafe-dictionary-type in an interface package",
+	noUnsafeDictionaryTypeRule,
+	{
+		valid: [
+			{ name: "dms@ce89d63 interface-dms/src/realtime.ts:9 payload", code: PUBLISH_OPTIONS },
+			{
+				name: "dms@ce89d63 interface-dms/src/component.ts:176 index signature",
+				code: "export interface ChildDefinition { id: string; [key: string]: unknown }",
+			},
+			{
+				name: "dms@ce89d63 interface-dms/src/component.ts:190 exported type literal",
+				code: "export type ChildSerialized = { id: string; [key: string]: unknown };",
+			},
+			{
+				name: "dms@ce89d63 interface-dms/src/base/types/guards.ts:6 default of an exported generic",
+				code: "export interface RowGuard<T extends object = Record<string, unknown>> { row: T }",
+			},
+		],
+		invalid: [
+			{
+				name: "a type the file keeps to itself: fails one that exempts the whole package",
+				code: "interface Cache { entries: Record<string, unknown> }",
+				errors: [error],
+			},
+			{
+				name: "dms@ce89d63 interface-dms/src/base/helpers/file-refs.ts:84 a helper that reads its rows: fails one that exempts every exported declaration",
+				code: "export function fileRefs(row: Record<string, unknown>): FileRef[] { return Object.values(row).filter(isFileRef); }",
+				errors: [error],
+			},
+			{
+				name: "an `any` value, which the compiler lets every reader use unchecked: fails one that exempts every unsafe value",
+				code: "export interface Options { payload: Record<string, any>; extras: Record<string, {}> }",
+				errors: 2,
+			},
+		],
+	},
+);
+
+inPackage("@antelopejs/dms").run(
+	"anti-slop/no-unsafe-dictionary-type in an implementation package",
+	noUnsafeDictionaryTypeRule,
+	{
+		valid: [],
+		invalid: [
+			{
+				name: "an exported type of a package that is no interface: fails one that reads the export alone",
+				code: PUBLISH_OPTIONS,
+				errors: [error],
+			},
+		],
+	},
+);

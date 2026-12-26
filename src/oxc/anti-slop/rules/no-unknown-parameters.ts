@@ -9,6 +9,7 @@ import {
   functionParameterTypeAnnotation,
   isThisParameter,
 } from "../shared/function-parameters.ts";
+import { isInPublishedContract } from "../shared/published-contracts.ts";
 import { isRuntimeFunction } from "../shared/type-guards.ts";
 
 type ParameterOwner =
@@ -172,7 +173,7 @@ export const noUnknownParametersRule = defineRule({
     type: "problem",
     docs: {
       description:
-        "Disallow explicitly unknown function parameters except `cause`, type-predicate subjects, `this`, request values injected by `@JSONBody`, `@JsonBody` or `@Parameter`, promise rejection reasons, and a validator's input that the body narrows with a type guard or schema decode before any other use; decode unknown input at its I/O boundary instead.",
+        "Disallow explicitly unknown function parameters except `cause`, type-predicate subjects, `this`, request values injected by `@JSONBody`, `@JsonBody` or `@Parameter`, promise rejection reasons, the exported types of an `interface-*` package, and a validator's input that the body narrows with a type guard or schema decode before any other use; decode unknown input at its I/O boundary instead.",
     },
     messages: {
       unknownParameter:
@@ -188,6 +189,7 @@ export const noUnknownParametersRule = defineRule({
         if (isExemptPosition(node, parameter) || isNarrowedBeforeUse(context.sourceCode, node, parameter)) continue;
         const name = functionParameterBindingName(parameter, context.sourceCode);
         if (name === "cause" || isTypePredicateSubject(node, name)) continue;
+        if (isInPublishedContract(node, context.filename)) continue;
         context.report({
           node: annotation.typeAnnotation,
           messageId: "unknownParameter",

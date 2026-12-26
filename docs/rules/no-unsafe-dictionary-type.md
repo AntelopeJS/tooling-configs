@@ -20,6 +20,7 @@ These pass:
 - `Map`, `ReadonlyMap` and `WeakMap`.
 - A type parameter constraint, such as `<T extends Record<string, unknown>>`.
 - Exactly `Record<string, unknown>` as the target of a `value is T` predicate, or written inside the body of a type guard.
+- An `unknown` value in an exported interface or type alias of an `interface-*` package, type parameter defaults included, such as `payload?: Record<string, unknown>` in `@antelopejs/interface-dms`. The consumers of the package own those values. `any`, `object` and `{}` are still reported there, and so are classes, functions and types the file does not export.
 
 ## Fix
 
