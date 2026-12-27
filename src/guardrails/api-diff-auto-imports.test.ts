@@ -297,3 +297,31 @@ export default defineDmsFrontendBuild((build) => {
   const result = bin(root, "api-diff", ["HEAD~1"]);
   assert.match(result.stdout, /^-size \(value\): number$/m, result.stdout);
 });
+
+test("api-diff fails when an unexported interface that an auto-import's parameter names changes a member, where a surface that prints only the type's name passes", (t) => {
+  const root = frontendRepo(t);
+  const list = `${FRONTEND}/layers/dms-ui/app/composables/useList.ts`;
+  put(
+    root,
+    list,
+    "interface Filter {\n  field: string;\n  next?: Filter;\n}\ninterface Options {\n  page: number;\n  filter: Filter;\n}\nexport function useList(options: Options): number {\n  return options.page;\n}\n",
+  );
+  commit(root);
+  execFileSync("git", ["tag", "-f", "base"], { cwd: root });
+  put(
+    root,
+    list,
+    "interface Filter {\n  field: number;\n  next?: Filter;\n}\ninterface Options {\n  page: number;\n  filter: Filter;\n}\nexport function useList(options: Options): number {\n  return options.page;\n}\n",
+  );
+  commit(root);
+  const result = apiDiff(root);
+  assert.equal(result.status, 1, result.text);
+  assert.match(
+    result.text,
+    /^-unexported Filter \(type\): \{ "field": string; "next"\?: Filter \| undefined; \}$/mu,
+  );
+  assert.match(
+    result.text,
+    /^\+unexported Filter \(type\): \{ "field": number; "next"\?: Filter \| undefined; \}$/mu,
+  );
+});

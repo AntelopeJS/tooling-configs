@@ -231,7 +231,110 @@ function describe(
   return lines;
 }
 
-/** The auto-import surface of one frontend module: one sorted line per name and meaning that unimport would expose from its scanned files. Exports are read with the module's compiler, so `export *` and inferred types resolve as the frontend workspace types them. */
+const NAMED = (compiler: Compiler) =>
+  compiler.SymbolFlags.Interface |
+  compiler.SymbolFlags.Class |
+  compiler.SymbolFlags.Enum;
+
+/** The types one step inside `type`: union and intersection members, type arguments, signature parameters and returns, index and property types. */
+function innerTypes(
+  compiler: Compiler,
+  checker: ts.TypeChecker,
+  type: ts.Type,
+  location: ts.Node,
+): ts.Type[] {
+  const signatures = [
+    ...checker.getSignaturesOfType(type, compiler.SignatureKind.Call),
+    ...checker.getSignaturesOfType(type, compiler.SignatureKind.Construct),
+  ];
+  return [
+    ...(type.isUnionOrIntersection() ? type.types : []),
+    ...signatures.flatMap((signature) => [
+      checker.getReturnTypeOfSignature(signature),
+      ...signature.parameters.map((parameter) =>
+        checker.getTypeOfSymbolAtLocation(parameter, location),
+      ),
+    ]),
+    ...checker.getIndexInfosOfType(type).map((info) => info.type),
+    ...checker
+      .getPropertiesOfType(type)
+      .map((property) => checker.getTypeOfSymbolAtLocation(property, location)),
+  ];
+}
+
+/** Whether `type` carries the object flag the compiler sets on every type reference. */
+function isReference(type: ts.Type): type is ts.TypeReference {
+  return (
+    "objectFlags" in type &&
+    typeof type.objectFlags === "number" &&
+    (type.objectFlags & ts.ObjectFlags.Reference) !== 0
+  );
+}
+
+/** The type arguments of `type`, the only part of a type declared outside the module that can name a type declared inside it. */
+function typeArguments(checker: ts.TypeChecker, type: ts.Type): ts.Type[] {
+  return [
+    ...(type.aliasTypeArguments ?? []),
+    ...(isReference(type) ? checker.getTypeArguments(type) : []),
+  ];
+}
+
+/** The named types declared under `moduleRoot` that the `roots` reach through their members, signatures, unions and type arguments, followed transitively. */
+function reachedTypes(
+  compiler: Compiler,
+  checker: ts.TypeChecker,
+  roots: ts.Type[],
+  location: ts.Node,
+  moduleRoot: string,
+): Set<ts.Symbol> {
+  const declaredHere = (symbol: ts.Symbol) =>
+    symbol.declarations?.some((declaration) => {
+      const file = declaration.getSourceFile().fileName;
+      return (
+        file.startsWith(`${moduleRoot}/`) &&
+        !file.split("/").includes("node_modules")
+      );
+    }) === true;
+  const seen = new Set<ts.Type>();
+  const found = new Set<ts.Symbol>();
+  const pending = [...roots];
+  for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
+    if (seen.has(type)) continue;
+    seen.add(type);
+    const symbol = type.getSymbol();
+    const named =
+      type.aliasSymbol ??
+      (symbol !== undefined && (symbol.flags & NAMED(compiler)) !== 0
+        ? symbol
+        : undefined);
+    if (named !== undefined && !declaredHere(named)) {
+      pending.push(...typeArguments(checker, type));
+      continue;
+    }
+    if (named !== undefined) found.add(named);
+    pending.push(...innerTypes(compiler, checker, type, location));
+  }
+  return found;
+}
+
+/** The types `describe` prints for a symbol: its value's type and its declared type. */
+function printedTypes(
+  compiler: Compiler,
+  checker: ts.TypeChecker,
+  symbol: ts.Symbol,
+  location: ts.Node,
+): ts.Type[] {
+  return [
+    ...((symbol.flags & compiler.SymbolFlags.Value) === 0
+      ? []
+      : [checker.getTypeOfSymbolAtLocation(symbol, location)]),
+    ...((symbol.flags & compiler.SymbolFlags.Type) === 0
+      ? []
+      : [checker.getDeclaredTypeOfSymbol(symbol)]),
+  ];
+}
+
+/** The auto-import surface of one frontend module: one sorted line per name and meaning that unimport would expose from its scanned files, and one per named type declared in the module that those reach but no scanned file exports. Exports are read with the module's compiler, so `export *` and inferred types resolve as the frontend workspace types them. */
 function moduleSurface(worktree: string, directory: string): string[] {
   const moduleRoot = join(worktree, directory);
   const files = autoImportedFiles(
@@ -269,13 +372,35 @@ function moduleSurface(worktree: string, directory: string): string[] {
   );
   const checker = program.getTypeChecker();
   const lines = new Set<string>();
+  const exported = new Set<ts.Symbol>();
+  const roots: ts.Type[] = [];
+  let location: ts.SourceFile | undefined;
   for (const file of files) {
     const source = program.getSourceFile(file);
     if (source === undefined) continue;
-    for (const { name, symbol } of exportedNames(checker, source))
+    location ??= source;
+    for (const { name, symbol } of exportedNames(checker, source)) {
+      const resolved =
+        (symbol.flags & ts.SymbolFlags.Alias) === 0
+          ? symbol
+          : checker.getAliasedSymbol(symbol);
+      exported.add(resolved);
+      roots.push(...printedTypes(ts, checker, resolved, source));
       for (const line of describe(ts, checker, name, symbol, source))
         lines.add(line.split(worktree).join("<root>"));
+    }
   }
+  if (location !== undefined)
+    for (const symbol of reachedTypes(ts, checker, roots, location, moduleRoot))
+      if (!exported.has(symbol))
+        for (const line of describe(
+          ts,
+          checker,
+          `unexported ${symbol.name}`,
+          symbol,
+          location,
+        ))
+          lines.add(line.split(worktree).join("<root>"));
   return [...lines].sort();
 }
 
