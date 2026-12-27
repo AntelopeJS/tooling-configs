@@ -192,7 +192,9 @@ function withoutProperty(
       text.slice(0, property.getFullStart()) + text.slice(next.getFullStart())
     );
   if (previous) return text.slice(0, previous.end) + text.slice(property.end);
-  return text.slice(0, config.getStart()) + "{}" + text.slice(config.end);
+  return (
+    text.slice(0, config.properties.pos - 1) + "{}" + text.slice(config.end)
+  );
 }
 
 type ConfigMove =
