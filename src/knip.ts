@@ -123,7 +123,8 @@ const VUE_COMPILER_DEPENDENCIES = [
   "@vitejs/plugin-vue",
 ];
 
-const VUE_SCRIPT = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
+/** A `<script>` block whose quoted attribute values may hold a `>`, as a `generic` type does. */
+const VUE_SCRIPT = /<script\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/script>/g;
 
 /** The script blocks of a `.vue` file: the only part of it Knip reads imports from. */
 function vueScripts(source: string): string {
