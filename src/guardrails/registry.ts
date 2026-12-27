@@ -48,6 +48,7 @@ async function readRegistry(
         signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
       });
       if (response.status === 404) return UNPUBLISHED;
+      if (response.status === 429 || response.status >= 500) continue;
       if (!response.ok) return undefined;
       return { document: parseJson(await response.text()) };
     } catch {
