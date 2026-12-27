@@ -441,3 +441,16 @@ it("passes an <img> inside an HTML comment, where a tag search over the raw HTML
   });
   assert.deepEqual(failures, []);
 });
+
+it("reads frontmatter as YAML and fails malformed YAML once, where a line parser misses wrapped values, comments and quoted keys", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/valid.md":
+      '---\n"title": Configure\ndescription:\n  Set the options\n  the module reads.\nmode: how-to # a comment\n---\n\nBody text for the page.\n',
+    "docs/broken.md":
+      "---\ntitle: [Configure\ndescription: D\nmode: how-to\n---\n\nBody text for the page.\n",
+  });
+  assert.deepEqual(failures, [
+    "docs/broken.md:3: frontmatter is not valid YAML: Flow sequence in block collection must be sufficiently indented and end with a ]",
+  ]);
+});

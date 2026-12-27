@@ -4,6 +4,7 @@ import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { marked } from "marked";
+import { parse } from "yaml";
 
 import { foreignProse } from "./language.mjs";
 import { repoPath } from "./paths.mjs";
@@ -83,16 +84,10 @@ export function readStandard(root) {
   }
 }
 
-/** The top-level `key: value` pairs of a YAML frontmatter block; a block scalar counts as present. */
+/** The top-level fields of a YAML frontmatter block. Throws when the block is not valid YAML. */
 function frontmatterFields(frontmatter) {
-  const fields = new Map();
-  for (const line of frontmatter.split(/\r?\n/)) {
-    const match = line.match(/^([A-Za-z][\w-]*):\s*(.*?)\s*$/);
-    if (!match) continue;
-    const value = match[2].replace(/^(["'])(.*)\1$/, "$2");
-    fields.set(match[1], /^[>|][+-]?$/.test(value) ? "(block)" : value);
-  }
-  return fields;
+  const block = frontmatter.replace(/^---\n|---\n?$/g, "");
+  return new Map(Object.entries(parse(block) ?? {}));
 }
 
 /** The 1-based line where each top-level token starts. */
@@ -138,7 +133,16 @@ function proseWithoutCode(doc) {
 }
 
 function checkFrontmatter(doc, name, fail) {
-  const fields = frontmatterFields(doc.frontmatter);
+  let fields;
+  try {
+    fields = frontmatterFields(doc.frontmatter);
+  } catch (error) {
+    const line = error.linePos?.[0].line;
+    fail(
+      `${name}${line ? `:${line + 1}` : ""}: frontmatter is not valid YAML: ${error.message.split(/ at line \d+|\n/)[0]}`,
+    );
+    return;
+  }
   for (const key of REQUIRED)
     if (!fields.get(key)) fail(`${name}: frontmatter needs ${key}`);
   const mode = fields.get("mode");

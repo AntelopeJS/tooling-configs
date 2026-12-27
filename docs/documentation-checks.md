@@ -370,7 +370,7 @@ Standard mode is the AntelopeJS documentation standard. A repository opts in wit
 
 With the opt-in, every selected Markdown file is checked for these. Inside a selected folder, a top-level `design` folder and any `.md` file whose name contains `grill` are not selected, because antelope-web never publishes them (`design/**` and `**/*grill*.md` in its docs sources). A file named directly in `docs-files` is always checked.
 
-- **Frontmatter.** A page needs `title`, `description` and `mode`, and `mode` is `tutorial`, `how-to`, `reference` or `explanation`. A `README.md` is exempt, because GitHub shows its frontmatter as a table.
+- **Frontmatter.** A page needs `title`, `description` and `mode`, and `mode` is `tutorial`, `how-to`, `reference` or `explanation`. The check reads the frontmatter as YAML, and frontmatter that is not valid YAML is one failure at its line. A `README.md` is exempt, because GitHub shows its frontmatter as a table.
 - **No body H1.** The title comes from frontmatter. A `README.md` keeps its H1.
 - **Page length.** A page has at most 3,000 words. Fenced code at any depth, such as in a list item, and frontmatter do not count. A longer page gets shorter, and splits only when it covers two subjects.
 - **Folder size.** A folder shows at most 12 entries: its pages, `index.md` included, and its subfolders that hold a page. What is not selected does not count, such as a top-level `design` folder, and neither does a page with `navigation: false`, which the sidebar leaves out.
