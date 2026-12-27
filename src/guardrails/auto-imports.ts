@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join, posix } from "node:path";
+import { dirname, join, posix, sep } from "node:path";
 import ts from "../typescript6.ts";
 
 import {
@@ -295,12 +295,12 @@ function reachedTypes(
   location: ts.Node,
   moduleRoot: string,
 ): Set<ts.Symbol> {
+  const folder = `${moduleRoot.split(sep).join("/")}/`;
   const declaredHere = (symbol: ts.Symbol) =>
     symbol.declarations?.some((declaration) => {
       const file = declaration.getSourceFile().fileName;
       return (
-        file.startsWith(`${moduleRoot}/`) &&
-        !file.split("/").includes("node_modules")
+        file.startsWith(folder) && !file.split("/").includes("node_modules")
       );
     }) === true;
   const seen = new Set<ts.Type>();
