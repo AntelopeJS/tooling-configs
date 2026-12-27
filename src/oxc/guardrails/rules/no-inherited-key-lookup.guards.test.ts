@@ -46,6 +46,10 @@ tester.run(
         name: "rethinkdb src/implementations/database/schema.ts:112, an assert of the check, and a guard in an outer function",
         code: "const T: Record<string, number> = {}; function f(id: string) { assert(Object.prototype.hasOwnProperty.call(T, id)); return T[id]; } function g(id: string) { if (!Object.hasOwn(T, id)) return; return () => T[id]; }",
       },
+      {
+        name: "a guarded or own key cast to keyof the literal table, where the key text is compared with its cast",
+        code: "const LIMITS = { free: 1, pro: 10 } as const; function f(plan: string) { if (!Object.hasOwn(LIMITS, plan)) return 0; return LIMITS[plan as keyof typeof LIMITS] + LIMITS[(plan as keyof typeof LIMITS)]; } const all = Object.keys(LIMITS).map((k) => LIMITS[k as keyof typeof LIMITS]);",
+      },
     ],
     invalid: [
       {

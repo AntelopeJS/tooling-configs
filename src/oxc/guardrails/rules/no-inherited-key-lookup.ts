@@ -374,6 +374,17 @@ function isDiscarded(value: ESTree.Node, source: SourceCode): boolean {
   );
 }
 
+/** The key under `as` casts and parentheses, so `table[key as keyof typeof table]` names `key`. */
+function uncast(key: ESTree.Node): ESTree.Node {
+  let value = key;
+  while (
+    value.type === "TSAsExpression" ||
+    value.type === "ParenthesizedExpression"
+  )
+    value = value.expression;
+  return value;
+}
+
 /** Lookups into string-keyed object tables must not answer inherited `Object.prototype` keys. */
 export const noInheritedKeyLookupRule = defineRule({
   meta: {
@@ -413,12 +424,12 @@ export const noInheritedKeyLookupRule = defineRule({
     ): void => {
       if (environment === null) return;
       const kind = tableKind(object, environment);
+      const bare = uncast(key);
       const openTable =
-        kind === "dictionary" ||
-        (kind === "literal" && key.type === "TSAsExpression");
+        kind === "dictionary" || (kind === "literal" && bare !== key);
       const table = context.sourceCode.getText(object);
       if (
-        isKnownKey(key, table, context.sourceCode) ||
+        isKnownKey(bare, table, context.sourceCode) ||
         !(
           openTable ||
           isUnnarrowedStringKey(
@@ -437,7 +448,7 @@ export const noInheritedKeyLookupRule = defineRule({
         node,
         messageId: "lookup",
         table,
-        key: context.sourceCode.getText(key),
+        key: context.sourceCode.getText(bare),
       });
     };
     return {
