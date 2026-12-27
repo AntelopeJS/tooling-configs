@@ -266,7 +266,9 @@ it("reports a missing docs-compat manifest and docs-api entry against their page
   });
   const { failures } = checkDocs({ root, files: ["docs"] });
   assert.deepEqual(
-    failures.map((failure) => failure.replace(root, "").split(": ")[0]),
+    failures.map((failure) =>
+      failure.replace(root, "").split(": ")[0].replaceAll("\\", "/"),
+    ),
     ["/docs/api.md", "/docs/compat.md", "/docs/link.md"],
   );
   assert.match(failures[0], /docs-api entry \.\/gone\.ts: ENOENT/);
