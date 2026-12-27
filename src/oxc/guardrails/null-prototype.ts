@@ -16,11 +16,12 @@ function isProtoKey(key: ESTree.PropertyKey): boolean {
 
 /** An object literal with `__proto__: null`, or `Object.create(null)`, behind `as` and `satisfies`. */
 export function isNullPrototype(init: ESTree.Expression): boolean {
-  const value = unwrapExpression(
-    init.type === "TSAsExpression" || init.type === "TSSatisfiesExpression"
-      ? init.expression
-      : init,
-  );
+  let value = unwrapExpression(init);
+  while (
+    value.type === "TSAsExpression" ||
+    value.type === "TSSatisfiesExpression"
+  )
+    value = unwrapExpression(value.expression);
   if (value.type === "CallExpression")
     return (
       callName(value.callee) === "Object.create" &&

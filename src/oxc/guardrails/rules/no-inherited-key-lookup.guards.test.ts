@@ -47,6 +47,10 @@ tester.run(
         code: "const T: Record<string, number> = {}; function f(id: string) { assert(Object.prototype.hasOwnProperty.call(T, id)); return T[id]; } function g(id: string) { if (!Object.hasOwn(T, id)) return; return () => T[id]; }",
       },
       {
+        name: "an in test and reads of null-prototype tables behind several casts, where only one cast is unwrapped or in ignores the prototype",
+        code: "const N = Object.create(null) as Record<string, number>; const P: Record<string, number> = { __proto__: null, a: 1 }; const Q = { __proto__: null, a: 1 } as const satisfies Record<string, number>; const R = { __proto__: null, a: 1 } as unknown as Record<string, number>; function f(k: string) { return [k in N, k in P, Q[k], R[k]]; }",
+      },
+      {
         name: "a guarded or own key cast to keyof the literal table, where the key text is compared with its cast",
         code: "const LIMITS = { free: 1, pro: 10 } as const; function f(plan: string) { if (!Object.hasOwn(LIMITS, plan)) return 0; return LIMITS[plan as keyof typeof LIMITS] + LIMITS[(plan as keyof typeof LIMITS)]; } const all = Object.keys(LIMITS).map((k) => LIMITS[k as keyof typeof LIMITS]);",
       },

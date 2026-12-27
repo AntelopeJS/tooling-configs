@@ -17,7 +17,7 @@ import {
   isNeverInherited,
   isStaticKey,
 } from "../key-provenance.ts";
-import { isNullPrototype } from "../null-prototype.ts";
+import { isNullPrototype, isNullPrototypeTable } from "../null-prototype.ts";
 import {
   isModuleLiteralTable,
   isOpenStringParameter,
@@ -484,7 +484,8 @@ export const noInheritedKeyLookupRule = defineRule({
             context.sourceCode.getText(node.right),
             context.sourceCode,
           ) ||
-          isNeverInherited(node.left, context.sourceCode)
+          isNeverInherited(node.left, context.sourceCode) ||
+          isNullPrototypeTable(node.right, context.sourceCode)
         )
           return;
         report({
