@@ -276,6 +276,7 @@ export default defineDmsFrontendBuild((build) => {
         module: "ESNext",
         moduleResolution: "Bundler",
         types: ["fixture"],
+        skipDefaultLibCheck: true,
         strict: true,
       },
     }),

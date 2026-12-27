@@ -30,6 +30,7 @@ test("comment-proof strips comments, ignores type errors and test deletions, inc
         rootDir: "src",
         outDir: "dist",
         types: [],
+        skipDefaultLibCheck: true,
         noEmit: true,
         noEmitOnError: true,
         declaration: true,
@@ -142,6 +143,7 @@ test("comment-proof compiles workspace packages under a private root tsconfig th
         module: "NodeNext",
         moduleResolution: "NodeNext",
         types: [],
+        skipDefaultLibCheck: true,
       },
     }),
   );
@@ -251,6 +253,7 @@ test("comment-proof skips and reports a package whose tsconfig extends a reposit
         rootDir: "src",
         outDir: "dist",
         types: [],
+        skipDefaultLibCheck: true,
       },
       include: ["src/**/*.ts"],
     }),

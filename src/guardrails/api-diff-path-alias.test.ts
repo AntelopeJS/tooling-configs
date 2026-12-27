@@ -39,6 +39,7 @@ function aliasedRepo(
         rootDir: "src",
         outDir: "dist",
         types: [],
+        skipDefaultLibCheck: true,
         strict: true,
         noEmit: true,
         ...aliasOptions,

@@ -31,6 +31,7 @@ test("comment-proof keeps a tracked node_modules symlink whose target is linked 
         rootDir: "src",
         outDir: "dist",
         types: [],
+        skipDefaultLibCheck: true,
         noEmit: true,
       },
       include: ["src/**/*.ts"],

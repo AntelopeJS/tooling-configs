@@ -126,6 +126,7 @@ test("api-diff compares a declaration that both tsconfigs emit once", (t) => {
         rootDir: ".",
         outDir: "dist",
         types: [],
+        skipDefaultLibCheck: true,
         strict: true,
         noEmit: true,
         allowJs: true,
