@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { ApiError } from "./api.ts";
+import { PartialFailure } from "./check.ts";
 import { conformance } from "./checks/conformance.ts";
 import { CALLER, LOCK, checkRun, pull, run } from "./helpers/builders.ts";
 import { FakeApi, fixture } from "./helpers/fake-api.ts";
@@ -81,5 +83,34 @@ test("each repository is searched for Renovate activity on its own, so one past 
     api.queries.filter(({ operation }) => operation === "GardenRenovate")
       .length,
     1,
+  );
+});
+
+test("a repository whose reads fail keeps the new and renovate-app findings, which a check that drops the organization's findings on a failure loses", async () => {
+  const api = new FakeApi()
+    .npmPackage(
+      "@antelopejs/tooling-configs",
+      fixture("npm-tooling-configs.json"),
+    )
+    .org([
+      { name: "mongodb" },
+      { name: "redis" },
+      { name: "cloud", pack: "none", language: "TypeScript" },
+    ])
+    .renovating("mongodb", "cloud")
+    .repo("mongodb", { ...FILES, "pnpm-lock.yaml": LOCK("0.2.7") })
+    .ci("mongodb", [run(1, "success", 2)], [checkRun("ci / checks", "success")])
+    .route("/repos/AntelopeJS/mongodb/pulls", [])
+    .route("/repos/AntelopeJS/redis/git/trees/main", new ApiError(500, "boom"));
+  await assert.rejects(
+    conformance.run(api.context()),
+    (error) =>
+      error instanceof PartialFailure &&
+      /redis: boom/u.test(error.message) &&
+      ["cloud new", "redis renovate-app"].every((key) =>
+        error.findings.some(
+          ({ repo, subject }) => `${repo} ${subject}` === key,
+        ),
+      ),
   );
 });

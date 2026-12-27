@@ -7,6 +7,8 @@ import {
   templateCanary,
   templateMembership,
 } from "./checks/templates.ts";
+import { ApiError } from "./api.ts";
+import { PartialFailure } from "./check.ts";
 import { ago, pull, run } from "./helpers/builders.ts";
 import { FakeApi, fixture } from "./helpers/fake-api.ts";
 import { child, object, type JsonValue } from "./json.ts";
@@ -173,4 +175,24 @@ test("the canary is skipped without the workflow and a Finding when its latest r
   assert.deepEqual(keys(await templateCanary.run(red.context())), [
     "template-dms-demo|template-canary|canary",
   ]);
+});
+
+test("an unreadable template ahead of a behind one keeps the behind one's finding, which a check that stops at the first unreadable template drops", async () => {
+  const api = dms(">=0.7.1 <0.8.0", 8)
+    .org([
+      { name: "template-a", pack: "template" },
+      { name: "template-module-dms", pack: "template" },
+    ])
+    .route(
+      "/repos/AntelopeJS/template-a/git/trees/main",
+      new ApiError(500, "boom"),
+    );
+  await assert.rejects(
+    templateBehindLatest.run(api.context()),
+    (error) =>
+      error instanceof PartialFailure &&
+      error.message === "template-a: boom" &&
+      error.findings.map(({ key }) => key).join() ===
+        "template-module-dms|template-behind-latest|@antelopejs/interface-dms",
+  );
 });
