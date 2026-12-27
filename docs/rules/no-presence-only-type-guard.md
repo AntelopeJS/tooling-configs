@@ -16,6 +16,7 @@ These pass:
 - A parameter typed by a union of object types, where `"meow" in pet` picks a member of the union.
 - A key typed `` `prefix${string}` `` when no `Object.prototype` member starts with that prefix.
 - A read through an alias (`const record = value`), a cast (`(value as T).k`), a destructuring, or a call to another guard or helper that receives the parameter and the key.
+- A parameter handed whole to a `parse`, `safeParse`, `validate`, `check` or `is` method, such as `schema.safeParse(value).success`: its members are not reported.
 - A narrowed type the file does not declare, such as one imported from another file.
 
 ## Fix

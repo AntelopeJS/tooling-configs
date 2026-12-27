@@ -266,6 +266,26 @@ function callReads(
   return objects.flatMap((object) => keys.map((key) => [object, key] as const));
 }
 
+const SCHEMA_METHODS = new Set([
+  "parse",
+  "safeParse",
+  "validate",
+  "check",
+  "is",
+]);
+
+/** The bare names a schema call such as `schema.safeParse(value)` or `ajv.validate(schema, value)` checks whole. */
+function schemaInputs(node: ESTree.CallExpression): string[] {
+  if (
+    node.callee.type !== "MemberExpression" ||
+    !SCHEMA_METHODS.has(memberName(node.callee) ?? "")
+  )
+    return [];
+  return node.arguments.flatMap((argument) =>
+    argument.type === "Identifier" ? [argument.name] : [],
+  );
+}
+
 /** Reports the presence-only checks and unread members of one finished guard. */
 function evaluate(frame: Frame, env: Environment, context: Context): void {
   const wide = isWide(frame.parameter);
@@ -371,7 +391,11 @@ export const noPresenceOnlyTypeGuardRule = defineRule({
           return;
         }
         const reads = callReads(node, environment);
-        for (const frame of active()) frame.reads.push(...reads);
+        const parsed = schemaInputs(node);
+        for (const frame of active()) {
+          frame.reads.push(...reads);
+          frame.dynamicReads.push(...parsed);
+        }
       },
       VariableDeclarator(node) {
         if (node.init === null) return;
