@@ -154,3 +154,23 @@ test("a member .oxlintrc.json that holds only options becomes an empty object an
     "oxlint --type-aware",
   );
 });
+
+test("options as the last key leaves the comment of the line above and takes its own, where an aligner that cuts from the end of the key above moves the options comment onto it", (t) => {
+  const root = lintedMember(
+    t,
+    "oxlint.config.ts",
+    "export default {\n  rules: {}, // note\n  options: { typeAware: true }, // about options\n};\n",
+  );
+  assert.deepEqual(align(root).failures, []);
+  assert.equal(
+    read(root, "a/oxlint.config.ts"),
+    "export default {\n  rules: {} // note\n};\n",
+  );
+  const json = lintedMember(
+    t,
+    ".oxlintrc.json",
+    '{\n  "rules": {},\n  "options": { "typeAware": true }\n}\n',
+  );
+  align(json);
+  assert.equal(read(json, "a/.oxlintrc.json"), '{\n  "rules": {}\n}\n');
+});

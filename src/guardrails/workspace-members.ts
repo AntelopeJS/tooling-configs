@@ -177,7 +177,10 @@ function optionFlags(
   return unsupported.length ? { unsupported } : { flags };
 }
 
-/** `text` without `property`, its separating comma and the line it sat on. */
+/** What may follow a property on its line when the whole line goes with it: its comma and a trailing comment. */
+const LINE_TAIL = /^\s*,?\s*(?:\/\/.*|\/\*.*?\*\/)?\s*$/u;
+
+/** `text` without `property`, its separating comma and the line it sat on. The last property takes its own line, with its comma and trailing comment, and leaves the comment of the line above in place. */
 function withoutProperty(
   text: string,
   config: ts.ObjectLiteralExpression,
@@ -191,7 +194,23 @@ function withoutProperty(
     return (
       text.slice(0, property.getFullStart()) + text.slice(next.getFullStart())
     );
-  if (previous) return text.slice(0, previous.end) + text.slice(property.end);
+  if (previous) {
+    const lineStart =
+      text.lastIndexOf("\n", (property.name ?? property).end) + 1;
+    if (lineStart <= previous.end)
+      return text.slice(0, previous.end) + text.slice(property.end);
+    const lineEnd = text.indexOf("\n", property.end);
+    const end = lineEnd === -1 ? text.length : lineEnd + 1;
+    const rest = text.slice(property.end, end);
+    const between = text
+      .slice(previous.end, lineStart)
+      .replace(/^(\s*(?:\/\*[\s\S]*?\*\/\s*)*),/u, "$1");
+    return (
+      text.slice(0, previous.end) +
+      between +
+      text.slice(LINE_TAIL.test(rest) ? end : property.end)
+    );
+  }
   return (
     text.slice(0, config.properties.pos - 1) + "{}" + text.slice(config.end)
   );
