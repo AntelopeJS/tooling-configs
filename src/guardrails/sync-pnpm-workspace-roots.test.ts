@@ -356,3 +356,15 @@ test("sync lists no sibling for a nested install root that links none with works
   synced(root);
   assert.deepEqual(parse(read(root, MAILING_WORKSPACE)), NESTED);
 });
+
+test("sync fills an empty packages key of a nested pnpm-workspace.yaml, where a sync that takes the key for a list reports the missing sibling once and then no drift", (t) => {
+  const root = mailingRepo(t);
+  put(root, MAILING_WORKSPACE, `packages:\n${RELEASE_AGE_YAML}`);
+  commit(root);
+  synced(root);
+  assert.deepEqual(parse(read(root, MAILING_WORKSPACE)), {
+    packages: [".", "../interface-dms-mailing"],
+    ...RELEASE_AGE,
+  });
+  assert.equal(bin(root, "sync", ["--check"]).status, 0);
+});

@@ -244,3 +244,22 @@ test("a declared package marked build none has no preinstall, install or postins
   for (const [name, { build }] of Object.entries(DECLARED_PACKAGES))
     if (build === "none") assert.deepEqual(installScripts(name), [], name);
 });
+
+for (const [label, current] of [
+  ["an empty key", "packages:\n  - packages/*\nminimumReleaseAgeExclude:\n"],
+  ["a flow mapping", '{ packages: ["packages/*"] }\n'],
+  ["an indented mapping", "  packages:\n    - packages/*\n"],
+  ["a document end marker", "packages:\n  - packages/*\n...\n"],
+])
+  test(`sync adds the release age to a pnpm-workspace.yaml with ${label} and then reports no drift, where a sync that appends its keys as text writes a file pnpm cannot read`, (t) => {
+    const root = pinnedRepo(t, "pnpm@10.34.10");
+    put(root, "pnpm-workspace.yaml", current);
+    const template = ["--profile", "template"];
+    assert.equal(bin(root, "sync", template).status, 0);
+    assert.deepEqual(parse(read(root, "pnpm-workspace.yaml")), {
+      packages: ["packages/*"],
+      ...RELEASE_AGE,
+    });
+    const check = bin(root, "sync", [...template, "--check"]);
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+  });
