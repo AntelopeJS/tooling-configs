@@ -134,6 +134,20 @@ describe("checkDependencyRanges in a repository", () => {
     assert.equal(check("^0.5.0")[0]?.expected, "~0.5.0");
   });
 
+  it("keeps the prerelease of a sibling at a release candidate, where a check that reads only its release moves `~0.5.0-rc.1` to `~0.5.0`, which does not admit it", () => {
+    const local = new Map([
+      ["@antelopejs/interface-dms-mailing", "0.5.0-rc.1"],
+    ]);
+    const check = (spec: string) =>
+      checkDependencyRanges(
+        { devDependencies: { "@antelopejs/interface-dms-mailing": spec } },
+        local,
+      );
+    assert.deepEqual(check("~0.5.0-rc.1"), []);
+    assert.equal(check("~0.5.0")[0]?.expected, "~0.5.0-rc.1");
+    assert.equal(check("~0.4.0")[0]?.expected, "~0.5.0-rc.1");
+  });
+
   it("keeps the floor of a compound range that admits the version in the same repository, where a check that takes the floor from that version narrows `>=0.5.0 <0.6.0` to `~0.5.2` instead of the tilde with the same releases", () => {
     const [violation] = checkDependencyRanges(
       {

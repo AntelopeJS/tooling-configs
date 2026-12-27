@@ -270,6 +270,14 @@ function rewrite(
   return floor && tildeRange(floor);
 }
 
+/** The tilde on a sibling at a prerelease, its suffix kept so the range admits it, or `undefined` for a release. */
+function prereleaseTilde(local: string | undefined): string | undefined {
+  const version = local?.trim().split("+")[0];
+  return version && /^\d+\.\d+\.\d+-./.test(version)
+    ? `~${version}`
+    : undefined;
+}
+
 /**
  * The violation of one `@antelopejs/*` entry, if any. A `workspace:` spec is
  * judged as pnpm publishes it, and skipped in a private manifest, which is
@@ -277,7 +285,9 @@ function rewrite(
  * on a preview of a package outside the repository passes: the release train
  * publishes it as a tilde. A `workspace:^` on a 0.x sibling passes, since its
  * caret stops below the next minor and on 0.0.x pins the patch the dependent
- * is released with; Renovate never bumps a `workspace:` spec. Otherwise only
+ * is released with; Renovate never bumps a `workspace:` spec. A range on a
+ * sibling at a prerelease must be the tilde on that prerelease, suffix kept,
+ * since a tilde on its release does not admit it. Otherwise only
  * a tilde on the minor of its floor passes, so
  * `sameReleases` marks a compound range or a caret that `expected` replaces
  * without changing which releases it admits.
@@ -297,6 +307,11 @@ function checkEntry(
       return undefined;
     published = publishedSpec(spec, localVersion);
   }
+  const prerelease = workspace ? undefined : prereleaseTilde(local);
+  if (prerelease !== undefined)
+    return spec.trim() === prerelease
+      ? undefined
+      : { field, name, spec, local, expected: prerelease };
   const bounds = readBounds(published.trim());
   const capped = isCapped(bounds, localVersion);
   if (capped && TILDE.test(published.trim())) return undefined;
