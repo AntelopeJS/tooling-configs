@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { ApiError, BudgetSpent, createApi, createGraphql } from "./api.ts";
 import { PartialFailure, perRepo, scanEach, type Check } from "./check.ts";
-import type { GardenRepo } from "./context.ts";
+import { GardenContext, type GardenRepo } from "./context.ts";
 import { FakeApi, NOW } from "./helpers/fake-api.ts";
 import { failureLines, garden } from "./run.ts";
 import { finding, found, skip } from "./types.ts";
@@ -338,4 +338,38 @@ test("scanEach lists one spent budget once although each repository saw a differ
   });
   assert.equal(failures.length, 1);
   assert.match(failures[0] ?? "", /^GraphQL budget spent/u);
+});
+
+test("a commit's check runs are read past the first 100, where one page of check runs misses the rest", async (context) => {
+  const next =
+    "https://api.github.com/repos/AntelopeJS/mongodb/commits/abc/check-runs?per_page=100&page=2";
+  const runs = (first: number, count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: first + index,
+      name: `job ${first + index}`,
+      conclusion: "success",
+      output: {},
+    }));
+  context.mock.method(globalThis, "fetch", async (url: string) =>
+    url === next
+      ? Response.json({ check_runs: runs(100, 1) })
+      : Response.json(
+          { check_runs: runs(0, 100) },
+          { headers: { link: `<${next}>; rel="next"` } },
+        ),
+  );
+  const repo: GardenRepo = {
+    name: "mongodb",
+    archived: false,
+    isPrivate: false,
+    language: undefined,
+    defaultBranch: "main",
+    pack: "full",
+    tier: "N1",
+  };
+  const read = await new GardenContext(createApi("token")).checkRuns(
+    repo,
+    "abc",
+  );
+  assert.equal(read.length, 101);
 });

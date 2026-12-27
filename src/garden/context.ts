@@ -452,8 +452,9 @@ export class GardenContext {
   checkRuns(repo: GardenRepo, branch: string): Promise<CheckRun[]> {
     return this.checks.get(`${repo.name}:${branch}`, async () =>
       checkRuns(
-        await this.api.json(
-          `/repos/${ORG}/${repo.name}/commits/${branch}/check-runs?per_page=100`,
+        await this.api.pages(
+          `/repos/${ORG}/${repo.name}/commits/${branch}/check-runs`,
+          "check_runs",
         ),
       ),
     );
