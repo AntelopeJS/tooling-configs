@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -233,4 +235,20 @@ it("exposes actionable CLI exit codes for newline-separated action inputs", (t) 
   const failure = run();
   assert.equal(failure.status, 1);
   assert.match(failure.stderr, /broken local link missing.md/);
+});
+
+it("runs the CLI through a symlinked path, where comparing argv[1] with the module URL does nothing and exits 0", (t) => {
+  const { root } = fixture(t, { "README.md": "[broken](missing.md)" });
+  symlinkSync(
+    fileURLToPath(new URL(".", import.meta.url)),
+    join(root, "action"),
+    "dir",
+  );
+  const run = spawnSync(
+    process.execPath,
+    [join(root, "action/check.mjs"), "README.md"],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /broken local link missing.md/);
 });
