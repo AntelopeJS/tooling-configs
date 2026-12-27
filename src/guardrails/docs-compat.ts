@@ -11,6 +11,12 @@ import {
 } from "yaml";
 
 import { publishedRange } from "../../actions/docs/published-range.mjs";
+import {
+  CATALOG,
+  resolvedRange,
+  workspaceCatalogs,
+  type Catalogs,
+} from "./catalogs.ts";
 import { placeFrameworkModulesBlock } from "./docs-framework-modules.ts";
 import { placeModulesBlock } from "./docs-modules.ts";
 import { supportedNode } from "./engines.ts";
@@ -310,9 +316,11 @@ export function workspaceDirectories(root: string): string[] {
   return [...found].sort();
 }
 
+/** The range pnpm pack writes for each `@antelopejs/*` dependency of `manifest`, a `catalog:` spec as its catalog entry. */
 function declaredRanges(
   manifest: Manifest,
   versions: ReadonlyMap<string, string>,
+  catalogs: Catalogs,
   unresolved: string[],
 ): Map<string, string> {
   const ranges = new Map<string, string>();
@@ -323,7 +331,11 @@ function declaredRanges(
   ])
     for (const [name, range] of Object.entries(field ?? {}))
       if (name.startsWith(SCOPE)) {
-        const published = publishedRange(range, versions.get(name));
+        const declared = range.startsWith(CATALOG)
+          ? resolvedRange(catalogs, name, range)
+          : range;
+        const published =
+          declared && publishedRange(declared, versions.get(name));
         if (published === undefined) unresolved.push(`${name}@${range}`);
         else ranges.set(name, published);
       }
@@ -485,6 +497,7 @@ export function planDocs(root: string, manager: PackageManager): DocsPlan {
   const versions = new Map<string, string>();
   for (const { name, version } of manifests)
     if (name && version) versions.set(name, version);
+  const catalogs = workspaceCatalogs(root);
   const unresolved: string[] = [];
   const packages = directories.map((directory, index) => {
     const manifest = manifests[index];
@@ -495,7 +508,7 @@ export function planDocs(root: string, manager: PackageManager): DocsPlan {
       node: supportedNode(manifest.engines?.node),
       ranges: manifest.private
         ? new Map<string, string>()
-        : declaredRanges(manifest, versions, unresolved),
+        : declaredRanges(manifest, versions, catalogs, unresolved),
     };
   });
   const qualifying = packages.filter(({ ranges }) => ranges.size > 0);

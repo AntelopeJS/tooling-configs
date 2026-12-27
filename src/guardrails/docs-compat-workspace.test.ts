@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { workspaceDirectories } from "./docs-compat.ts";
-import type { Manifest } from "./package.ts";
+import { parseManifest, type Manifest } from "./package.ts";
 import { syncRepository } from "./sync.ts";
 import { put, read, testRepo } from "./helpers/test-repo.ts";
 
@@ -66,6 +66,23 @@ for (const [spec, shown] of [
       [],
     );
   });
+
+test("the Supported cell shows the catalog entry of a catalog: spec, where a plan that passes the spec through shows `catalog:`", (t) => {
+  const root = repo(t, "catalog:", "@antelopejs/b");
+  put(
+    root,
+    "pnpm-workspace.yaml",
+    'packages:\n  - "packages/*"\ncatalog:\n  "@antelopejs/b": ~0.4.0\n',
+  );
+  assert.deepEqual(syncRepository(root).errors, []);
+  assert.ok(read(root, "packages/a/README.md").includes("| `~0.4.0`"));
+  assert.equal(
+    parseManifest(read(root, "packages/a/package.json")).dependencies?.[
+      "@antelopejs/b"
+    ],
+    "catalog:",
+  );
+});
 
 test("a workspace spec naming no workspace package fails instead of publishing workspace:^", (t) => {
   const root = repo(t, "workspace:^", "@antelopejs/ghost");

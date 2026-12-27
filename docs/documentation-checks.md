@@ -87,7 +87,8 @@ dependency: the root package and each workspace package (pnpm-workspace.yaml
 <!-- antelopejs-docs-compat:end -->
 ```
 
-Supported is the declared range, taken from `peerDependencies` before
+Supported is the declared range, a `catalog:` spec shown as the range its
+catalog entry gives, taken from `peerDependencies` before
 `dependencies` before `optionalDependencies`. Tested with is the version
 `pnpm-lock.yaml` resolves for that package; a workspace link shows the version
 in the linked package's `package.json`, and a dependency the lockfile does not

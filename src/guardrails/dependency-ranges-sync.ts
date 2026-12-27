@@ -28,6 +28,7 @@ import {
   type MovedRange,
   moveSourceVersions,
 } from "./config-source-versions.ts";
+import { workspaceCatalogs } from "./catalogs.ts";
 import { trackedNamed } from "./files.ts";
 import { type FrozenLockRoot, frozenLockRoots } from "./frozen-lockfiles.ts";
 import { packageManager, serializeManifest } from "./package.ts";
@@ -225,13 +226,15 @@ export function moveDependencyRanges(
 ): RangeMoves {
   const manifests = tracked(root);
   const versions = localVersions(manifests.map(({ manifest }) => manifest));
+  const catalogs = workspaceCatalogs(root);
   const moves: RangeMoves = { paths: [], notes: [], errors: [] };
   const moved = new Map<string, { before: string; after: string }>();
   const ranges = new Map<string, MovedRange[]>();
   for (const { path, text, manifest } of manifests) {
-    const fixes = checkDependencyRanges(manifest, versions).filter(
+    const fixes = checkDependencyRanges(manifest, versions, catalogs).filter(
       (violation) =>
         violation.expected !== undefined &&
+        violation.resolved === undefined &&
         (violation.local !== undefined || violation.sameReleases === true),
     );
     const stale = shipped.filter((pin) => pin.path === path);
@@ -431,10 +434,11 @@ export async function checkRepositoryRanges(root: string): Promise<string> {
   );
   const manifests = tracked(root);
   const versions = localVersions(manifests.map(({ manifest }) => manifest));
+  const catalogs = workspaceCatalogs(root);
   const capped: string[] = [];
   const published: PublishedRange[] = [];
   for (const { path, manifest } of manifests) {
-    const violations = checkDependencyRanges(manifest, versions);
+    const violations = checkDependencyRanges(manifest, versions, catalogs);
     capped.push(
       ...violations.map(
         (violation) => `${path}: ${describeViolation(violation)}\n`,
