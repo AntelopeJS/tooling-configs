@@ -92,7 +92,7 @@ async function checkAllConsumers(): Promise<number> {
     ? discovered.filter((name) => values.repo.includes(name))
     : discovered;
   const root = fileURLToPath(new URL("../..", import.meta.url));
-  const release = acquireLock(dir);
+  const release = await acquireLock(dir);
   const controller = new AbortController();
   let interrupted: number | undefined;
   for (const [name, code] of SIGNAL_EXIT)
