@@ -8,6 +8,8 @@ import {
   resolve,
 } from "node:path";
 
+import { parse } from "yaml";
+
 /** Source extensions tried, in order, for a build output's stem. */
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts"];
 
@@ -21,18 +23,12 @@ function readJson(path) {
   return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
 }
 
-/** Reads the `packages` list of pnpm-workspace.yaml without a YAML dependency. */
+/** The `packages` list of pnpm-workspace.yaml, or none. */
 function pnpmPackages(root) {
   const path = join(root, "pnpm-workspace.yaml");
   if (!existsSync(path)) return [];
-  const patterns = [];
-  let inPackages = false;
-  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
-    if (/^\S/.test(line)) inPackages = /^packages\s*:/.test(line);
-    const item = inPackages && line.match(/^\s+-\s*(.+?)\s*(?:#.*)?$/);
-    if (item) patterns.push(item[1].replace(/^(["'])(.*)\1$/, "$2"));
-  }
-  return patterns;
+  const packages = parse(readFileSync(path, "utf8"))?.packages;
+  return Array.isArray(packages) ? packages.map(String) : [];
 }
 
 function workspacePatterns(root, manifest) {

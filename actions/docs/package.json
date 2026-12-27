@@ -10,7 +10,8 @@
     "entities": "8.1.0",
     "github-slugger": "2.0.0",
     "marked": "18.4.2",
-    "semver": "7.8.6"
+    "semver": "7.8.6",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "typescript": "5.9.3"
