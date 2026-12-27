@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
 import { it } from "node:test";
 
 import { checkDocs } from "./check.mjs";
@@ -342,3 +344,30 @@ it("still checks a nested design folder, a page that merely mentions design, and
   ])
     assert.match(failures.join("\n"), new RegExp(path));
 });
+
+it(
+  "fails a Vale run that crashes or dies on a signal, where only a missing binary or bad JSON fails and an empty stdout passes",
+  { skip: process.platform === "win32" && "the stub is a shell script" },
+  (t) => {
+    for (const [body, expected] of [
+      [
+        "echo 'E100 [vale.ini not found]' >&2; exit 2",
+        "E100 [vale.ini not found]",
+      ],
+      ["kill -9 $$", "SIGKILL"],
+    ]) {
+      const { root, write } = fixture(t, {
+        "package.json": OPT_IN,
+        "README.md": README,
+      });
+      write("vale", `#!/bin/sh\n${body}\n`);
+      chmodSync(join(root, "vale"), 0o755);
+      const { failures } = checkDocs({
+        root,
+        files: ["README.md"],
+        valeBin: join(root, "vale"),
+      });
+      assert.deepEqual(failures, [`Vale failed: ${expected}`]);
+    }
+  },
+);

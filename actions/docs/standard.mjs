@@ -248,6 +248,10 @@ function runVale(valeBin, root, documents, fail) {
       maxBuffer: 64 * 1024 * 1024,
     },
   );
+  if (run.signal || run.status > 1) {
+    fail(`Vale failed: ${run.stderr.trim() || run.signal || run.status}`);
+    return;
+  }
   if (run.error) {
     fail("standard mode needs Vale: run install-vale.sh and set VALE_BIN");
     return;
