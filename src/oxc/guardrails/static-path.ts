@@ -23,11 +23,40 @@ export function calleeName(callee: ESTree.Expression): string | null {
   return callee.type === "MemberExpression" ? memberName(callee) : null;
 }
 
-function combinations(lists: readonly string[][]): string[][] {
-  return lists.reduce<string[][]>(
+/** A path an expression may hold, with the call each function parameter it went through was read from. */
+interface Bound {
+  path: string;
+  calls: ReadonlyMap<ESTree.Node, ESTree.CallExpression>;
+}
+
+/** The two choices merged, or null when they read one function's parameters from different calls. */
+function merged(
+  left: Bound["calls"],
+  right: Bound["calls"],
+): Bound["calls"] | null {
+  const calls = new Map(left);
+  for (const [fn, call] of right) {
+    if ((calls.get(fn) ?? call) !== call) return null;
+    calls.set(fn, call);
+  }
+  return calls;
+}
+
+/** Each way to pick one value per list, keeping only picks that read every function's parameters from one call. */
+function combinations(
+  lists: readonly Bound[][],
+): Array<{ parts: string[]; calls: Bound["calls"] }> {
+  return lists.reduce<Array<{ parts: string[]; calls: Bound["calls"] }>>(
     (prefixes, values) =>
-      prefixes.flatMap((prefix) => values.map((value) => [...prefix, value])),
-    [[]],
+      prefixes.flatMap((prefix) =>
+        values.flatMap((value) => {
+          const calls = merged(prefix.calls, value.calls);
+          return calls === null
+            ? []
+            : [{ parts: [...prefix.parts, value.path], calls }];
+        }),
+      ),
+    [{ parts: [], calls: new Map() }],
   );
 }
 
@@ -47,7 +76,11 @@ function functionVariable(
 function passedArguments(
   source: SourceCode,
   parameter: Definition,
-): ESTree.Expression[] {
+): Array<{
+  fn: NonNullable<ReturnType<typeof enclosingFunction>>;
+  call: ESTree.CallExpression;
+  argument: ESTree.Expression;
+}> {
   const fn = enclosingFunction(parameter.name);
   if (fn === null) return [];
   const index = argumentParameters(fn).findIndex(
@@ -61,7 +94,7 @@ function passedArguments(
     const argument = call.arguments[index];
     return argument === undefined || argument.type === "SpreadElement"
       ? []
-      : [argument];
+      : [{ fn, call, argument }];
   });
 }
 
@@ -76,18 +109,23 @@ function namePaths(
   context: PathContext,
   node: ESTree.IdentifierReference,
   seen: ReadonlySet<Variable>,
-): string[] {
+): Bound[] {
   const variable = resolveVariable(context.source, node);
   const definition = variable?.defs[0];
+  const free = (path: string): Bound[] => [{ path, calls: new Map() }];
   if (variable === null || definition === undefined) {
-    if (node.name === "__filename") return [context.filename];
-    return node.name === "__dirname" ? [dirname(context.filename)] : [];
+    if (node.name === "__filename") return free(context.filename);
+    return node.name === "__dirname" ? free(dirname(context.filename)) : [];
   }
   if (seen.has(variable)) return [];
   const within = new Set([...seen, variable]);
   if (definition.type === "Parameter")
-    return passedArguments(context.source, definition).flatMap((argument) =>
-      staticPaths(context, argument, within),
+    return passedArguments(context.source, definition).flatMap(
+      ({ fn, call, argument }) =>
+        boundPaths(context, argument, within).flatMap(({ path, calls }) => {
+          const chosen = merged(calls, new Map([[fn, call]]));
+          return chosen === null ? [] : [{ path, calls: chosen }];
+        }),
     );
   const declarator = definition.node;
   return declarator.type === "VariableDeclarator" &&
@@ -95,7 +133,7 @@ function namePaths(
     declarator.init !== null &&
     definition.parent?.type === "VariableDeclaration" &&
     definition.parent.kind === "const"
-    ? staticPaths(context, declarator.init, within)
+    ? boundPaths(context, declarator.init, within)
     : [];
 }
 
@@ -112,19 +150,17 @@ function memberPaths(
 function callPaths(
   context: PathContext,
   name: string | null,
-  calls: string[][],
+  parts: string[],
 ): string[] {
   switch (name) {
     case "fileURLToPath":
-      return calls.flatMap((parts) => parts.slice(0, 1));
+      return parts.slice(0, 1);
     case "dirname":
-      return calls.flatMap((parts) =>
-        parts.slice(0, 1).map((path) => dirname(path)),
-      );
+      return parts.slice(0, 1).map((path) => dirname(path));
     case "join":
-      return calls.map((parts) => join(...parts));
+      return [join(...parts)];
     case "resolve":
-      return calls.map((parts) => resolve(context.cwd, ...parts));
+      return [resolve(context.cwd, ...parts)];
     case "cwd":
       return [context.cwd];
     default:
@@ -132,48 +168,69 @@ function callPaths(
   }
 }
 
-/**
- * The paths an expression may hold, worked out from the file alone: through its constants, its `node:path` and URL
- * calls, and what its own calls pass to a function parameter. A path with an unknown part is left out.
- */
-export function staticPaths(
+/** The values of `parts` worked out together, each combination mapped by `build` to the paths it holds. */
+function combined(
+  context: PathContext,
+  parts: readonly ESTree.Argument[],
+  seen: ReadonlySet<Variable>,
+  build: (values: string[]) => string[],
+): Bound[] {
+  return combinations(
+    parts.map((part) =>
+      part.type === "SpreadElement" ? [] : boundPaths(context, part, seen),
+    ),
+  ).flatMap(({ parts: values, calls }) =>
+    build(values).map((path) => ({ path, calls })),
+  );
+}
+
+function boundPaths(
   context: PathContext,
   expression: ESTree.Expression,
-  seen: ReadonlySet<Variable> = new Set(),
-): string[] {
+  seen: ReadonlySet<Variable>,
+): Bound[] {
   const node = unwrapExpression(expression);
-  const evaluate = (parts: readonly ESTree.Argument[]) =>
-    combinations(
-      parts.map((part) =>
-        part.type === "SpreadElement" ? [] : staticPaths(context, part, seen),
-      ),
-    );
   switch (node.type) {
     case "Literal":
-      return "regex" in node ? [] : [String(node.value)];
+      return "regex" in node
+        ? []
+        : [{ path: String(node.value), calls: new Map() }];
     case "TemplateLiteral":
-      return evaluate(node.expressions).map((values) =>
+      return combined(context, node.expressions, seen, (values) => [
         node.quasis
           .map(({ value }, index) => `${value.cooked}${values[index] ?? ""}`)
           .join(""),
-      );
+      ]);
     case "Identifier":
       return namePaths(context, node, seen);
     case "MemberExpression":
-      return memberPaths(context, node);
+      return memberPaths(context, node).map((path) => ({
+        path,
+        calls: new Map(),
+      }));
     case "NewExpression":
       return calleeName(node.callee) === "URL" && node.arguments.length === 2
-        ? evaluate(node.arguments).flatMap(([reference, base]) =>
+        ? combined(context, node.arguments, seen, ([reference, base]) =>
             urlPaths(reference, base),
           )
         : [];
     case "CallExpression":
-      return callPaths(
-        context,
-        calleeName(node.callee),
-        evaluate(node.arguments),
+      return combined(context, node.arguments, seen, (values) =>
+        callPaths(context, calleeName(node.callee), values),
       );
     default:
       return [];
   }
+}
+
+/**
+ * The paths an expression may hold, worked out from the file alone: through its constants, its `node:path` and URL
+ * calls, and what its own calls pass to a function parameter, the parameters of one function read from one call at a
+ * time. A path with an unknown part is left out.
+ */
+export function staticPaths(
+  context: PathContext,
+  expression: ESTree.Expression,
+): string[] {
+  return boundPaths(context, expression, new Set()).map(({ path }) => path);
 }
