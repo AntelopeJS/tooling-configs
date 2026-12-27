@@ -421,3 +421,15 @@ it("puts the body H1 of a CRLF page on its line, where adding up the lengths of 
     "docs/page.md:27: the title comes from frontmatter, remove the body H1",
   ]);
 });
+
+it("skips a fence nested in a list in the word count and the English check, where both skip only top-level or unindented fences", (t) => {
+  const french =
+    "Le fichier que vous passez dans la page est vide pour le module.";
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE(
+      `${words(2990)}\n\n- Step:\n\n  - Add:\n\n    \`\`\`text\n    ${french}\n    ${words(20)}\n    \`\`\``,
+    ),
+  });
+  assert.deepEqual(failures, []);
+});

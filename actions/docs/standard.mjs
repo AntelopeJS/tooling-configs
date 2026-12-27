@@ -123,13 +123,18 @@ const NOT_PROSE = nonProse("[^>]*");
 /** In YAML a `<` is often a comparison, so a frontmatter tag ends on its own line. */
 const NOT_PROSE_IN_FRONTMATTER = nonProse("[^>\\n]*");
 
-/** The page text with every code block, at any depth, and every non-prose span blanked. */
-function proseWithoutCode(doc) {
+/** The page text with every code block, at any depth, blanked. */
+function withoutCode(doc) {
   const lines = doc.text.split("\n");
   for (const [from, to] of doc.code)
     for (let line = from; line <= to; line += 1)
       lines[line - doc.firstLine] = blank(lines[line - doc.firstLine] ?? "");
-  return lines.join("\n").replace(NODE_BLOCK, blank).replace(NOT_PROSE, blank);
+  return lines.join("\n");
+}
+
+/** The page text with every code block, at any depth, and every non-prose span blanked. */
+function proseWithoutCode(doc) {
+  return withoutCode(doc).replace(NODE_BLOCK, blank).replace(NOT_PROSE, blank);
 }
 
 function checkFrontmatter(doc, name, fail) {
@@ -152,11 +157,7 @@ function checkHeading(doc, name, lines, fail) {
 }
 
 function checkWords(doc, name, fail) {
-  const body = doc.tokens
-    .filter((token) => token.type !== "code")
-    .map((token) => token.raw)
-    .join("");
-  const count = body
+  const count = withoutCode(doc)
     .split(/\s+/)
     .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
   if (count > WORD_LIMIT)
@@ -297,7 +298,7 @@ export function checkStandard({ root, documents, folders, fail, valeBin }) {
     checkWords(doc, name, fail);
     checkVersionProse(doc, name, fail);
     checkImages(doc, name, outputs, root, fail);
-    for (const { line } of foreignProse(doc.text))
+    for (const { line } of foreignProse(withoutCode(doc)))
       fail(`${name}:${doc.firstLine + line - 1}: prose is not English`);
   }
   if (valeBin !== false) runVale(valeBin, root, documents, fail);
