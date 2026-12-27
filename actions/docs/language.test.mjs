@@ -33,6 +33,13 @@ it("flags Spanish, German, Italian and Portuguese paragraphs", () => {
     assert.deepEqual(lines(`${text}\n`), [1], text);
 });
 
+it("accepts English with do, OS and e.g., where a Portuguese list that holds do, os, o and e flags it", () => {
+  assert.deepEqual(
+    lines("Do not do I/O on the OS thread, e.g. file reads.\n"),
+    [],
+  );
+});
+
 it("flags prose in a script other than Latin", () => {
   assert.deepEqual(
     lines("Этот модуль читает конфигурацию из файла, который вы передаёте.\n"),
