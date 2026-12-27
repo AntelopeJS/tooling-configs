@@ -63,6 +63,8 @@ export interface Annotation {
 export interface PullRequest {
   number: number;
   title: string;
+  /** The description, empty when the pull request has none. */
+  body: string;
   author: string;
   createdAt: number;
   url: string;
@@ -184,6 +186,7 @@ export function pullRequest(value: JsonValue): PullRequest {
   return {
     number: num(source, "number"),
     title: str(source, "title"),
+    body: optStr(source, "body") ?? "",
     author: optStr(child(source, "user"), "login") ?? "",
     createdAt: time(source, "created_at"),
     url: str(source, "html_url"),

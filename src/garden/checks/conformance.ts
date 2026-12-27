@@ -207,7 +207,7 @@ async function toolingVersion(
   const fresh = (await context.openPulls(repo)).some(
     (pull) =>
       pull.author === "renovate[bot]" &&
-      /tooling-configs/.test(pull.title) &&
+      [pull.title, pull.body].some((text) => text.includes(TOOLING_PACKAGE)) &&
       now - pull.createdAt < 7 * DAY,
   );
   return fresh
