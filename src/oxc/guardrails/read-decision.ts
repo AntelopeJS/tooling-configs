@@ -289,6 +289,60 @@ function exited(exit: ESTree.Node): ESTree.Node | null {
   return null;
 }
 
+/** Whether `read`, a node in `arm` of `fork`, and `site` sit in arms of `fork` that one pass never both runs: opposite arms of an `if` or `?:`, or a `switch` case that exits before the site's case. */
+function splits(
+  fork: ESTree.Node,
+  arm: ESTree.Node,
+  site: ESTree.Node,
+): boolean {
+  if (fork.type === "IfStatement" || fork.type === "ConditionalExpression")
+    return (
+      (arm === fork.consequent && within(fork.alternate, site)) ||
+      (arm === fork.alternate && within(fork.consequent, site))
+    );
+  return (
+    fork.type === "SwitchStatement" &&
+    arm.type === "SwitchCase" &&
+    leaves(arm.consequent.at(-1) ?? null, site)
+  );
+}
+
+/** Whether a loop of the same function holds `node`, so a later pass can run what an earlier one skipped. */
+function repeats(node: ESTree.Node): boolean {
+  let current: ESTree.Node | null = node.parent;
+  while (current !== null && !isFunction(current)) {
+    if (isLoop(current)) return true;
+    current = current.parent;
+  }
+  return false;
+}
+
+/**
+ * Whether `site`, which follows `read` in the same function, never runs after it in one call:
+ * the read is inside a `return` that `site` is outside of and no `try` around that `return` holds `site`,
+ * or the two sit in arms of an `if`, a `?:` or a `switch` that no loop of the function repeats.
+ */
+export function excludes(read: ESTree.Node, site: ESTree.Node): boolean {
+  let child: ESTree.Node = read;
+  let parent: ESTree.Node | null = child.parent;
+  while (parent !== null && !within(parent, site)) {
+    if (parent.type === "ReturnStatement") return !isTriedAround(parent, site);
+    child = parent;
+    parent = child.parent;
+  }
+  return parent !== null && splits(parent, child, site) && !repeats(parent);
+}
+
+/** Whether a `try` of the same function around `exit` holds `site` in its `catch` or `finally`. */
+function isTriedAround(exit: ESTree.Node, site: ESTree.Node): boolean {
+  let current: ESTree.Node | null = exit.parent;
+  while (current !== null && !isFunction(current)) {
+    if (current.type === "TryStatement" && within(current, site)) return true;
+    current = current.parent;
+  }
+  return false;
+}
+
 function leaves(branch: ESTree.Node | null, site: ESTree.Node): boolean {
   const exit = lastStatement(branch);
   return exit !== null && within(exited(exit), site);
