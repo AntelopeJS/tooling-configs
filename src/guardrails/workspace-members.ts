@@ -2,16 +2,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type ts from "typescript";
 import {
-  isAlias,
-  isMap,
-  isNode,
-  isScalar,
-  isSeq,
-  parseDocument,
-  type Document,
-  type Node,
-} from "yaml";
-
+  CATALOG,
+  resolvedRange,
+  workspaceCatalogs,
+  type Catalogs,
+} from "./catalogs.ts";
 import { workspaceDirectories } from "./docs-compat.ts";
 import {
   parseManifest,
@@ -182,7 +177,10 @@ function optionFlags(
   return unsupported.length ? { unsupported } : { flags };
 }
 
-/** `text` without `property`, its separating comma and the line it sat on. */
+/** What may follow a property on its line when the whole line goes with it: its comma and a trailing comment. */
+const LINE_TAIL = /^\s*,?\s*(?:\/\/.*|\/\*.*?\*\/)?\s*$/u;
+
+/** `text` without `property`, its separating comma and the line it sat on. The last property takes its own line, with its comma and trailing comment, and leaves the comment of the line above in place. */
 function withoutProperty(
   text: string,
   config: ts.ObjectLiteralExpression,
@@ -196,8 +194,26 @@ function withoutProperty(
     return (
       text.slice(0, property.getFullStart()) + text.slice(next.getFullStart())
     );
-  if (previous) return text.slice(0, previous.end) + text.slice(property.end);
-  return text.slice(0, config.getStart()) + "{}" + text.slice(config.end);
+  if (previous) {
+    const lineStart =
+      text.lastIndexOf("\n", (property.name ?? property).end) + 1;
+    if (lineStart <= previous.end)
+      return text.slice(0, previous.end) + text.slice(property.end);
+    const lineEnd = text.indexOf("\n", property.end);
+    const end = lineEnd === -1 ? text.length : lineEnd + 1;
+    const rest = text.slice(property.end, end);
+    const between = text
+      .slice(previous.end, lineStart)
+      .replace(/^(\s*(?:\/\*[\s\S]*?\*\/\s*)*),/u, "$1");
+    return (
+      text.slice(0, previous.end) +
+      between +
+      text.slice(LINE_TAIL.test(rest) ? end : property.end)
+    );
+  }
+  return (
+    text.slice(0, config.properties.pos - 1) + "{}" + text.slice(config.end)
+  );
 }
 
 type ConfigMove =
@@ -250,108 +266,6 @@ const ALIGNED_TOOLS = [
   "knip",
   "lefthook",
 ] as const;
-
-const CATALOG = "catalog:";
-
-/** Each catalog the workspace declares, by name, with the range it gives each package; `catalog` is the one named `default`. */
-type Catalogs = Map<string, Map<string, string>>;
-
-/** The scalar keys of the mapping `node` holds, each with its value node, following YAML aliases and `<<` merge keys; a key the mapping sets itself comes after the merged one it overrides. */
-function mapPairs(
-  document: Document,
-  node: Node | null,
-  seen: ReadonlySet<Node> = new Set(),
-): [string, unknown][] {
-  const map = isAlias(node) ? node.resolve(document) : node;
-  if (!isMap(map) || seen.has(map)) return [];
-  const within = new Set([...seen, map]);
-  const merged: [string, unknown][] = [];
-  const own: [string, unknown][] = [];
-  for (const { key, value } of map.items) {
-    if (!isScalar(key)) continue;
-    if (key.value !== "<<") {
-      own.push([
-        String(key.value),
-        isAlias(value) ? value.resolve(document) : value,
-      ]);
-      continue;
-    }
-    const merge = isAlias(value) ? value.resolve(document) : value;
-    const sources = isSeq(merge) ? [...merge.items].reverse() : [merge];
-    for (const source of sources)
-      if (isNode(source)) merged.push(...mapPairs(document, source, within));
-  }
-  return [...merged, ...own];
-}
-
-/** The scalar keys of the mapping at `path`, each with its value node. */
-function mapEntries(document: Document, path: string[]): [string, unknown][] {
-  let pairs = mapPairs(document, document.contents);
-  for (const key of path) {
-    const value = new Map(pairs).get(key);
-    pairs = isNode(value) ? mapPairs(document, value) : [];
-  }
-  return pairs;
-}
-
-/** The package names of the catalog at `path`, each with its range. */
-function catalogEntries(
-  document: Document,
-  path: string[],
-): [string, string][] {
-  return mapEntries(document, path).flatMap(([name, value]) =>
-    isScalar(value) ? [[name, String(value.value)]] : [],
-  );
-}
-
-/** The document that declares the workspace's catalogs and the paths in it that hold `catalog` and `catalogs`: pnpm's `pnpm-workspace.yaml`, else Bun's root package.json, under `workspaces` or at its top level. */
-interface CatalogSource {
-  document: Document;
-  prefixes: string[][];
-}
-
-function catalogSource(root: string): CatalogSource {
-  const pnpm = join(root, "pnpm-workspace.yaml");
-  if (existsSync(pnpm))
-    return {
-      document: parseDocument(readFileSync(pnpm, "utf8")),
-      prefixes: [[]],
-    };
-  return {
-    document: parseDocument(readFileSync(join(root, "package.json"), "utf8")),
-    prefixes: [["workspaces"], []],
-  };
-}
-
-function workspaceCatalogs(root: string): Catalogs {
-  const { document, prefixes } = catalogSource(root);
-  const catalogs: Catalogs = new Map();
-  const add = (name: string, path: string[]) =>
-    catalogs.set(
-      name,
-      new Map([
-        ...(catalogs.get(name) ?? []),
-        ...catalogEntries(document, path),
-      ]),
-    );
-  for (const prefix of prefixes) {
-    add("default", [...prefix, "catalog"]);
-    for (const [name] of mapEntries(document, [...prefix, "catalogs"]))
-      add(name, [...prefix, "catalogs", name]);
-  }
-  return catalogs;
-}
-
-/** The range `spec` installs `name` at: `spec` itself, its catalog entry for a `catalog:` spec, or undefined for another protocol or a path. */
-function resolvedRange(
-  catalogs: Catalogs,
-  name: string,
-  spec: string,
-): string | undefined {
-  if (spec.startsWith(CATALOG))
-    return catalogs.get(spec.slice(CATALOG.length) || "default")?.get(name);
-  return /[:/]/.test(spec) ? undefined : spec;
-}
 
 /** A pack tool's spec at the root, which a member copies, and the range it resolves to. */
 interface RootSpec {

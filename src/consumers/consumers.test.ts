@@ -109,7 +109,7 @@ test("reportLines of a registry run names each drifting repo with its indented o
       "  range",
       "c: registry drift",
       "  peer",
-      "2 of 3 repos drift from the registry: b, c. Run antelopejs-sync in each.",
+      "2 of 3 repos drift from the registry: b, c. In each, antelopejs-sync moves the dependency ranges it can, and each other step prints its own fix above.",
     ],
   );
 });
@@ -172,7 +172,9 @@ for (const { machine, ghLogin, ghToken, ghOffline, password } of [
         ghToken,
         ghOffline,
       });
-      await checkConsumers(["alpha"], dir, "unused.tgz", "registry", 1);
+      await checkConsumers(["alpha"], dir, "unused.tgz", "registry", {
+        concurrency: 1,
+      });
       assert.deepEqual(
         { ghRunsAtMostOne: ghCalls() <= 1, passwords: seen.passwords },
         { ghRunsAtMostOne: true, passwords: [password] },
@@ -195,7 +197,7 @@ test(
       dir,
       "unused.tgz",
       "registry",
-      2,
+      { concurrency: 2 },
     );
     assert.deepEqual(
       { checked: verdicts.length, maxActive: seen.maxActive },

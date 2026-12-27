@@ -40,3 +40,37 @@ test("api-diff reports missing artifacts and load failures as execution errors",
     assert.doesNotMatch(result.stdout, /Runtime API: differences/);
   }
 });
+
+test("api-diff reports what a failed build printed to stdout and passes a build that prints over 1 MiB, where a build run with execFileSync shows only the command and fails with ENOBUFS", (t) => {
+  const root = apiRepo(t);
+  put(root, "src/index.ts", "export const value = 1;\n");
+  const manifest = (build: string) =>
+    JSON.stringify({
+      name: "public-api",
+      type: "module",
+      scripts: { build },
+      main: "dist/index.js",
+    });
+  put(
+    root,
+    "package.json",
+    manifest(
+      "node -e \"console.log('src/index.ts(1,1): error TS2322: broken'); process.exit(2)\"",
+    ),
+  );
+  commit(root);
+  const failed = bin(root, "api-diff", ["HEAD"]);
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stdout, /Execution error:[^]*error TS2322: broken/u);
+  put(
+    root,
+    "package.json",
+    manifest(
+      `node -e "process.stdout.write('x'.repeat(2 * 1024 * 1024))" && ${API_BUILD_SCRIPT}`,
+    ),
+  );
+  commit(root);
+  const loud = bin(root, "api-diff", ["HEAD"]);
+  assert.equal(loud.status, 0, loud.stdout + loud.stderr);
+  assert.doesNotMatch(loud.stdout, /Execution error/u);
+});

@@ -5,6 +5,9 @@ const ENGLISH = new Set(
   ),
 );
 
+/** Words English prose writes that other languages use as function words: "do", "OS", the "o" of "I/O" and the "e" of "e.g.". */
+const ENGLISH_TOKENS = new Set(["do", "os", "o", "e"]);
+
 /** Function words of other Latin-script languages. A word English also uses is left out, so one English sentence never scores as foreign. */
 const FOREIGN = Object.values({
   fr: "le la les des du de un une et est sont pour dans que qui sur avec pas ce cette il elle vous nous au aux ou par plus mais ne se sa ses leur leurs nos votre vos ont fait être",
@@ -12,7 +15,14 @@ const FOREIGN = Object.values({
   de: "der die das den dem des und ist sind für mit von zu nicht ein eine einen auf im auch wie aber oder wenn werden wird dass sich nur kann sie wir ihr",
   it: "il lo gli le di del della dei delle un uno una e è sono per con che non si su come più ma questo questa quando dove anche sia nel nella",
   pt: "o os as do da dos das um uma e é são para com que não em se por mais mas seu sua este esta como quando onde também está você",
-}).map((list) => new Set(list.split(" ").filter((word) => !ENGLISH.has(word))));
+}).map(
+  (list) =>
+    new Set(
+      list
+        .split(" ")
+        .filter((word) => !ENGLISH.has(word) && !ENGLISH_TOKENS.has(word)),
+    ),
+);
 
 const MINIMUM_WORDS = 5;
 /** Distinct foreign function words a paragraph needs before it counts as foreign. */

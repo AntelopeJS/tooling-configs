@@ -178,3 +178,29 @@ it("accepts the manifest text or the range pnpm pack writes for a workspace: spe
     assert.equal(run(spec, supported).length, 1, `${spec} vs ${supported}`);
   }
 });
+
+it("reads the pnpm workspace packages from a list at column 0 and from a flow list, where a line parser that wants indented items finds none", (t) => {
+  for (const workspace of [
+    'packages:\n- "packages/*"\n',
+    'packages: ["packages/*"]\n',
+  ]) {
+    const { root } = fixture(t, {
+      "pnpm-workspace.yaml": workspace,
+      "package.json": JSON.stringify({ name: "root", private: true }),
+      "packages/a/package.json": JSON.stringify({
+        name: "@antelopejs/a",
+        version: "1.2.0",
+      }),
+      "packages/b/package.json": JSON.stringify({
+        name: "@antelopejs/b",
+        dependencies: { "@antelopejs/a": "workspace:^" },
+      }),
+      "packages/b/README.md": `# B\n\n${block(["@antelopejs/a", "^1.2.0"])}`,
+    });
+    assert.deepEqual(
+      checkDocs({ root, files: ["packages/b/README.md"] }).failures,
+      [],
+      workspace,
+    );
+  }
+});

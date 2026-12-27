@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -233,4 +235,52 @@ it("exposes actionable CLI exit codes for newline-separated action inputs", (t) 
   const failure = run();
   assert.equal(failure.status, 1);
   assert.match(failure.stderr, /broken local link missing.md/);
+});
+
+it("runs the CLI through a symlinked path, where comparing argv[1] with the module URL does nothing and exits 0", (t) => {
+  const { root } = fixture(t, { "README.md": "[broken](missing.md)" });
+  symlinkSync(
+    fileURLToPath(new URL(".", import.meta.url)),
+    join(root, "action"),
+    "dir",
+  );
+  const run = spawnSync(
+    process.execPath,
+    [join(root, "action/check.mjs"), "README.md"],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /broken local link missing.md/);
+});
+
+it("reports a missing docs-compat manifest and docs-api entry against their page and checks the other pages, where a read that throws aborts the run", (t) => {
+  const { root } = fixture(t, {
+    "docs/compat.md": `<!-- docs-compat: ./gone.json#dependencies -->
+
+| Package | Range |
+| --- | --- |
+| a | ^1.0.0 |
+`,
+    "docs/api.md": "<!-- docs-api: ./gone.ts -->\n\n## `x`\n",
+    "docs/link.md": "[broken](gone.md)\n",
+  });
+  const { failures } = checkDocs({ root, files: ["docs"] });
+  assert.deepEqual(
+    failures.map((failure) =>
+      failure.replace(root, "").split(": ")[0].replaceAll("\\", "/"),
+    ),
+    ["/docs/api.md", "/docs/compat.md", "/docs/link.md"],
+  );
+  assert.match(failures[0], /docs-api entry \.\/gone\.ts: ENOENT/);
+  assert.match(failures[1], /docs-compat cannot read \.\/gone\.json: ENOENT/);
+});
+
+it("skips node_modules inside a selected folder, where a walk that enters every folder checks installed packages", (t) => {
+  const { root } = fixture(t, {
+    "docs/page.md": "# Page\n",
+    "docs/node_modules/left/README.md": "[changelog](CHANGELOG.md)\n",
+  });
+  const result = checkDocs({ root, files: ["docs"] });
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.files, 1);
 });

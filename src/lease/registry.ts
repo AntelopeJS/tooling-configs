@@ -166,13 +166,18 @@ export function probeGit(worktree: string, fs: GitProbeFs = NODE_FS): GitProbe {
 /**
  * The worktree containing `cwd`, by the real path of `git rev-parse --show-toplevel`. The native
  * real path expands a Windows 8.3 short name such as `RUNNER~1`, so the id does not depend on how
- * the caller spelled the directory.
+ * the caller spelled the directory. Git runs without `GIT_DIR` and `GIT_WORK_TREE`, which a git hook
+ * sets and which would make it answer the current directory as the top.
  */
 export function locateWorktree(cwd: string): Worktree {
+  const env = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_WORK_TREE;
   let top: string;
   try {
     top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
       cwd,
+      env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
@@ -353,6 +358,12 @@ function orphanedOwn(observed: Observed, worktree: Worktree): Error {
   );
 }
 
+/** Creates the `mongo`, `logs` and `tmp` folders of the lease at `dir`, which a `down` that stopped part way may have removed. */
+function makeLeaseFolders(dir: string): void {
+  for (const sub of ["mongo", "logs", "tmp"])
+    mkdirSync(join(dir, sub), { recursive: true });
+}
+
 function reuse(
   observed: Observed,
   worktree: Worktree,
@@ -364,6 +375,7 @@ function reuse(
   )
     throw orphanedOwn(observed, worktree);
   const { dir } = observed.entry;
+  makeLeaseFolders(dir);
   const current = observed.entry.parsed.record;
   const record = current.mongo === mongo ? current : { ...current, mongo };
   if (record !== current) writeRecord(dir, record);
@@ -393,8 +405,7 @@ export function openLease(
     );
     const ports = await chooseBlock(worktree.id, taken, bindable);
     const dir = join(home, worktree.id);
-    for (const sub of ["mongo", "logs", "tmp"])
-      mkdirSync(join(dir, sub), { recursive: true });
+    makeLeaseFolders(dir);
     const record: LeaseRecord = {
       version: 1,
       id: worktree.id,

@@ -212,3 +212,68 @@ test("api-diff prints a declaration changed in several entries once, naming its 
   assert.match(removed.stdout, /^-export interface Zed \{$/mu);
   assert.doesNotMatch(removed.stdout, /^@@ .*\/\/ In/mu);
 });
+
+test("api-diff leaves out a wildcard file that a null export key hides, in both halves, where an implementation that ignores null keys compares it", (t) => {
+  const root = apiRepo(t);
+  const manifest = (exports: Record<string, string | null>) =>
+    JSON.stringify({
+      name: "public-api",
+      type: "module",
+      scripts: {
+        build: "tsc --noEmit false --composite false --declarationMap false",
+      },
+      exports,
+    });
+  put(root, "package.json", manifest({ "./*": "./dist/*.js" }));
+  put(root, "src/a.ts", "export const a = 1;\n");
+  put(root, "src/internal/b.ts", "export const b = 1;\n");
+  commit(root);
+  execFileSync("git", ["tag", "base"], { cwd: root });
+  put(
+    root,
+    "package.json",
+    manifest({ "./*": "./dist/*.js", "./internal/*": null }),
+  );
+  commit(root);
+  const hidden = bin(root, "api-diff", ["base"]);
+  assert.equal(hidden.status, 1, hidden.stdout + hidden.stderr);
+  assert.match(
+    hidden.stdout,
+    /^-\/\/ {3}_root\/exports\/subpath\/internal%2Fb\.d\.ts$/mu,
+  );
+  execFileSync("git", ["tag", "-f", "base"], { cwd: root });
+  put(root, "src/internal/b.ts", 'export const b = "changed";\n');
+  commit(root);
+  const changed = bin(root, "api-diff", ["base"]);
+  assert.equal(changed.status, 0, changed.stdout + changed.stderr);
+  assert.match(changed.stdout, /^API: 1 packages, 1 entries unchanged/mu);
+  assert.match(
+    changed.stdout,
+    /^Runtime API: 1 packages, 1 entries unchanged/mu,
+  );
+});
+
+test("api-diff loads a main without an extension the way Node resolves it, where a runtime half that takes the path as written reports a missing entry", (t) => {
+  const root = apiRepo(t);
+  put(
+    root,
+    "package.json",
+    JSON.stringify({
+      name: "public-api",
+      type: "module",
+      scripts: {
+        build: "tsc --noEmit false --composite false --declarationMap false",
+      },
+      main: "dist/index",
+      types: "dist/index.d.ts",
+    }),
+  );
+  put(root, "src/index.ts", "export const value = 1;\n");
+  commit(root);
+  const result = bin(root, "api-diff", ["HEAD"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(
+    result.stdout,
+    /^Runtime API: 1 packages, 1 entries unchanged/mu,
+  );
+});

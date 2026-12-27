@@ -4,6 +4,7 @@ import {
   child,
   children,
   flag,
+  num,
   object,
   optChild,
   optStr,
@@ -16,6 +17,8 @@ import {
 const FILES_PER_QUERY = 50;
 /** Branches one {@link branchesQuery} reads. */
 const BRANCHES_PER_QUERY = 40;
+/** Repositories one {@link renovateQuery} searches. */
+const SEARCHES_PER_QUERY = 50;
 
 /** When the newest commit of a ref that touched a path was committed. */
 const LAST_CHANGE = `query GardenLastChange($owner: String!, $name: String!, $ref: String!, $path: String!) {
@@ -46,6 +49,18 @@ function filesQuery(count: number): string {
   repository(owner: $owner, name: $name) {
     ${fields.join("\n    ")}
   }
+}`;
+}
+
+/** Runs `count` searches: the alias `r<i>` counts the issues and pull requests the search `$q<i>` finds. */
+function renovateQuery(count: number): string {
+  const variables = indexes(count).map((index) => `$q${index}: String!`);
+  const fields = indexes(count).map(
+    (index) =>
+      `r${index}: search(type: ISSUE, query: $q${index}, first: 1) { issueCount }`,
+  );
+  return `query GardenRenovate(${variables.join(", ")}) {
+  ${fields.join("\n  ")}
 }`;
 }
 
@@ -134,6 +149,35 @@ export async function blobTexts(
     }
   }
   return texts;
+}
+
+/**
+ * The names among `names`, repositories of `owner`, that hold an issue or pull request authored by the Renovate app,
+ * one search a repository and 50 searches a query, so no repository falls past the 1,000 results of one search.
+ */
+export async function renovatingRepos(
+  graphql: Graphql,
+  owner: string,
+  names: readonly string[],
+): Promise<Set<string>> {
+  const active = new Set<string>();
+  for (const chunk of chunks(names, SEARCHES_PER_QUERY)) {
+    const answer = object(
+      await graphql(
+        renovateQuery(chunk.length),
+        Object.fromEntries(
+          chunk.map((name, index) => [
+            `q${index}`,
+            `repo:${owner}/${name} author:app/renovate`,
+          ]),
+        ),
+      ),
+      "renovate query",
+    );
+    for (const [index, name] of chunk.entries())
+      if (num(child(answer, `r${index}`), "issueCount") > 0) active.add(name);
+  }
+  return active;
 }
 
 /** What each branch needs past the keep rules, in the order of `branches`, 40 branches a query. */

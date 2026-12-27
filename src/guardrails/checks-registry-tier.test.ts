@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { CHECK_STEPS, REGISTRY_STEPS } from "./checks.ts";
+import { freePort } from "./helpers/free-port.ts";
+import { stubRegistry, useRegistry } from "./helpers/registry.ts";
+import { writeTool } from "./helpers/shell.ts";
+import { publishedVersion } from "./registry.ts";
 import {
   bin,
+  binAsync,
   commit,
   put,
   read,
@@ -99,4 +108,59 @@ test("a registry run counts a registry step named in ANTELOPEJS_CHECKS_SKIP as s
     report(result.stdout),
     "Checks: 0 passed, 0 failed, 1 skipped.\n",
   );
+});
+
+const UNPUBLISHED = "@antelopejs/registry-tier-stub";
+
+test("a packument read retries a 503, where a read that gives up on the first 5xx reports the package as unreadable", async (t) => {
+  let requests = 0;
+  const server = createServer((_request, response) => {
+    requests++;
+    if (requests === 1) response.writeHead(503).end();
+    else
+      response.end(
+        JSON.stringify({ "dist-tags": { latest: "1.2.3" }, versions: {} }),
+      );
+  });
+  const port = await freePort();
+  await new Promise<void>((resolve) =>
+    server.listen(port, "127.0.0.1", resolve),
+  );
+  t.after(() => server.close());
+  useRegistry(t, `http://127.0.0.1:${port}/`);
+  assert.equal(await publishedVersion(UNPUBLISHED), "1.2.3");
+  assert.equal(requests, 2);
+});
+
+test("a registry run reads the registry pnpm config gives when no npm_config_registry is set, as under pnpm exec, where a lookup of the environment alone reads npmjs", async (t) => {
+  const url = await stubRegistry(t, { [UNPUBLISHED]: "1.3.1" });
+  const tools = mkdtempSync(join(tmpdir(), "antelope-pnpm-"));
+  t.after(() => rmSync(tools, { recursive: true, force: true }));
+  writeTool(
+    tools,
+    "pnpm",
+    `if (process.argv.slice(2).join(" ") === "config get registry") console.log(${JSON.stringify(url)});\nelse process.exit(1);`,
+  );
+  const root = testRepo(t);
+  put(
+    root,
+    "package.json",
+    JSON.stringify({ name: "@antelopejs/brevo", version: "0.0.9" }),
+  );
+  put(
+    root,
+    "README.md",
+    `\`\`\`ts\nsource: { type: "package", package: "${UNPUBLISHED}", version: "~1.3.0" }\n\`\`\`\n`,
+  );
+  const result = await binAsync(
+    root,
+    "checks",
+    ["--registry", "--no-services"],
+    {
+      npm_config_registry: undefined,
+      NPM_CONFIG_REGISTRY: undefined,
+      PATH: `${tools}${delimiter}${process.env.PATH ?? ""}`,
+    },
+  );
+  assert.equal(result.status, 0, result.stdout);
 });

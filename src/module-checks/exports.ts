@@ -6,14 +6,15 @@ import { parseManifest, type ExportTarget } from "../guardrails/package.ts";
 import { runCommand } from "../guardrails/run-command.ts";
 import { isText } from "../oxc/guardrails/self-package.ts";
 
-/** Whether `text` is `pattern`, whose one `*` stands for any text, as in an `exports` map. */
+/** Whether `text` is `pattern`, whose every `*` stands for the same non-empty text, as Node fills an `exports` map. */
 function matchesPattern(text: string, pattern: string): boolean {
-  const [prefix = "", suffix] = pattern.split("*");
-  return suffix === undefined
-    ? text === pattern
-    : text.length > prefix.length + suffix.length &&
-        text.startsWith(prefix) &&
-        text.endsWith(suffix);
+  if (!pattern.includes("*")) return text === pattern;
+  const [first = "", ...rest] = pattern
+    .split("*")
+    .map((part) => part.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`));
+  return new RegExp(`^${first}(.+)${rest.join(String.raw`\1`)}$`, "su").test(
+    text,
+  );
 }
 
 /** Every file a conditional export names, under any condition. */
@@ -103,7 +104,11 @@ function loadError(directory: string, specifier: string): string | undefined {
   }
 }
 
-/** Compares the `exports` map of the built package at `directory` with its `dist` and the files npm publishes, and returns each mismatch. A subpath mapped to `null` is hidden on purpose. */
+/**
+ * Compares the `exports` map of the built package at `directory` with its `dist` and the files npm publishes, and returns each
+ * mismatch. A subpath mapped to `null` is hidden on purpose. A directory index needs an entry of its own name unless a
+ * literal entry names it or a pattern whose target ends in `/index.js` matches it.
+ */
 export async function checkExports(directory: string): Promise<string[]> {
   const { name = "", exports } = parseManifest(
     readFileSync(join(directory, "package.json"), "utf8"),
@@ -120,9 +125,18 @@ export async function checkExports(directory: string): Promise<string[]> {
   const targets = entries.flatMap(([, target]) => filesOf(target));
   const isHidden = (subpath: string): boolean =>
     hidden.some((pattern) => matchesPattern(subpath, pattern));
+  const indexTargets = entries.flatMap(([key, target]) =>
+    filesOf(target).filter(
+      (file) => !key.includes("*") || file.endsWith("/index.js"),
+    ),
+  );
 
   const missingIndexes = modules
-    .filter((module) => module.endsWith("/index.js"))
+    .filter(
+      (module) =>
+        module.endsWith("/index.js") &&
+        !indexTargets.some((file) => matchesPattern(module, file)),
+    )
     .map(subpathOf)
     .filter(
       (subpath) =>

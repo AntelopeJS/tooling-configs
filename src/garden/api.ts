@@ -59,6 +59,7 @@ export interface GardenApi {
   bytes(path: string): Promise<Uint8Array>;
   send(method: WriteMethod, path: string, body?: JsonValue): Promise<void>;
   npm(name: string): Promise<JsonValue | undefined>;
+  /** The size a `HEAD` of `url` announces, undefined without a `content-length`; throws {@link ApiError} for an error status. */
   contentLength(url: string): Promise<number | undefined>;
   registryDiffers(files: RegistryFile[]): Promise<boolean>;
   now(): Date;
@@ -305,10 +306,13 @@ export function createApi(token: string): GardenApi {
     },
     async contentLength(url) {
       const response = await fetch(url, { method: "HEAD" });
+      if (!response.ok)
+        throw new ApiError(
+          response.status,
+          `HEAD ${url}: HTTP ${response.status}`,
+        );
       const length = response.headers.get("content-length");
-      return response.ok && length !== null && isString(length)
-        ? Number(length)
-        : undefined;
+      return length !== null && isString(length) ? Number(length) : undefined;
     },
     async registryDiffers(files) {
       return registryCheck(files);

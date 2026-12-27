@@ -19,8 +19,8 @@ interface ReleasePackage {
   directory: string;
   /** The shared workflow that publishes it: `public` to npmjs, `private` to the AntelopeJS registry. */
   registry: "public" | "private";
-  /** The `install-core` the caller set, kept as written; absent leaves the shared workflow's default. */
-  installCore?: boolean;
+  /** The `install-core` the caller set, a boolean or an expression, kept as written; absent leaves the shared workflow's default. */
+  installCore?: string;
 }
 
 /** The release callers sync found in the repository's workflows: the packages, and the files and inputs the canonical caller drops. */
@@ -179,7 +179,13 @@ function readCallers(file: string, text: string, found: ReleaseCallers): void {
     const directory = isScalar(directoryNode)
       ? String(directoryNode.value)
       : undefined;
-    const installCore = isMap(inputs) ? inputs.get("install-core") : undefined;
+    const installNode = isMap(inputs)
+      ? inputs.get("install-core", true)
+      : undefined;
+    const installCore =
+      isScalar(installNode) && installNode.range
+        ? text.slice(installNode.range[0], installNode.range[1])
+        : undefined;
     const directories = directoriesOf(root, directory);
     if (!directories.length)
       found.errors.push(
@@ -187,8 +193,7 @@ function readCallers(file: string, text: string, found: ReleaseCallers): void {
       );
     for (const path of directories) {
       const release: ReleasePackage = { directory: path, registry };
-      if (installCore === true || installCore === false)
-        release.installCore = installCore;
+      if (installCore !== undefined) release.installCore = installCore;
       addPackage(found, release, file);
     }
   }
@@ -214,11 +219,21 @@ function releaseCallers(root: string): ReleaseCallers {
   return found;
 }
 
-function jobId(release: ReleasePackage, several: boolean): string {
-  if (!several) return "release";
-  return release.directory === "."
-    ? "release-root"
-    : `release-${release.directory.replaceAll("/", "-")}`;
+/** The job id of each package directory among several: `release-` and the directory with each character GitHub refuses in an id replaced by `-`, a number added to one another package already took. */
+function jobIds(packages: readonly ReleasePackage[]): Map<string, string> {
+  const ids = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const { directory } of packages) {
+    const base =
+      directory === "."
+        ? "release-root"
+        : `release-${directory.replace(/[^\w-]/g, "-")}`;
+    let id = base;
+    for (let suffix = 2; taken.has(id); suffix++) id = `${base}-${suffix}`;
+    taken.add(id);
+    ids.set(directory, id);
+  }
+  return ids;
 }
 
 /** The condition under which a dispatch runs the job of `directory`: a release-train dispatch for it, which leaves `package-directory` out for the root package, or a preview dispatch that names no package. */
@@ -292,12 +307,16 @@ function siblingCycle(
 }
 
 /** The `needs` and `if` of a job among several: it waits for the siblings it depends on, and runs when none of them failed, so a skipped sibling leaves it free. */
-function gate(release: ReleasePackage, siblings: ReleasePackage[]): string[] {
+function gate(
+  release: ReleasePackage,
+  siblings: ReleasePackage[],
+  ids: ReadonlyMap<string, string>,
+): string[] {
   const condition = `github.event_name != 'workflow_dispatch' || ${dispatched(release.directory)}`;
   if (!siblings.length) return [`    if: ${condition}`];
   return [
     "    needs:",
-    ...siblings.map((sibling) => `      - ${jobId(sibling, true)}`),
+    ...siblings.map((sibling) => `      - ${ids.get(sibling.directory)}`),
     `    if: \${{ !failure() && !cancelled() && (${condition}) }}`,
   ];
 }
@@ -305,12 +324,13 @@ function gate(release: ReleasePackage, siblings: ReleasePackage[]): string[] {
 function releaseJob(
   release: ReleasePackage,
   siblings: ReleasePackage[] | undefined,
+  ids: ReadonlyMap<string, string>,
 ): string {
   const several = siblings !== undefined;
   const nested = release.directory !== ".";
   const lines = [
-    `  ${jobId(release, several)}:`,
-    ...(several ? gate(release, siblings) : []),
+    `  ${several ? ids.get(release.directory) : "release"}:`,
+    ...(several ? gate(release, siblings, ids) : []),
     `    uses: ${sharedWorkflow(`release-npm-${release.registry}.yml`)}`,
     "    with:",
     "      release-version: ${{ inputs.release-version }}",
@@ -351,6 +371,7 @@ function releaseCaller(
   siblings: Map<string, ReleasePackage[]>,
 ): string {
   const several = packages.length > 1;
+  const ids = jobIds(packages);
   const nested = packages.some(({ directory }) => directory !== ".");
   const directoryInput = nested
     ? `      package-directory:
@@ -392,7 +413,7 @@ permissions:
   contents: write
 ${idToken}
 jobs:
-${packages.map((release) => releaseJob(release, several ? (siblings.get(release.directory) ?? []) : undefined)).join("\n")}`;
+${packages.map((release) => releaseJob(release, several ? (siblings.get(release.directory) ?? []) : undefined, ids)).join("\n")}`;
 }
 
 /**
@@ -400,7 +421,7 @@ ${packages.map((release) => releaseJob(release, several ? (siblings.get(release.
  * dispatches release.yml only, reaches each package, and npm trusted publishing sees one calling workflow file. Each
  * other workflow file that held a release caller is removed. Inputs the shared workflows no longer take (`channel`,
  * `services-compose-file`) and jobs besides the callers, such as a metadata `validate` job, are dropped and named in
- * a note. A repository with no release caller publishes nothing, and nothing is written.
+ * a note. A release.yml of the repository's own, with no release caller, is an error. A repository with no release caller publishes nothing, and nothing is written.
  */
 export function releaseArtifacts(root: string): PlannedArtifact[] {
   const found = releaseCallers(root);
@@ -411,6 +432,14 @@ export function releaseArtifacts(root: string): PlannedArtifact[] {
       message,
     }));
   if (!found.packages.length) return [];
+  if (!found.files.has(RELEASE_PATH) && existsSync(join(root, RELEASE_PATH)))
+    return [
+      {
+        kind: "error",
+        path: RELEASE_PATH,
+        message: `${RELEASE_PATH} holds no release caller, and sync moves the release caller of ${[...found.files.keys()].join(" and ")} into that file, the only workflow the release train dispatches. Rename ${RELEASE_PATH}, then rerun antelopejs-sync.`,
+      },
+    ];
   const siblings = siblingsOf(root, found.packages);
   const cycle = siblingCycle(siblings);
   if (cycle)

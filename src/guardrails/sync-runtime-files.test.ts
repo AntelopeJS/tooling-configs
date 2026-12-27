@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -57,12 +57,23 @@ test("a project template that tracks .mcp.json and ignores .codex/config.toml ge
   assert.doesNotMatch(check.stdout, /\.gitignore/);
 });
 
+test("--check and plain sync say nothing of antelope-lock/ in a committed project no run has written it in, not even once a removed module left the folder empty, where a check that asks only whether the folder is tracked fails every scaffold at its first commit", (t) => {
+  const root = projectTemplate(t);
+  for (const state of ["absent", "empty"]) {
+    if (state === "empty") mkdirSync(join(root, "antelope-lock"));
+    const check = bin(root, "sync", [...TEMPLATE, "--check"]);
+    assert.equal(check.status, 0, `${state}: ${check.stdout}${check.stderr}`);
+    const plain = bin(root, "sync", TEMPLATE);
+    assert.doesNotMatch(plain.stdout, /antelope-lock/, state);
+  }
+});
+
 test("--check fails a project template whose antelope-lock/ is neither tracked nor ignored, and passes once it is committed, where a check that reads only the two agent files lets a first boot leave antelope-lock/ untracked", (t) => {
   const root = projectTemplate(t);
+  put(root, "antelope-lock/lock.json", "{}\n");
   const failing = bin(root, "sync", [...TEMPLATE, "--check"]);
   assert.equal(failing.status, 1);
   assert.equal(failing.stderr, `${LOCK_MESSAGE}\n`);
-  put(root, "antelope-lock/lock.json", "{}\n");
   commit(root);
   const passing = bin(root, "sync", [...TEMPLATE, "--check"]);
   assert.equal(passing.status, 0, passing.stdout + passing.stderr);
@@ -83,6 +94,7 @@ test("--check passes a freshly scaffolded project with antelope-lock/ and no com
 test("--check passes a project template that ignores antelope-lock/, where a check that demands the lock be tracked fails a repository that chose to ignore it", (t) => {
   const root = projectTemplate(t);
   put(root, ".gitignore", `${read(root, ".gitignore")}antelope-lock/\n`);
+  put(root, "antelope-lock/lock.json", "{}\n");
   commit(root);
   const check = bin(root, "sync", [...TEMPLATE, "--check"]);
   assert.equal(check.status, 0, check.stdout + check.stderr);
@@ -90,6 +102,7 @@ test("--check passes a project template that ignores antelope-lock/, where a che
 
 test("plain sync reports the uncommitted antelope-lock/ without failing or blocking its other writes, where a sync that fails on it never writes the .gitignore entries", (t) => {
   const root = unsyncedTemplate(t);
+  put(root, "antelope-lock/lock.json", "{}\n");
   const run = bin(root, "sync", TEMPLATE);
   assert.equal(run.status, 0, run.stderr);
   assert.ok(run.stdout.includes(LOCK_MESSAGE), run.stdout);

@@ -284,10 +284,10 @@ function blobs(root: string, specs: string[]): (string | undefined)[] {
   let offset = 0;
   for (let index = 0; index < specs.length; index++) {
     const newline = output.indexOf(10, offset);
-    const [, type, size] = output
-      .subarray(offset, newline)
-      .toString()
-      .split(" ");
+    const [, type, size] =
+      /^[0-9a-f]+ (\w+) (\d+)$/u.exec(
+        output.subarray(offset, newline).toString(),
+      ) ?? [];
     offset = newline + 1;
     if (size === undefined) {
       texts.push(undefined);

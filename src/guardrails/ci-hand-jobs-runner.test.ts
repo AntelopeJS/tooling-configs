@@ -379,3 +379,22 @@ test("a matrix sync cannot read is reported and untouched, so an implementation 
     );
   }
 });
+
+test("a chain of variables with no literal maps by its variables only when every one names a runner of the same OS, so an implementation that moves it to Linux by an empty last literal fails", () => {
+  assert.equal(runsOnFor("${{ vars.RUNNER_CI_WINDOWS }}"), WINDOWS);
+  assert.equal(runsOnFor("${{ vars.RUNNER_CI }}"), LINUX);
+  for (const value of [
+    "${{ vars.RUNNER_MACOS }}",
+    "${{ vars.RUNNER_CI_WINDOWS || vars.RUNNER_CI }}",
+    "${{ vars.RUNNER_CI || vars.RUNNER_MACOS }}",
+  ])
+    assert.equal(runsOnFor(value), undefined, value);
+});
+
+test("a Windows Arm label maps to no runner, so an osOf that checks Windows before Arm moves it to an x64 Windows runner", () => {
+  for (const label of [
+    "windows-11-arm",
+    "${{ vars.RUNNER_X || 'windows-11-arm' }}",
+  ])
+    assert.equal(runsOnFor(label), undefined, label);
+});

@@ -1,10 +1,30 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
+import { join, matchesGlob } from "node:path";
+import {
+  isAlias,
+  isMap,
+  isScalar,
+  isSeq,
+  parseAllDocuments,
+  parseDocument,
+  type Document,
+} from "yaml";
 
 import { publishedRange } from "../../actions/docs/published-range.mjs";
+import {
+  CATALOG,
+  resolvedRange,
+  workspaceCatalogs,
+  type Catalogs,
+} from "./catalogs.ts";
 import { placeFrameworkModulesBlock } from "./docs-framework-modules.ts";
 import { placeModulesBlock } from "./docs-modules.ts";
+import {
+  finalNewline,
+  nodeBlock,
+  placeNodeBlock,
+  unfenced,
+} from "./docs-node.ts";
 import { supportedNode } from "./engines.ts";
 import { tableLines } from "./markdown-table.ts";
 import {
@@ -16,11 +36,7 @@ import {
 export const DOCS_COMPAT_START = "<!-- antelopejs-docs-compat:start -->";
 export const DOCS_COMPAT_END = "<!-- antelopejs-docs-compat:end -->";
 
-const DOCS_NODE_START = "<!-- antelopejs-docs-node:start -->";
-const DOCS_NODE_END = "<!-- antelopejs-docs-node:end -->";
-
 const LOCKFILE = "pnpm-lock.yaml";
-const REQUIREMENTS_HEADING = /^##\s+Requirements\s*$/i;
 const SCOPE = "@antelopejs/";
 const UNRESOLVED = "—";
 const LEGACY_MARKER = /^<!--\s*docs-compat:\s*\.\/package\.json#\w+\s*-->\s*$/;
@@ -71,12 +87,13 @@ function legacySpanEnd(lines: readonly string[], marker: number): number {
 
 function replaceLegacyTables(
   lines: readonly string[],
+  searched: readonly string[],
   block: string,
 ): string[] | undefined {
   const placed: string[] = [];
   let replaced = false;
   for (let index = 0; index < lines.length;) {
-    if (!LEGACY_MARKER.test(lines[index])) {
+    if (!LEGACY_MARKER.test(searched[index])) {
       placed.push(lines[index]);
       index++;
       continue;
@@ -88,18 +105,15 @@ function replaceLegacyTables(
   return replaced ? placed : undefined;
 }
 
-function finalNewline(text: string): string {
-  return text.endsWith("\n") ? text : `${text}\n`;
-}
-
-/** The README with the block in place: replacing the markers, a legacy `docs-compat` table, or under `## Compatibility`. */
+/** The README with the block in place: replacing the markers, a legacy `docs-compat` table, or under `## Compatibility`, each outside fenced code. */
 export function placeCompatBlock(
   current: string | undefined,
   block: string,
 ): string {
   const text = current ?? "";
-  const start = text.indexOf(DOCS_COMPAT_START);
-  const end = text.indexOf(DOCS_COMPAT_END);
+  const searched = unfenced(text);
+  const start = searched.indexOf(DOCS_COMPAT_START);
+  const end = searched.indexOf(DOCS_COMPAT_END);
   if ((start === -1) !== (end === -1) || end < start)
     throw new Error(
       "incomplete antelopejs-docs-compat markers. Repair or delete them, then rerun antelopejs-sync.",
@@ -107,9 +121,12 @@ export function placeCompatBlock(
   if (start !== -1)
     return `${text.slice(0, start)}${block}${text.slice(end + DOCS_COMPAT_END.length).replace(/^\r?\n/, "")}`;
   const lines = text.split("\n");
-  const legacy = replaceLegacyTables(lines, block);
+  const searchedLines = searched.split("\n");
+  const legacy = replaceLegacyTables(lines, searchedLines, block);
   if (legacy) return finalNewline(legacy.join("\n"));
-  const heading = lines.findIndex((line) => COMPATIBILITY_HEADING.test(line));
+  const heading = searchedLines.findIndex((line) =>
+    COMPATIBILITY_HEADING.test(line),
+  );
   if (heading !== -1) {
     let rest = heading + 1;
     while (rest < lines.length && !lines[rest].trim()) rest++;
@@ -126,36 +143,13 @@ export function placeCompatBlock(
   return `${before}${before ? "\n\n" : ""}## Compatibility\n\n${block}`;
 }
 
-/** The generated Node prerequisite block for an `engines.node` range, formatted as oxfmt leaves it. */
-function nodeBlock(range: string): string {
-  return `${DOCS_NODE_START}\n\nThis package requires Node.js \`${range}\`.\n${DOCS_NODE_END}\n`;
-}
-
-/** The README with the Node block in place: between its markers, under `## Requirements`, or in a new `## Requirements` section at the end. */
-function placeNodeBlock(current: string, block: string): string {
-  const start = current.indexOf(DOCS_NODE_START);
-  const end = current.indexOf(DOCS_NODE_END);
-  if ((start === -1) !== (end === -1) || end < start)
-    throw new Error(
-      "incomplete antelopejs-docs-node markers. Repair or delete them, then rerun antelopejs-sync.",
-    );
-  if (start !== -1)
-    return `${current.slice(0, start)}${block}${current.slice(end + DOCS_NODE_END.length).replace(/^\r?\n/, "")}`;
-  const lines = current.split("\n");
-  const heading = lines.findIndex((line) => REQUIREMENTS_HEADING.test(line));
-  if (heading !== -1) {
-    let rest = heading + 1;
-    while (rest < lines.length && !lines[rest].trim()) rest++;
-    return finalNewline(
-      [
-        ...lines.slice(0, heading + 1),
-        "",
-        ...block.trimEnd().split("\n"),
-        ...(rest < lines.length ? ["", ...lines.slice(rest)] : []),
-      ].join("\n"),
-    );
-  }
-  return `${current.trimEnd()}\n\n## Requirements\n\n${block}`;
+/** The README without the block, markers included, once a package has no `@antelopejs/*` dependency left to list. */
+function removeCompatBlock(current: string): string {
+  const searched = unfenced(current);
+  const start = searched.indexOf(DOCS_COMPAT_START);
+  const end = searched.indexOf(DOCS_COMPAT_END);
+  if (start === -1 || end < start) return current;
+  return `${current.slice(0, start)}${current.slice(end + DOCS_COMPAT_END.length).replace(/^\r?\n/, "")}`;
 }
 
 /** What sync writes for the documentation: each qualifying package's README and the caller's `docs-files` lines. */
@@ -196,21 +190,17 @@ function descendants(root: string, directory: string): string[] {
   ]);
 }
 
-function globExpression(pattern: string): RegExp {
-  const source = pattern
-    .split("/")
-    .map((segment) =>
-      segment === "**"
-        ? "(?:.*)"
-        : segment
-            .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-            .replaceAll("*", "[^/]*")
-            .replaceAll("?", "[^/]"),
-    )
-    .join("/")
-    .replaceAll("(?:.*)/", "(?:.*/)?")
-    .replace(/\/\(\?:\.\*\)$/, "(?:/.*)?");
-  return new RegExp(`^${source}$`);
+/** The patterns a brace expression stands for, innermost braces first, so a brace may span a `/`. */
+function braces(pattern: string): string[] {
+  const match = /\{([^{}]*,[^{}]*)\}/.exec(pattern);
+  if (!match) return [pattern];
+  return match[1]
+    .split(",")
+    .flatMap((option) =>
+      braces(
+        `${pattern.slice(0, match.index)}${option}${pattern.slice(match.index + match[0].length)}`,
+      ),
+    );
 }
 
 function expand(root: string, pattern: string): string[] {
@@ -221,19 +211,26 @@ function expand(root: string, pattern: string): string[] {
         directory,
         ...descendants(root, directory),
       ]);
-    else if (/[*?]/.test(segment)) {
-      const expression = globExpression(segment);
+    else if (/[*?[\]()]/.test(segment))
       directories = directories.flatMap((directory) =>
         subdirectories(root, directory).filter((child) =>
-          expression.test(child.slice(child.lastIndexOf("/") + 1)),
+          matchesGlob(child.slice(child.lastIndexOf("/") + 1), segment),
         ),
       );
-    } else
+    else
       directories = directories
         .map((directory) => relative(directory, segment))
         .filter((directory) => isDirectory(root, directory));
   }
   return directories;
+}
+
+/** Whether an exclusion pattern names `directory`; `dir/**` names `dir` too, as pnpm reads it. */
+function excludes(pattern: string, directory: string): boolean {
+  return (
+    matchesGlob(directory, pattern) ||
+    (pattern.endsWith("/**") && matchesGlob(directory, pattern.slice(0, -3)))
+  );
 }
 
 function normalizePattern(pattern: string): string {
@@ -244,9 +241,13 @@ function normalizePattern(pattern: string): string {
 }
 
 function scalarItems(document: Document, path: string[]): string[] {
-  const node = document.getIn(path, true);
+  const found = document.getIn(path, true);
+  const node = isAlias(found) ? found.resolve(document) : found;
   return isSeq(node)
-    ? node.items.flatMap((item) => (isScalar(item) ? [String(item.value)] : []))
+    ? node.items.flatMap((entry) => {
+        const item = isAlias(entry) ? entry.resolve(document) : entry;
+        return isScalar(item) ? [String(item.value)] : [];
+      })
     : [];
 }
 
@@ -269,16 +270,17 @@ export function workspacePatterns(root: string): string[] {
 /** The workspace package directories, relative to `root` and sorted, that `pnpm-workspace.yaml` or package.json `workspaces` list. */
 export function workspaceDirectories(root: string): string[] {
   const patterns = workspacePatterns(root);
-  const excluded = patterns
+  const expanded = patterns.flatMap(braces);
+  const excluded = expanded
     .filter((pattern) => pattern.startsWith("!"))
-    .map((pattern) => globExpression(normalizePattern(pattern.slice(1))));
+    .map((pattern) => normalizePattern(pattern.slice(1)));
   const found = new Set<string>();
-  for (const pattern of patterns.filter((item) => !item.startsWith("!"))) {
+  for (const pattern of expanded.filter((item) => !item.startsWith("!"))) {
     const normalized = normalizePattern(pattern);
     for (const directory of normalized ? expand(root, normalized) : [""])
       if (
         directory &&
-        !excluded.some((expression) => expression.test(directory)) &&
+        !excluded.some((exclusion) => excludes(exclusion, directory)) &&
         existsSync(join(root, directory, "package.json"))
       )
         found.add(directory);
@@ -286,9 +288,11 @@ export function workspaceDirectories(root: string): string[] {
   return [...found].sort();
 }
 
+/** The range pnpm pack writes for each `@antelopejs/*` dependency of `manifest`, a `catalog:` spec as its catalog entry. */
 function declaredRanges(
   manifest: Manifest,
   versions: ReadonlyMap<string, string>,
+  catalogs: Catalogs,
   unresolved: string[],
 ): Map<string, string> {
   const ranges = new Map<string, string>();
@@ -299,7 +303,11 @@ function declaredRanges(
   ])
     for (const [name, range] of Object.entries(field ?? {}))
       if (name.startsWith(SCOPE)) {
-        const published = publishedRange(range, versions.get(name));
+        const declared = range.startsWith(CATALOG)
+          ? resolvedRange(catalogs, name, range)
+          : range;
+        const published =
+          declared && publishedRange(declared, versions.get(name));
         if (published === undefined) unresolved.push(`${name}@${range}`);
         else ranges.set(name, published);
       }
@@ -371,15 +379,16 @@ function lockPath(shared: boolean, directory: string): string {
   return shared ? LOCKFILE : relative(directory, LOCKFILE);
 }
 
+/** The project document of a lockfile, its last: pnpm 11 writes its config dependencies as a document before it. */
 function readLock(
   root: string,
   shared: boolean,
   directory: string,
-  documents: Map<string, Document>,
+  documents: Map<string, Document | undefined>,
 ): Lock | undefined {
   const path = join(root, lockPath(shared, directory));
   if (!documents.has(path) && existsSync(path))
-    documents.set(path, parseDocument(readFileSync(path, "utf8")));
+    documents.set(path, parseAllDocuments(readFileSync(path, "utf8")).at(-1));
   const document = documents.get(path);
   return (
     document && {
@@ -433,7 +442,7 @@ function planPackage(
         placeModulesBlock(
           rows.length > 0
             ? placeCompatBlock(withRequirements, compatBlock(rows))
-            : (withRequirements ?? ""),
+            : removeCompatBlock(withRequirements ?? ""),
         ),
         name,
       ),
@@ -460,6 +469,7 @@ export function planDocs(root: string, manager: PackageManager): DocsPlan {
   const versions = new Map<string, string>();
   for (const { name, version } of manifests)
     if (name && version) versions.set(name, version);
+  const catalogs = workspaceCatalogs(root);
   const unresolved: string[] = [];
   const packages = directories.map((directory, index) => {
     const manifest = manifests[index];
@@ -470,7 +480,7 @@ export function planDocs(root: string, manager: PackageManager): DocsPlan {
       node: supportedNode(manifest.engines?.node),
       ranges: manifest.private
         ? new Map<string, string>()
-        : declaredRanges(manifest, versions, unresolved),
+        : declaredRanges(manifest, versions, catalogs, unresolved),
     };
   });
   const qualifying = packages.filter(({ ranges }) => ranges.size > 0);
@@ -485,7 +495,7 @@ export function planDocs(root: string, manager: PackageManager): DocsPlan {
       `${spec} names no workspace package version, so the docs-compat block cannot show the range pnpm pack writes.`,
     );
   const shared = sharesLockfile(root);
-  const documents = new Map<string, Document>();
+  const documents = new Map<string, Document | undefined>();
   const locks = new Map(
     qualifying.map(({ directory }) => [
       directory,

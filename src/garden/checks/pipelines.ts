@@ -75,8 +75,13 @@ export const webBuild: Check = {
       /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path),
     );
     const texts = await context.texts(repo, workflows);
-    for (const [index, path] of workflows.entries()) {
-      if (!/^\s*schedule:/m.test(texts[index] ?? "")) continue;
+    const scheduled = workflows.filter((_, index) =>
+      /^\s*schedule:/m.test(texts[index] ?? ""),
+    );
+    if (!scheduled.length)
+      return skip("antelope-web has no scheduled workflow yet");
+    const findings = [];
+    for (const path of scheduled) {
       const runs =
         (await context.workflowRuns(
           repo,
@@ -85,19 +90,18 @@ export const webBuild: Check = {
           "schedule",
         )) ?? [];
       const since = redSince(runs);
-      return found(
-        since === undefined ||
-          context.api.now().getTime() - since.createdAt <= DAY
-          ? []
-          : [
-              finding(
-                { repo: WEB, check: "antelope-web-build", subject: path },
-                `${path} has been red since ${new Date(since.createdAt).toISOString()}: ${since.url}`,
-                `${path} is green.`,
-              ),
-            ],
-      );
+      if (
+        since !== undefined &&
+        context.api.now().getTime() - since.createdAt > DAY
+      )
+        findings.push(
+          finding(
+            { repo: WEB, check: "antelope-web-build", subject: path },
+            `${path} has been red since ${new Date(since.createdAt).toISOString()}: ${since.url}`,
+            `${path} is green.`,
+          ),
+        );
     }
-    return skip("antelope-web has no scheduled workflow yet");
+    return found(findings);
   },
 };

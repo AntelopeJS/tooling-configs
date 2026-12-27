@@ -55,6 +55,16 @@ function loose(root: string): RuntimeFile[] {
   );
 }
 
+/** Whether a run has written a file at `path` that git does not track. */
+function written(root: string, path: string): boolean {
+  return (
+    execFileSync("git", ["ls-files", "-z", "--others", "--", path], {
+      cwd: root,
+      encoding: "utf8",
+    }) !== ""
+  );
+}
+
 /** Whether the repository at `root` has a commit, so a file it does not track is one the project left out of its history. */
 function hasCommit(root: string): boolean {
   return (
@@ -80,8 +90,9 @@ interface RuntimeFilePlan {
  * The template profile's answer to the files the runtime writes on a project's first run (`antelope-lock/`, `.mcp.json`,
  * `.codex/config.toml`), so a first boot leaves the work tree clean: in a template whose root holds `antelope.config.ts`,
  * sync adds `.mcp.json` and `.codex/config.toml` to `.gitignore` when the repository neither tracks nor ignores them. `antelope-lock/`
- * belongs in the repository beside `antelope.config.ts`, so sync only names it in `commit` while it is neither tracked nor
- * ignored, and only once the repository has a commit: a fresh scaffold has nothing tracked before its first commit. The full profile and a repository without `antelope.config.ts` are left alone.
+ * belongs in the repository beside `antelope.config.ts`, so sync only names it in `commit` while a run has written it and it is
+ * neither tracked nor ignored, and only once the repository has a commit: a fresh scaffold has nothing tracked before its
+ * first commit, and a project whose modules are all local never gets the folder. The full profile and a repository without `antelope.config.ts` are left alone.
  */
 export function runtimeFileArtifacts(
   root: string,
@@ -92,7 +103,7 @@ export function runtimeFileArtifacts(
   const missing = loose(root);
   const ignores = missing.filter(({ fix }) => fix === "ignore");
   const commit = (hasCommit(root) ? missing : [])
-    .filter(({ fix }) => fix === "commit")
+    .filter(({ path, fix }) => fix === "commit" && written(root, path))
     .map(
       ({ path }) =>
         `${path} is written by the AntelopeJS runtime on first run and is neither committed nor ignored: commit it (core says commit antelope-lock/ with antelope.config.ts) or add it to ${IGNORE_FILE}`,

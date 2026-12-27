@@ -17,6 +17,10 @@ tester.run("antelopejs/no-inherited-key-lookup", noInheritedKeyLookupRule, {
       code: "class A { #x = 1; static has(o: object) { return #x in o; } } const iterable = (o: object) => Symbol.iterator in o;",
     },
     {
+      name: "a same-file const symbol tested with in, where only Symbol.x members count as symbols",
+      code: 'const BRAND: unique symbol = Symbol.for("acme.brand"); const LOCAL = Symbol("local"); const branded = (o: object) => BRAND in o && LOCAL in o;',
+    },
+    {
       name: "an in test guarded by Object.hasOwn, and of keys iterated from the same object",
       code: "function f(o: object, k: string) { return Object.hasOwn(o, k) && k in o; } function g(o: Record<string, number>) { for (const k of Object.keys(o)) if (k in o) use(k); }",
     },
@@ -134,6 +138,11 @@ tester.run("antelopejs/no-inherited-key-lookup", noInheritedKeyLookupRule, {
     },
   ],
   invalid: [
+    {
+      name: "an imported brand, a let symbol and a const of another call tested with in, where any identifier counts as a symbol",
+      code: 'import { BRAND } from "./brand.ts"; let LATER = Symbol("x"); const NAME = String("x"); const f = (o: object) => [BRAND in o, LATER in o, NAME in o];',
+      errors: [inOperator, inOperator, inOperator],
+    },
     {
       name: "rethinkdb@ea47b29:src/implementations/database/expression.ts:193",
       code: `

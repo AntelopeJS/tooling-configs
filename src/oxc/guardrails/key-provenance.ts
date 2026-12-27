@@ -27,8 +27,12 @@ const ITERATING_METHODS = new Set([
   "flatMap",
   "forEach",
   "map",
+  "reduce",
+  "reduceRight",
   "some",
 ]);
+/** Methods whose callback takes the accumulator first and the element second. */
+const ACCUMULATING_METHODS = new Set(["reduce", "reduceRight"]);
 
 /** A literal, a template without substitutions, or a `typeof` result: never an `Object.prototype` key. */
 export function isStaticKey(key: ESTree.Node): boolean {
@@ -42,8 +46,21 @@ function isPrivateName(key: ESTree.Node): boolean {
   return type === "PrivateIdentifier";
 }
 
-/** A `#name in obj` key, or a well-known `Symbol.x` key: neither names an `Object.prototype` member. */
-export function isNeverInherited(key: ESTree.Node): boolean {
+/**
+ * A `#name in obj` key, a well-known `Symbol.x` key, or a `const` of this file initialised with
+ * `Symbol(...)` or `Symbol.for(...)`: none names an `Object.prototype` member. Imported symbols are not resolved.
+ */
+export function isNeverInherited(
+  key: ESTree.Node,
+  source: SourceCode,
+): boolean {
+  if (key.type === "Identifier") {
+    const init = constInitializer(key, source);
+    return (
+      init?.type === "CallExpression" &&
+      ["Symbol", "Symbol.for"].includes(callName(init.callee) ?? "")
+    );
+  }
   return (
     isPrivateName(key) ||
     (key.type === "MemberExpression" &&
@@ -118,6 +135,12 @@ function keyList(
   depth = 0,
 ): KeyList | null {
   if (depth > 8) return null;
+  if (
+    node.type === "TSAsExpression" ||
+    node.type === "TSSatisfiesExpression" ||
+    node.type === "ParenthesizedExpression"
+  )
+    return keyList(node.expression, source, depth + 1);
   if (node.type === "Identifier") {
     const init = constInitializer(node, source);
     return init === null ? null : keyList(init, source, depth + 1);
@@ -173,11 +196,14 @@ function keySource(
       !ITERATING_METHODS.has(call.callee.property.name)
     )
       return null;
-    const [first] = argumentParameters(fn);
-    if (first === undefined) return null;
+    const element =
+      argumentParameters(fn)[
+        ACCUMULATING_METHODS.has(call.callee.property.name) ? 1 : 0
+      ];
+    if (element === undefined) return null;
     return {
       list: call.callee.object,
-      binding: keyBinding(first, definition.name),
+      binding: keyBinding(element, definition.name),
     };
   }
   const loop = definition.parent?.parent;

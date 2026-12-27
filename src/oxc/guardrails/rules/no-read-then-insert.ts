@@ -5,6 +5,7 @@ import {
   chainsFrom,
   type Conditional,
   decides,
+  excludes,
   isAwaitedRead,
 } from "../read-decision.ts";
 import {
@@ -213,6 +214,7 @@ function isRaced(facts: Facts, insert: Insert): boolean {
       sameTable(read, insert) &&
       read.range[1] <= start &&
       read.scope === insert.scope &&
+      !excludes(read.call, insert.call) &&
       !isGuarded(facts, insert, insert.call, insert.scope, read),
   );
 }

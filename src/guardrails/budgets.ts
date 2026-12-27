@@ -126,23 +126,47 @@ async function baseBudgets(
     signal,
   );
   if (!listed.trim()) return undefined;
-  return parseBudgets(
-    await git(root, ["show", `${base}:${BUDGETS_FILE}`], signal),
-    `${base.slice(0, 12)}:${BUDGETS_FILE}`,
-  );
+  const text = await git(root, ["show", `${base}:${BUDGETS_FILE}`], signal);
+  try {
+    return parseBudgets(text, BUDGETS_FILE);
+  } catch {
+    return undefined;
+  }
 }
 
+/** Fetches the history a shallow checkout lacks below HEAD and `base`; returns what failed, empty when it was fetched. */
+async function fetchHistory(
+  root: string,
+  base: string,
+  signal: AbortSignal | undefined,
+): Promise<string> {
+  const head = (await git(root, ["rev-parse", "HEAD"], signal)).trim();
+  const result = await runCommand(
+    "git",
+    ["fetch", "--quiet", "--no-tags", "--unshallow", "origin", head, base],
+    { cwd: root, signal, shell: false },
+  );
+  return result.status === 0 ? "" : result.output.trim() || "git fetch failed";
+}
+
+/** `true` when a commit message of `<base>..HEAD` or the pull request body has a reason, after fetching the history a shallow checkout lacks; else a note for a history that could not be fetched, empty when there is none. */
 async function hasReason(
   root: string,
   base: string,
   signal: AbortSignal | undefined,
-): Promise<boolean> {
-  const messages = await git(
+): Promise<true | string> {
+  const log = () => git(root, ["log", "--format=%B", `${base}..HEAD`], signal);
+  if (hasBudgetReason(await log()) || hasBudgetReason(eventBody())) return true;
+  const shallow = await git(
     root,
-    ["log", "--format=%B", `${base}..HEAD`],
+    ["rev-parse", "--is-shallow-repository"],
     signal,
   );
-  return hasBudgetReason(messages) || hasBudgetReason(eventBody());
+  if (shallow.trim() !== "true") return "";
+  const failed = await fetchHistory(root, base, signal);
+  if (failed)
+    return `This checkout is shallow and fetching its history failed (${failed}), so only the pull request body and the fetched commit messages were read.\n`;
+  return hasBudgetReason(await log()) || "";
 }
 
 async function check(
@@ -151,27 +175,31 @@ async function check(
 ): Promise<string> {
   const base = suppressionBase(root);
   if (base === undefined || !existsSync(join(root, BUDGETS_FILE))) return "";
-  const before = await baseBudgets(root, base, signal);
-  if (before === undefined) return "";
   const current = parseBudgets(
     readFileSync(join(root, BUDGETS_FILE), "utf8"),
     BUDGETS_FILE,
   );
+  const before = await baseBudgets(root, base, signal);
+  if (before === undefined) return "";
   const raises = raisedBudgets(before, current);
-  if (!raises.length || (await hasReason(root, base, signal))) return "";
+  if (!raises.length) return "";
+  const reason = await hasReason(root, base, signal);
+  if (reason === true) return "";
   return `${BUDGETS_FILE} raises budgets above the base ${base.slice(0, 12)}:\n${raises
     .map(({ path, before, after }) => `  ${path}: ${before} -> ${after}\n`)
     .join(
       "",
-    )}Bring the measured number back under its budget. A raise needs a reason: add a \`Budget-Raise: <reason>\` line to a commit message, or to the pull request body and push again.\n`;
+    )}Bring the measured number back under its budget. A raise needs a reason: add a \`Budget-Raise: <reason>\` line to a commit message, or to the pull request body and push again.\n${reason}`;
 }
 
 /**
  * Fails when the working tree's `guardrails.budgets.json` raises a number above the pull request base, unless a commit
  * message of `<base>..HEAD` or the pull request body in the `GITHUB_EVENT_PATH` payload has a `Budget-Raise: <reason>`
- * line. A budget only in the working tree, a lowered number, a dropped budget and a base without the file pass, and
- * without a base the check is skipped. Returns what failed, naming each raised path and its two numbers, empty when it
- * passed; an error reading the base or a file is returned as the failure.
+ * line. A shallow checkout without a reason fetches the history of HEAD and the base from `origin` and reads the log
+ * again; when that fetch fails, the failure says only the pull request body and the fetched commits were read. A
+ * budget only in the working tree, a lowered number, a dropped budget and a base without the file, or with one that
+ * does not parse, pass, and without a base the check is skipped. Returns what failed, naming each raised path and its
+ * two numbers, empty when it passed; an error reading the base or a file is returned as the failure.
  */
 export async function checkBudgets(
   root: string,

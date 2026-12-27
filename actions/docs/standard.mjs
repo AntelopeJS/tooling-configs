@@ -4,6 +4,7 @@ import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { marked } from "marked";
+import { parse } from "yaml";
 
 import { foreignProse } from "./language.mjs";
 import { repoPath } from "./paths.mjs";
@@ -83,16 +84,10 @@ export function readStandard(root) {
   }
 }
 
-/** The top-level `key: value` pairs of a YAML frontmatter block; a block scalar counts as present. */
+/** The top-level fields of a YAML frontmatter block. Throws when the block is not valid YAML. */
 function frontmatterFields(frontmatter) {
-  const fields = new Map();
-  for (const line of frontmatter.split(/\r?\n/)) {
-    const match = line.match(/^([A-Za-z][\w-]*):\s*(.*?)\s*$/);
-    if (!match) continue;
-    const value = match[2].replace(/^(["'])(.*)\1$/, "$2");
-    fields.set(match[1], /^[>|][+-]?$/.test(value) ? "(block)" : value);
-  }
-  return fields;
+  const block = frontmatter.replace(/^---\n|---\n?$/g, "");
+  return new Map(Object.entries(parse(block) ?? {}));
 }
 
 /** The 1-based line where each top-level token starts. */
@@ -112,10 +107,10 @@ function tokenLines(doc) {
 /** Replaces a span with spaces, keeping newlines so lines stay put. */
 const blank = (span) => span.replace(/[^\n]/g, " ");
 
-/** HTML `<pre>` blocks, comments and tags, link destinations, URLs and inline code spans: none of them is prose. */
+/** HTML `<pre>` blocks, comments and tags, link destinations, URLs and inline code spans, which may wrap but not cross a blank line: none of them is prose. */
 const nonProse = (tag) =>
   new RegExp(
-    `<pre\\b[\\s\\S]*?<\\/pre>|<!--[\\s\\S]*?-->|<\\/?[a-z]${tag}>|\\]\\([^)\\n]*\\)|\\bhttps?:\\/\\/\\S+|(\`+)[^\\n]*?\\1`,
+    `<pre\\b[\\s\\S]*?<\\/pre>|<!--[\\s\\S]*?-->|<\\/?[a-z]${tag}>|\\]\\([^)\\n]*\\)|\\bhttps?:\\/\\/\\S+|(\`+)(?:[^\\n]|\\n(?![ \\t]*\\n))*?\\1`,
     "gi",
   );
 const NOT_PROSE = nonProse("[^>]*");
@@ -123,17 +118,31 @@ const NOT_PROSE = nonProse("[^>]*");
 /** In YAML a `<` is often a comparison, so a frontmatter tag ends on its own line. */
 const NOT_PROSE_IN_FRONTMATTER = nonProse("[^>\\n]*");
 
-/** The page text with every code block, at any depth, and every non-prose span blanked. */
-function proseWithoutCode(doc) {
+/** The page text with every code block, at any depth, blanked. */
+function withoutCode(doc) {
   const lines = doc.text.split("\n");
   for (const [from, to] of doc.code)
     for (let line = from; line <= to; line += 1)
       lines[line - doc.firstLine] = blank(lines[line - doc.firstLine] ?? "");
-  return lines.join("\n").replace(NODE_BLOCK, blank).replace(NOT_PROSE, blank);
+  return lines.join("\n");
+}
+
+/** The page text with every code block, at any depth, and every non-prose span blanked. */
+function proseWithoutCode(doc) {
+  return withoutCode(doc).replace(NODE_BLOCK, blank).replace(NOT_PROSE, blank);
 }
 
 function checkFrontmatter(doc, name, fail) {
-  const fields = frontmatterFields(doc.frontmatter);
+  let fields;
+  try {
+    fields = frontmatterFields(doc.frontmatter);
+  } catch (error) {
+    const line = error.linePos?.[0].line;
+    fail(
+      `${name}${line ? `:${line + 1}` : ""}: frontmatter is not valid YAML: ${error.message.split(/ at line \d+|\n/)[0]}`,
+    );
+    return;
+  }
   for (const key of REQUIRED)
     if (!fields.get(key)) fail(`${name}: frontmatter needs ${key}`);
   const mode = fields.get("mode");
@@ -152,11 +161,7 @@ function checkHeading(doc, name, lines, fail) {
 }
 
 function checkWords(doc, name, fail) {
-  const body = doc.tokens
-    .filter((token) => token.type !== "code")
-    .map((token) => token.raw)
-    .join("");
-  const count = body
+  const count = withoutCode(doc)
     .split(/\s+/)
     .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
   if (count > WORD_LIMIT)
@@ -206,7 +211,8 @@ function images(doc) {
     if (token.type === "image")
       found.push({ href: token.href, marked: token.title === ILLUSTRATION });
     if (token.type !== "html") return;
-    for (const tag of token.text.matchAll(/<img\b[^>]*>/gi)) {
+    const html = token.text.replace(/<!--[\s\S]*?-->/g, "");
+    for (const tag of html.matchAll(/<img\b[^>]*>/gi)) {
       const src = tag[0].match(/\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
       if (src)
         found.push({
@@ -222,12 +228,20 @@ function checkImages(doc, name, outputs, root, fail) {
   for (const image of images(doc)) {
     if (image.marked) continue;
     const local = !/^[a-z][a-z\d+.-]*:|^\/\//i.test(image.href);
-    const target = local
-      ? resolve(
-          dirname(doc.path),
-          decodeURIComponent(image.href.split(/[?#]/)[0]),
-        )
-      : undefined;
+    let target;
+    try {
+      target = local
+        ? resolve(
+            dirname(doc.path),
+            decodeURIComponent(image.href.split(/[?#]/)[0]),
+          )
+        : undefined;
+    } catch (error) {
+      fail(
+        `${name}: image ${image.href} is not a valid path: ${error.message}`,
+      );
+      continue;
+    }
     if (target && outputs.has(target)) continue;
     fail(
       `${name}: image ${image.href} is neither a ${CAPTURES} output nor marked ${ILLUSTRATION}`,
@@ -248,6 +262,10 @@ function runVale(valeBin, root, documents, fail) {
       maxBuffer: 64 * 1024 * 1024,
     },
   );
+  if (run.signal || run.status > 1) {
+    fail(`Vale failed: ${run.stderr.trim() || run.signal || run.status}`);
+    return;
+  }
   if (run.error) {
     fail("standard mode needs Vale: run install-vale.sh and set VALE_BIN");
     return;
@@ -285,7 +303,7 @@ export function checkStandard({ root, documents, folders, fail, valeBin }) {
     checkWords(doc, name, fail);
     checkVersionProse(doc, name, fail);
     checkImages(doc, name, outputs, root, fail);
-    for (const { line } of foreignProse(doc.text))
+    for (const { line } of foreignProse(withoutCode(doc)))
       fail(`${name}:${doc.firstLine + line - 1}: prose is not English`);
   }
   if (valeBin !== false) runVale(valeBin, root, documents, fail);

@@ -9,6 +9,7 @@ import { generateDtsBundle } from "dts-bundle-generator";
 
 import {
   bundleDeclarations,
+  generatorEntry,
   WORKER_NODE_ARGS,
   workerCount,
 } from "./declaration-bundle.ts";
@@ -107,4 +108,44 @@ test("bundleDeclarations keeps a declaration used only through a cycle, which a 
   const [bundle] = bundleDeclarations(join(root, "copy"), entries, options, 1);
   assert.match(bundle, /interface Back/);
   assert.deepEqual([bundle], generateDtsBundle(entries, options));
+});
+
+test("a .d.mts entry with a default function or class, overloads or a namespace bundles, where an ambient copy that leaves them as they are fails to compile", (t) => {
+  const cases = {
+    function: "export default function f(a: string): void;\n",
+    anonymous: "export default function (a: string): void;\n",
+    class: "export default class Foo {\n    run(): void;\n}\n",
+    abstract:
+      "export default abstract class Foo {\n    abstract run(): void;\n}\n",
+    overloads:
+      "export default function f(a: string): void;\nexport default function f(a: number): void;\n",
+    namespace:
+      "export function f(): void;\nexport namespace f {\n    let x: number;\n}\n",
+  };
+  for (const [name, text] of Object.entries(cases)) {
+    const root = mkdtempSync(join(tmpdir(), "antelope-bundle-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    writeFileSync(join(root, "index.d.mts"), text);
+    writeFileSync(join(root, "package.json"), '{"type":"module"}');
+    const config = join(root, "tsconfig.json");
+    writeFileSync(
+      config,
+      JSON.stringify({
+        compilerOptions: { module: "NodeNext", strict: true, types: [] },
+      }),
+    );
+    const entry = generatorEntry(join(root, "index.d.mts"));
+    const [bundle] = bundleDeclarations(
+      join(root, "copy"),
+      [
+        {
+          filePath: entry,
+          output: { exportReferencedTypes: false, noBanner: true },
+        },
+      ],
+      { preferredConfigPath: config },
+      1,
+    );
+    assert.match(bundle, /export default|export \{|namespace f/u, name);
+  }
 });

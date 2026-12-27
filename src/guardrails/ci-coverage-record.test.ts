@@ -239,3 +239,32 @@ test("an unresolved token, a glob, a folder or a .sql file says unresolved and a
     kind: "none",
   });
 });
+
+test("a bare .sql file or a bare glob or bracket path says unresolved like its backticked form, and prose such as e.g. or v1.2 does not, so a parser that reads only backticked paths narrows the check to the source files", () => {
+  for (const cell of [
+    "src/engine.ts, db/schema.sql",
+    "engine.ts, schema.sql.",
+    "src/*.ts",
+    "app/[id].vue",
+  ])
+    assert.deepEqual(
+      coveragePaths(
+        record("## Coverage record", `| \`A\` | ${cell} |`),
+        FILES,
+        SKILL,
+      ),
+      { kind: "unresolved" },
+      cell,
+    );
+  assert.deepEqual(
+    coveragePaths(
+      record(
+        "## Coverage record",
+        "| `A` | engine.ts, e.g. the v1.2 **clock** |",
+      ),
+      FILES,
+      SKILL,
+    ),
+    { kind: "paths", paths: ["src/engine.ts"] },
+  );
+});

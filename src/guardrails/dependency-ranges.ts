@@ -18,6 +18,8 @@
  * @packageDocumentation
  */
 
+import { CATALOG, resolvedRange, type Catalogs } from "./catalogs.ts";
+
 const ANTELOPEJS_SCOPE = "@antelopejs/";
 
 const INTERFACE_PREFIX = `${ANTELOPEJS_SCOPE}interface-`;
@@ -67,6 +69,8 @@ export interface RangeViolation {
   expected?: string;
   /** Set when `spec` admits exactly the releases `expected` does, so the rewrite narrows nothing. */
   sameReleases?: true;
+  /** The range a `catalog:` spec resolves to, which the check judges in its place; the fix goes in the catalog. */
+  resolved?: string;
 }
 
 const VERSION = String.raw`v?(\d+)\.(\d+)\.(\d+)`;
@@ -270,6 +274,14 @@ function rewrite(
   return floor && tildeRange(floor);
 }
 
+/** The tilde on a sibling at a prerelease, its suffix kept so the range admits it, or `undefined` for a release. */
+function prereleaseTilde(local: string | undefined): string | undefined {
+  const version = local?.trim().split("+")[0];
+  return version && /^\d+\.\d+\.\d+-./.test(version)
+    ? `~${version}`
+    : undefined;
+}
+
 /**
  * The violation of one `@antelopejs/*` entry, if any. A `workspace:` spec is
  * judged as pnpm publishes it, and skipped in a private manifest, which is
@@ -277,7 +289,9 @@ function rewrite(
  * on a preview of a package outside the repository passes: the release train
  * publishes it as a tilde. A `workspace:^` on a 0.x sibling passes, since its
  * caret stops below the next minor and on 0.0.x pins the patch the dependent
- * is released with; Renovate never bumps a `workspace:` spec. Otherwise only
+ * is released with; Renovate never bumps a `workspace:` spec. A range on a
+ * sibling at a prerelease must be the tilde on that prerelease, suffix kept,
+ * since a tilde on its release does not admit it. Otherwise only
  * a tilde on the minor of its floor passes, so
  * `sameReleases` marks a compound range or a caret that `expected` replaces
  * without changing which releases it admits.
@@ -297,6 +311,11 @@ function checkEntry(
       return undefined;
     published = publishedSpec(spec, localVersion);
   }
+  const prerelease = workspace ? undefined : prereleaseTilde(local);
+  if (prerelease !== undefined)
+    return spec.trim() === prerelease
+      ? undefined
+      : { field, name, spec, local, expected: prerelease };
   const bounds = readBounds(published.trim());
   const capped = isCapped(bounds, localVersion);
   if (capped && TILDE.test(published.trim())) return undefined;
@@ -354,24 +373,36 @@ export function localVersions(
  * The `@antelopejs/*` ranges of `manifest` that are not a tilde on the minor of
  * their floor. `localVersions` holds the versions of the packages that sit
  * in the same repository: a range on one of them must also admit that
- * version, which then decides the minor to stop below.
+ * version, which then decides the minor to stop below. `catalogs`, when
+ * given, holds the workspace catalogs: a `catalog:` spec is judged as the
+ * range its entry gives, and skipped when it has none.
  */
 export function checkDependencyRanges(
   manifest: PackageManifest,
   localVersions: ReadonlyMap<string, string> = new Map(),
+  catalogs?: Catalogs,
 ): RangeViolation[] {
   const violations: RangeViolation[] = [];
   for (const field of CHECKED_FIELDS) {
-    for (const entry of Object.entries(manifest[field] ?? {})) {
-      const [name, spec] = entry;
+    for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
       if (!name.startsWith(ANTELOPEJS_SCOPE) || isLinkSpec(spec)) continue;
-      const violation = checkEntry(
-        manifest,
-        field,
-        entry,
-        localVersions.get(name),
-      );
-      if (violation) violations.push(violation);
+      const resolved =
+        catalogs && spec.startsWith(CATALOG)
+          ? resolvedRange(catalogs, name, spec)
+          : spec;
+      const violation =
+        resolved === undefined
+          ? undefined
+          : checkEntry(
+              manifest,
+              field,
+              [name, resolved],
+              localVersions.get(name),
+            );
+      if (violation)
+        violations.push(
+          resolved === spec ? violation : { ...violation, spec, resolved },
+        );
     }
   }
   return violations;
@@ -402,11 +433,15 @@ export function interfaceRanges(manifest: PackageManifest): InterfaceRange[] {
 }
 
 export function describeViolation(violation: RangeViolation): string {
-  const { field, name, spec, local, expected } = violation;
+  const { field, name, spec, local, expected, resolved } = violation;
+  const declared =
+    resolved === undefined
+      ? `"${spec}"`
+      : `"${spec}", whose catalog entry is "${resolved}"`;
   const holds =
     local === undefined
       ? ""
       : ` and admit ${local}, the version in this repository`;
   const fix = expected ? `use "${expected}"` : "declare it as ~<floor>";
-  return `${field}["${name}"] is "${spec}": AntelopeJS packages ship breaking changes in minor releases and Renovate bumps only a tilde, so it must be a tilde on the minor of its floor${holds} or pin a preview exactly, such as "0.5.2-next.926.gdaa3203"; ${fix}`;
+  return `${field}["${name}"] is ${declared}: AntelopeJS packages ship breaking changes in minor releases and Renovate bumps only a tilde, so it must be a tilde on the minor of its floor${holds} or pin a preview exactly, such as "0.5.2-next.926.gdaa3203"; ${fix}`;
 }

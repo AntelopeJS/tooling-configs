@@ -196,8 +196,10 @@ function holdReleaseAge(document: Document): boolean {
   return true;
 }
 
-/** Adds `FRESH_RELEASES` to an existing `minimumReleaseAgeExclude` list unless it holds it, in place of `INTERFACE_RELEASES` when the list holds that. Returns whether it changed `document`. */
+/** Adds `FRESH_RELEASES` to the `minimumReleaseAgeExclude` list, a new one when the key is absent or empty, unless it holds it, in place of `INTERFACE_RELEASES` when the list holds that. Returns whether it changed `document`. */
 function excludeFreshReleases(document: Document): boolean {
+  if (document.get(EXCLUDE) == null)
+    document.set(EXCLUDE, document.createNode([]));
   const excluded = document.get(EXCLUDE);
   if (!isSeq(excluded)) throw new Error(`${EXCLUDE} must be a list.`);
   const listed = (pattern: string) =>
@@ -210,6 +212,18 @@ function excludeFreshReleases(document: Document): boolean {
     excluded.add(FRESH_RELEASES);
   }
   return true;
+}
+
+/** Sets on `document` each key sync appends as text elsewhere, for a file text cannot follow: a flow or indented mapping, or one that ends with `...`. */
+function setSyncedSettings(
+  document: Document,
+  nested: string[] | undefined,
+  quote: Quote,
+): void {
+  if (nested && !document.has("packages")) document.set("packages", null);
+  listPackages(document, nested, quote);
+  holdReleaseAge(document);
+  excludeFreshReleases(document);
 }
 
 /** `text` followed by a line break when it lacks one, and by each of `blocks`, so a file sync only appends to keeps every other byte, flow-map padding included. */
@@ -259,7 +273,7 @@ function withSyncedSettings(
   if (!isMap(document.contents))
     throw new Error("its top level must be a YAML mapping.");
   const ageAbsent = !document.has(RELEASE_AGE);
-  const excludeAbsent = document.get(EXCLUDE) == null;
+  const excludeAbsent = !document.has(EXCLUDE);
   const packagesAbsent = packages !== "" && !document.has("packages");
   const decided = [
     decideBuilds(document, names),
@@ -268,20 +282,20 @@ function withSyncedSettings(
   const held = !ageAbsent && holdReleaseAge(document);
   const excluded = !excludeAbsent && excludeFreshReleases(document);
   document.contents.flow = false;
-  const text =
-    decided || held || excluded
-      ? document.toString({
-          lineWidth: 0,
-          flowCollectionPadding: false,
-          singleQuote: quote === "'",
-        })
-      : current;
-  return appended(
-    text,
+  const format = {
+    lineWidth: 0,
+    flowCollectionPadding: false,
+    singleQuote: quote === "'",
+  };
+  const text = appended(
+    decided || held || excluded ? document.toString(format) : current,
     ...(packagesAbsent ? [packages] : []),
     ...(ageAbsent ? [age] : []),
     ...(excludeAbsent ? [exclude] : []),
   );
+  if (!parseDocument(text).errors.length) return text;
+  setSyncedSettings(document, nested, quote);
+  return document.toString(format);
 }
 
 /** Why sync refuses a repository root `pnpm-workspace.yaml` under `action`: always for `age`, and for `nested` when the file holds only synced settings. */

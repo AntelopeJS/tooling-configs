@@ -125,3 +125,52 @@ test("a catalog that merges itself leaves the aligner to pnpm's own error, where
   );
   assert.deepEqual(align(root).paths, ["member/package.json"]);
 });
+
+/** A pnpm workspace whose member `a` lints with `oxlint` and holds `config` as `name`. */
+function lintedMember(t: TestContext, name: string, config: string): string {
+  const root = mkdtempSync(join(tmpdir(), "antelope-members-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  put(root, "package.json", '{ "name": "root" }\n');
+  put(root, "pnpm-workspace.yaml", "packages:\n  - a\n");
+  put(
+    root,
+    "a/package.json",
+    '{ "name": "a", "scripts": { "lint": "oxlint" } }\n',
+  );
+  put(root, `a/${name}`, config);
+  return root;
+}
+
+test("a member .oxlintrc.json that holds only options becomes an empty object and its flag moves to the script, where an aligner that asks the JSON object for its start crashes --init", (t) => {
+  const root = lintedMember(
+    t,
+    ".oxlintrc.json",
+    '{\n  "options": { "typeAware": true }\n}\n',
+  );
+  assert.deepEqual(align(root).failures, []);
+  assert.equal(read(root, "a/.oxlintrc.json"), "{}\n");
+  assert.equal(
+    parseManifest(read(root, "a/package.json")).scripts?.lint,
+    "oxlint --type-aware",
+  );
+});
+
+test("options as the last key leaves the comment of the line above and takes its own, where an aligner that cuts from the end of the key above moves the options comment onto it", (t) => {
+  const root = lintedMember(
+    t,
+    "oxlint.config.ts",
+    "export default {\n  rules: {}, // note\n  options: { typeAware: true }, // about options\n};\n",
+  );
+  assert.deepEqual(align(root).failures, []);
+  assert.equal(
+    read(root, "a/oxlint.config.ts"),
+    "export default {\n  rules: {} // note\n};\n",
+  );
+  const json = lintedMember(
+    t,
+    ".oxlintrc.json",
+    '{\n  "rules": {},\n  "options": { "typeAware": true }\n}\n',
+  );
+  align(json);
+  assert.equal(read(json, "a/.oxlintrc.json"), '{\n  "rules": {}\n}\n');
+});

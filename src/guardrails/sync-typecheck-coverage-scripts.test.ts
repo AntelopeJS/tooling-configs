@@ -138,3 +138,45 @@ test("pnpm and npm options with a value do not make the value the script name; a
     RELEASE,
   );
 });
+
+test("a tsc run in another package, after a cd or through pnpm -C, is not a run over the root tsconfig; a check that counts every tsc step reports a web build the web package typechecks and passes a root build only web typechecks", (t) => {
+  const web = {
+    "web/package.json": JSON.stringify({
+      name: "web",
+      scripts: { typecheck: "tsc --noEmit -p tsconfig.build.json" },
+    }),
+    "web/tsconfig.build.json": '{"include":["src"]}',
+  };
+  for (const build of [
+    "tsc && cd web && tsc -p tsconfig.build.json --skipLibCheck",
+    "tsc && pnpm -C web exec tsc -p tsconfig.build.json --skipLibCheck",
+  ])
+    assert.doesNotMatch(
+      findingsFor(
+        t,
+        { build, typecheck: "tsc --noEmit && pnpm -C web run typecheck" },
+        web,
+      ).join("\n"),
+      /--skipLibCheck/,
+      build,
+    );
+  assert.match(
+    findingsFor(
+      t,
+      { build: "tsc --skipLibCheck", typecheck: "cd web && tsc --noEmit" },
+      web,
+    ).join("\n"),
+    /script "typecheck" runs no full tsc over it/,
+  );
+  assert.doesNotMatch(
+    findingsFor(
+      t,
+      {
+        build: "tsc --skipLibCheck",
+        typecheck: "(cd web && tsc --noEmit) && tsc --noEmit",
+      },
+      web,
+    ).join("\n"),
+    /--skipLibCheck/,
+  );
+});

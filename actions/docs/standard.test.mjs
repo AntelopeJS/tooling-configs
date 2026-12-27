@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
 import { it } from "node:test";
 
 import { checkDocs } from "./check.mjs";
@@ -341,4 +343,126 @@ it("still checks a nested design folder, a page that merely mentions design, and
     "docs/design/log.md",
   ])
     assert.match(failures.join("\n"), new RegExp(path));
+});
+
+it(
+  "fails a Vale run that crashes or dies on a signal, where only a missing binary or bad JSON fails and an empty stdout passes",
+  { skip: process.platform === "win32" && "the stub is a shell script" },
+  (t) => {
+    for (const [body, expected] of [
+      [
+        "echo 'E100 [vale.ini not found]' >&2; exit 2",
+        "E100 [vale.ini not found]",
+      ],
+      ["kill -9 $$", "SIGKILL"],
+    ]) {
+      const { root, write } = fixture(t, {
+        "package.json": OPT_IN,
+        "README.md": README,
+      });
+      write("vale", `#!/bin/sh\n${body}\n`);
+      chmodSync(join(root, "vale"), 0o755);
+      const { failures } = checkDocs({
+        root,
+        files: ["README.md"],
+        valeBin: join(root, "vale"),
+      });
+      assert.deepEqual(failures, [`Vale failed: ${expected}`]);
+    }
+  },
+);
+
+it("checks the prose above a fence that opens on a list-marker line and exempts the fence, where a locator that matches whole lines blanks the page top instead", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE(
+      "We use Vue 3.5 here.\n\n- ```sh\n  echo Vue 3.6\n  ```",
+    ),
+  });
+  assert.deepEqual(failures, [
+    'docs/page.md:7: "Vue 3.5" states a version in prose, point at the pin in package.json or .nvmrc',
+  ]);
+});
+
+it("reads the frontmatter of a page saved with a byte order mark, where a frontmatter pattern anchored at the first byte finds none", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": `\uFEFF${PAGE("Body text for the page.")}`,
+  });
+  assert.deepEqual(failures, []);
+});
+
+it("reports an image path with a malformed escape against its page and checks the other pages, where a decode that throws aborts the run", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/image.md": PAGE("![Chart](100%.png)"),
+    "docs/none.md": "Body text for the page.\n",
+  });
+  assert.deepEqual(
+    failures.filter((failure) => !failure.includes("broken local link")),
+    [
+      "docs/image.md: image 100%.png is not a valid path: URI malformed",
+      "docs/none.md: frontmatter needs title",
+      "docs/none.md: frontmatter needs description",
+      "docs/none.md: frontmatter needs mode",
+    ],
+  );
+});
+
+it("puts the body H1 of a CRLF page on its line, where adding up the lengths of tokens that marked normalised to LF falls short", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE(`${"Line.\n\n".repeat(10)}# Title`).replaceAll(
+      "\n",
+      "\r\n",
+    ),
+  });
+  assert.deepEqual(failures, [
+    "docs/page.md:27: the title comes from frontmatter, remove the body H1",
+  ]);
+});
+
+it("skips a fence nested in a list in the word count and the English check, where both skip only top-level or unindented fences", (t) => {
+  const french =
+    "Le fichier que vous passez dans la page est vide pour le module.";
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE(
+      `${words(2990)}\n\n- Step:\n\n  - Add:\n\n    \`\`\`text\n    ${french}\n    ${words(20)}\n    \`\`\``,
+    ),
+  });
+  assert.deepEqual(failures, []);
+});
+
+it("passes an <img> inside an HTML comment, where a tag search over the raw HTML finds it", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE('<!-- <img src="old.png"> -->'),
+  });
+  assert.deepEqual(failures, []);
+});
+
+it("reads frontmatter as YAML and fails malformed YAML once, where a line parser misses wrapped values, comments and quoted keys", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/valid.md":
+      '---\n"title": Configure\ndescription:\n  Set the options\n  the module reads.\nmode: how-to # a comment\n---\n\nBody text for the page.\n',
+    "docs/broken.md":
+      "---\ntitle: [Configure\ndescription: D\nmode: how-to\n---\n\nBody text for the page.\n",
+  });
+  assert.deepEqual(failures, [
+    "docs/broken.md:3: frontmatter is not valid YAML: Flow sequence in block collection must be sufficiently indented and end with a ]",
+  ]);
+});
+
+it("exempts a code span after one that wraps onto the next line, where a span that stops at a newline pairs the wrong backticks", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE(
+      "Set `the old\nname` and `Vue 3.5` there.\n\n`open\n\nVue 3.6` stays prose.",
+    ),
+  });
+  assert.deepEqual(failures, [
+    'docs/page.md:12: "Vue 3.6" states a version in prose, point at the pin in package.json or .nvmrc',
+  ]);
 });

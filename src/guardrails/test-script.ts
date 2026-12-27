@@ -47,10 +47,16 @@ interface Walk extends Workspace {
   seen: Set<string>;
 }
 
+/** `line` with quoted text that holds a space or a shell operator emptied, so it splits nothing. */
+export function emptyQuotedOperators(line: string): string {
+  return line.replaceAll(QUOTED, (text) =>
+    /[\s;&|()]/u.test(text) ? "''" : text,
+  );
+}
+
 /** The commands of a shell line, between `&&`, `||`, `;`, `&`, `|` and parentheses, with quoted text that holds a space or an operator emptied so it splits nothing. */
 function commands(line: string): string[] {
-  return line
-    .replaceAll(QUOTED, (text) => (/[\s;&|()]/u.test(text) ? "''" : text))
+  return emptyQuotedOperators(line)
     .split(/&&|\|\||[;&|()]/u)
     .map((command) => command.trim().replace(/^(?:\w+=\S*\s+)+/u, ""))
     .filter(Boolean);

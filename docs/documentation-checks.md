@@ -27,7 +27,7 @@ Add these steps after the consumer checkout in `.github/workflows/ci.yml`:
 
 `files` defaults to `README.md` and `docs`. Each line is a file or directory
 relative to the checkout root, **not a glob**. Directories recursively select
-`.md` and `.mdc` files. Missing paths and selections with no Markdown fail. In a
+`.md` and `.mdc` files, outside `node_modules` folders. Missing paths and selections with no Markdown fail. In a
 monorepo, list each package's README and docs directory explicitly, for example
 `packages/interface-dms/README.md` and `packages/interface-dms/docs`. Paths with
 spaces work. Local links resolve from their containing document, including links
@@ -87,7 +87,8 @@ dependency: the root package and each workspace package (pnpm-workspace.yaml
 <!-- antelopejs-docs-compat:end -->
 ```
 
-Supported is the declared range, taken from `peerDependencies` before
+Supported is the declared range, a `catalog:` spec shown as the range its
+catalog entry gives, taken from `peerDependencies` before
 `dependencies` before `optionalDependencies`. Tested with is the version
 `pnpm-lock.yaml` resolves for that package; a workspace link shows the version
 in the linked package's `package.json`, and a dependency the lockfile does not
@@ -102,9 +103,13 @@ every Tested with cell.
 Sync replaces the block between its markers. A README without them gets the
 block in place of its first `<!-- docs-compat: ./package.json#... -->` table
 (other such tables are removed), else right under its `## Compatibility`
-heading, else in a new `## Compatibility` section at the end. Prose outside the
+heading, else in a new `## Compatibility` section at the end. It looks for the
+markers, the legacy tables and the heading outside fenced code blocks, so a
+fenced example of them stays as written. Prose outside the
 markers stays; delete hand-written compatibility prose yourself. Do not edit the
-block: `antelopejs-sync --check` reports it as drift.
+block: `antelopejs-sync --check` reports it as drift. When a package no longer
+depends on any `@antelopejs/*` package, sync removes the block and its markers
+and leaves the rest of the README as it is.
 
 Sync also sets the `docs-files` input of every job calling `ci-node.yml` in
 `.github/workflows/ci.yml`. It lists the existing `README.md` and `docs` of the
@@ -353,7 +358,7 @@ website route mounts, redirects, component navigation, renderer-specific anchors
 and unresolved reference-like text still need website checks and author review.
 Keep a blank line around Markdown inside HTML containers, as in CommonMark.
 
-All content checks run locally. The action downloads four locked public npm
+All content checks run locally. The action downloads its locked public npm
 dependencies with lifecycle scripts and auditing disabled; it sends no consumer
 documents, source, or diagnostics to an external checking service. It works with
 public or private checkouts and needs no extra token. Use ordinary `pull_request`
@@ -365,15 +370,15 @@ Standard mode is the AntelopeJS documentation standard. A repository opts in wit
 
 With the opt-in, every selected Markdown file is checked for these. Inside a selected folder, a top-level `design` folder and any `.md` file whose name contains `grill` are not selected, because antelope-web never publishes them (`design/**` and `**/*grill*.md` in its docs sources). A file named directly in `docs-files` is always checked.
 
-- **Frontmatter.** A page needs `title`, `description` and `mode`, and `mode` is `tutorial`, `how-to`, `reference` or `explanation`. A `README.md` is exempt, because GitHub shows its frontmatter as a table.
+- **Frontmatter.** A page needs `title`, `description` and `mode`, and `mode` is `tutorial`, `how-to`, `reference` or `explanation`. The check reads the frontmatter as YAML, and frontmatter that is not valid YAML is one failure at its line. A `README.md` is exempt, because GitHub shows its frontmatter as a table.
 - **No body H1.** The title comes from frontmatter. A `README.md` keeps its H1.
-- **Page length.** A page has at most 3,000 words. Fenced code and frontmatter do not count. A longer page gets shorter, and splits only when it covers two subjects.
+- **Page length.** A page has at most 3,000 words. Fenced code at any depth, such as in a list item, and frontmatter do not count. A longer page gets shorter, and splits only when it covers two subjects.
 - **Folder size.** A folder shows at most 12 entries: its pages, `index.md` included, and its subfolders that hold a page. What is not selected does not count, such as a top-level `design` folder, and neither does a page with `navigation: false`, which the sidebar leaves out.
 - **Node versions.** Prose names no Node version range, such as "Node.js 22" or "Node >= 22.18". State the range once in `engines`. `antelopejs-sync` writes it between `<!-- antelopejs-docs-node:start -->` and `<!-- antelopejs-docs-node:end -->` in each published package's README, under `## Requirements` when the markers are absent, and the check allows a version there. Code spans, fences at any depth, HTML, comments, link targets and URLs are exempt.
 - **Dependency versions.** Prose and the frontmatter name no framework, runtime or tool version, such as "AdonisJS 6", "Vue 3.5", "pnpm v10", "TypeScript version 5.6" or "Vue 3.6.0-beta.1". Point at the pin in `package.json` or `.nvmrc` instead. The check knows AdonisJS, Angular, Bun, Deno, Express, Fastify, MongoDB, MySQL, NestJS, Next.js, npm, Nuxt, pnpm, PostgreSQL, Postgres, React, Redis, Svelte, Tailwind CSS, TypeScript, Vite, Vitest, Vue and Yarn, spelled that way, with or without `.js` and emphasis, and with the version on the same line. A version hard-wrapped onto the next line is not flagged, as with Node. A version has a major below 100, so a year or an HTTP status is not one. Neither is a ratio such as "3/173", a decimal comma, or a measure such as "99.9%", "100 ms" or "12:30". Code spans, fences at any depth, HTML, comments, link targets and URLs are exempt.
-- **Images.** An image is either an `output` of a scene in `docs/captures.ts`, or marked `illustration`: the Markdown title `![Alt](path "illustration")`, or `data-illustration` on an `<img>` tag. The check reads `docs/captures.ts` as text and finds `output: "..."` string literals; it never runs the file.
-- **English.** A paragraph of prose is not English when other-language function words outnumber English ones, or when most of its letters are not Latin. Fences, inline code, comments, HTML tags and URLs are skipped, and so is a paragraph shorter than five words. It checks whole paragraphs and does not detect a foreign sentence inside an English paragraph.
-- **Vale.** The generated style in `actions/docs/vale/` reports no warning. The action installs the pinned Vale with `install-vale.sh` when the repository opts in. Locally, set `VALE_BIN` to a Vale binary or put `vale` on `PATH`.
+- **Images.** An image is either an `output` of a scene in `docs/captures.ts`, or marked `illustration`: the Markdown title `![Alt](path "illustration")`, or `data-illustration` on an `<img>` tag. The check reads `docs/captures.ts` as text and finds `output: "..."` string literals; it never runs the file. An `<img>` inside an HTML comment is not an image.
+- **English.** A paragraph of prose is not English when other-language function words outnumber English ones, or when most of its letters are not Latin. Fences at any depth, inline code, comments, HTML tags and URLs are skipped, and so is a paragraph shorter than five words. It checks whole paragraphs and does not detect a foreign sentence inside an English paragraph.
+- **Vale.** The generated style in `actions/docs/vale/` reports no warning. The action installs the pinned Vale with `install-vale.sh` when the repository opts in. Locally, set `VALE_BIN` to a Vale binary or put `vale` on `PATH`. A Vale run that exits above 1 or dies on a signal is a failure, not a clean report.
 
 Each failure names the file and, where it has one, the line.
 
@@ -386,7 +391,7 @@ Each failure names the file and, where it has one, the line.
 
 The style has one Vale rule per checked unslop rule (`Unslop07.yml` for rule 7), plus two rules that belong to the AntelopeJS standard and not to the skill: `Names.yml` requires `AntelopeJS` and `DMS` spelled that way, and `Procedure.yml` bans "simply", "easy", "easily", "quickly" and "please". Every rule is a warning, and `vale.ini` reports warnings and above. Vale skips code spans and fences. `vale.ini` also skips the YAML props block under an MDC component such as `::block-playground{...}`, from the component line to the closing `---`; the component's body prose is still checked.
 
-`actions/docs/vale.test.mjs` runs a Vale binary over a sentence that breaks each rule and over clean prose. `actions/docs/install-vale.sh <directory>` downloads the pinned Vale release, checks its SHA-256 and prints the binary path. The tests read it from `VALE_BIN`, or from `PATH`. They skip when Vale is missing, except in CI, where a missing Vale fails them.
+`actions/docs/vale.test.mjs` runs a Vale binary over a sentence that breaks each rule and over clean prose. `actions/docs/install-vale.sh <directory>` downloads the pinned Vale release for Linux x64 or Windows, checks its SHA-256 and prints the binary path. On another platform, such as macOS or Linux arm64, it exits 1: install Vale yourself and set `VALE_BIN`. The tests read it from `VALE_BIN`, or from `PATH`. They skip when Vale is missing, except in CI, where a missing Vale fails them.
 
 ## Capture screenshots
 
@@ -431,7 +436,7 @@ Just before a shot, `Date.now()` goes back to that instant for 1.1 s, so a relat
 
 A scene is shot once its page is ready, all seen in one look: the app has set `data-dms-ready` on `<html>`, the font faces its text and form fields use are loaded, and no request has started or ended for 500 ms. A page that is not ready within 60 s is not shot: its scene fails and names what was still pending. An event stream (`EventSource`) or a WebSocket is not waited for; any other request that never ends keeps the page from being ready. Add a `wait` step for a change the page makes later without a request. A `local()` face the host lacks is drawn with the next font of its stack; a font file that does not download, or is not a font, fails the scene, which names it. A scene that fails to render fails the run, and its id leads the failure line. A setup scene that fails ends the run: no later scene plays, no file is written or changed, and the failure line of a failed step also names the step, its action and its selector or key, such as `scene onboarding: step 2 (wait "main"): ...`. A failed screenshot scene does not stop the others. When a run fails, the logs the demo wrote under `.antelope/capture` are copied out of the deleted checkout, and the last failure line names the directory that holds them. Set `ANTELOPEJS_CAPTURE_DEMO_URL` to clone the demo from another URL or a local path.
 
-The repository installs `playwright-core`, `sharp`, `pixelmatch` and `mongodb-memory-server` as development dependencies, and Chromium with `pnpm exec playwright-core install chromium`. The run needs a running Docker; it removes its PostgreSQL container when it ends. They are optional peers of this package, so a repository without captures installs none of them. Because the demo, its MongoDB and its ports are a shared machine resource, take `flock ~/.cache/campaign/capture.lock` around a run on a shared machine.
+The repository installs `playwright-core`, `sharp`, `pixelmatch` and `mongodb-memory-server` as development dependencies, and Chromium with `pnpm exec playwright-core install chromium`. The run needs a running Docker; it removes its PostgreSQL container when it ends. On SIGINT, SIGTERM or SIGHUP it stops the demo, PostgreSQL and MongoDB, deletes its checkout, and exits 130, 143 or 129. They are optional peers of this package, so a repository without captures installs none of them. Because the demo, its MongoDB and its ports are a shared machine resource, take `flock ~/.cache/campaign/capture.lock` around a run on a shared machine.
 
 ## Run locally at the same revision
 

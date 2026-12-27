@@ -53,13 +53,14 @@ function isExported(node: ts.Node): boolean {
   );
 }
 
-/** The function the module exports as `name`, declared or held by a `const`. */
-function exportedFunction(
+/** The function `file` declares as `name` or holds in a `const` of that name, with an inline `export` when `exported` is true. */
+function declaredFunction(
   file: ts.SourceFile,
   name: string,
+  exported: boolean,
 ): ts.FunctionLikeDeclaration | undefined {
   for (const statement of file.statements) {
-    if (!isExported(statement)) continue;
+    if (exported && !isExported(statement)) continue;
     if (ts.isFunctionDeclaration(statement) && statement.name?.text === name)
       return statement.body ? statement : undefined;
     if (!ts.isVariableStatement(statement)) continue;
@@ -76,6 +77,78 @@ function exportedFunction(
     }
   }
   return undefined;
+}
+
+/** A function another module exports, with the file that declares it. */
+interface ExportedFunction {
+  fn: ts.FunctionLikeDeclaration;
+  file: ts.SourceFile;
+}
+
+/** The source file `specifier` names from `containing`, by the importer's module resolution; undefined for a declaration file or a module it cannot read. */
+function sourceOf(
+  specifier: string,
+  containing: string,
+  options: ts.CompilerOptions,
+): ts.SourceFile | undefined {
+  const resolved = ts.resolveModuleName(
+    specifier,
+    containing,
+    options,
+    ts.sys,
+  ).resolvedModule;
+  if (resolved === undefined || resolved.resolvedFileName.endsWith(".d.ts"))
+    return undefined;
+  const path = normalize(resolved.resolvedFileName);
+  const text = readText(path);
+  return text === undefined ? undefined : parse(path, text);
+}
+
+/** The function the module exports as `name`: declared with `export`, named in an `export { local as name }` list, or re-exported from another module by `export { name } from "./module"`, followed once per file. */
+function exportedFunction(
+  file: ts.SourceFile,
+  name: string,
+  options: ts.CompilerOptions,
+  visited: Set<string>,
+): ExportedFunction | undefined {
+  if (visited.has(file.fileName)) return undefined;
+  visited.add(file.fileName);
+  const inline = declaredFunction(file, name, true);
+  if (inline !== undefined) return { fn: inline, file };
+  for (const statement of file.statements) {
+    const specifier = exportSpecifier(statement, name);
+    if (specifier === undefined) continue;
+    const local = (specifier.propertyName ?? specifier.name).text;
+    const from = specifier.parent.parent.moduleSpecifier;
+    if (from === undefined) {
+      const fn = declaredFunction(file, local, false);
+      return fn === undefined ? undefined : { fn, file };
+    }
+    const target = ts.isStringLiteral(from)
+      ? sourceOf(from.text, file.fileName, options)
+      : undefined;
+    return target === undefined
+      ? undefined
+      : exportedFunction(target, local, options, visited);
+  }
+  return undefined;
+}
+
+/** The specifier of a value `export { ... }` statement that exports `name`. */
+function exportSpecifier(
+  statement: ts.Statement,
+  name: string,
+): ts.ExportSpecifier | undefined {
+  if (
+    !ts.isExportDeclaration(statement) ||
+    statement.isTypeOnly ||
+    statement.exportClause === undefined ||
+    !ts.isNamedExports(statement.exportClause)
+  )
+    return undefined;
+  return statement.exportClause.elements.find(
+    (element) => !element.isTypeOnly && element.name.text === name,
+  );
 }
 
 function hasThrow(node: ts.Node): boolean {
@@ -135,14 +208,35 @@ function tolerates(handler: ts.Node): boolean {
   );
 }
 
-/** Whether a tolerant catch holds the insert: a `try` around it, or a `.catch` on its value, seen through callbacks handed to a call. */
+/** Whether `block` awaits an expression that names `name`, as `await done` or `await Promise.all([done])` do. */
+function awaitsName(block: ts.Node, name: string): boolean {
+  const names = (node: ts.Node): boolean =>
+    (ts.isIdentifier(node) && node.text === name) ||
+    (!ts.isFunctionLike(node) && (ts.forEachChild(node, names) ?? false));
+  const visit = (node: ts.Node): boolean =>
+    (ts.isAwaitExpression(node) && names(node.expression)) ||
+    (ts.forEachChild(node, visit) ?? false);
+  return visit(block);
+}
+
+/** Whether a tolerant catch holds the insert: a `.catch` on its value, or a `try` around it that awaits it, directly or through the `const` it is bound to, seen through callbacks handed to a call. */
 function isCaught(call: ts.CallExpression): boolean {
   let node: ts.Node = call;
+  let awaited = false;
+  let bound: string | undefined;
   for (let parent = node.parent; parent !== undefined; parent = node.parent) {
+    awaited ||= ts.isAwaitExpression(parent);
+    if (
+      ts.isVariableDeclaration(parent) &&
+      parent.initializer === node &&
+      ts.isIdentifier(parent.name)
+    )
+      bound ??= parent.name.text;
     if (
       ts.isTryStatement(parent) &&
       parent.tryBlock === node &&
-      parent.catchClause !== undefined
+      parent.catchClause !== undefined &&
+      (awaited || (bound !== undefined && awaitsName(node, bound)))
     )
       return tolerates(parent.catchClause.block);
     if (
@@ -153,8 +247,11 @@ function isCaught(call: ts.CallExpression): boolean {
       parent.parent.arguments[0] !== undefined
     )
       return tolerates(parent.parent.arguments[0]);
-    if (ts.isFunctionLike(parent) && !ts.isCallExpression(parent.parent))
-      return false;
+    if (ts.isFunctionLike(parent)) {
+      if (!ts.isCallExpression(parent.parent)) return false;
+      awaited = false;
+      bound = undefined;
+    }
     node = parent;
   }
   return false;
@@ -229,20 +326,12 @@ export function importedInserts(
   const config = programConfig(importer);
   const options =
     (config === undefined ? undefined : project(config)?.options) ?? {};
-  const resolved = ts.resolveModuleName(
-    imported.specifier,
-    normalize(importer),
-    options,
-    ts.sys,
-  ).resolvedModule;
-  if (resolved === undefined || resolved.resolvedFileName.endsWith(".d.ts"))
-    return [];
-  const path = normalize(resolved.resolvedFileName);
-  const text = readText(path);
-  if (text === undefined) return [];
-  const file = parse(path, text);
-  const fn = exportedFunction(file, imported.name);
-  return fn === undefined ? [] : insertsOf(fn, file);
+  const file = sourceOf(imported.specifier, normalize(importer), options);
+  const found =
+    file === undefined
+      ? undefined
+      : exportedFunction(file, imported.name, options, new Set());
+  return found === undefined ? [] : insertsOf(found.fn, found.file);
 }
 
 /** The pnpm workspace or git checkout around `file`, else its own directory. */

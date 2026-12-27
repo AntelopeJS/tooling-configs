@@ -133,7 +133,7 @@ export function lefthook(
 
 /**
  * `.agents/setup`: installs the `.nvmrc` Node major through fnm or nvm, links its `node`, `npm`, `npx` and `corepack`
- * into `~/.local/bin` with the package manager's corepack shim, so a later shell of an orb, which keeps files under `~`
+ * into `~/.local/bin`, where npm installs corepack for a Node that ships none, with the package manager's corepack shim, so a later shell of an orb, which keeps files under `~`
  * but not what setup exports, runs that Node, then installs the dependencies and runs an executable
  * `.agents/setup.local`, the repository's own setup, which sync never writes.
  */
@@ -160,8 +160,14 @@ fi
 node_bin="$(dirname "$(node -p process.execPath)")"
 shims="$HOME/.local/bin"
 mkdir -p "$shims"
-for t in node npm npx corepack; do ln -sfn "$node_bin/$t" "$shims/$t"; done
+for t in node npm npx; do ln -sfn "$node_bin/$t" "$shims/$t"; done
 export PATH="$shims:$PATH"
+if [[ -x "$node_bin/corepack" ]]; then
+  ln -sfn "$node_bin/corepack" "$shims/corepack"
+else
+  rm -f "$shims/corepack"
+  npm install --global --prefix "$HOME/.local" --no-audit --no-fund corepack@latest
+fi
 pin="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).packageManager || "pnpm"')"
 manager="\${pin%%@*}"
 corepack enable --install-directory "$shims"

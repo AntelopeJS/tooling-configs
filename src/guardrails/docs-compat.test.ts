@@ -496,3 +496,30 @@ test("an explicit shared-workspace-lockfile=true keeps reading the root lockfile
   assert.deepEqual(syncRepository(root).errors, []);
   assert.match(testedWith(root, "a"), /\| —\s+\|/);
 });
+
+test("Tested with reads the project document of a pnpm 11 lockfile, where a parser that keeps the first document reads its config dependencies", (t) => {
+  const root = perPackageRepo(t, "npmrc");
+  put(
+    root,
+    "packages/a/pnpm-lock.yaml",
+    `---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n\n---\n${PER_PACKAGE_LOCK("1.17.2")}`,
+  );
+  assert.deepEqual(syncRepository(root).errors, []);
+  assert.match(testedWith(root, "a"), /`1\.17\.2`/);
+});
+
+test("sync removes the block once the last @antelopejs dependency is gone, where a plan that skips a package without rows keeps the stale table", (t) => {
+  const root = perPackageRepo(t, "npmrc");
+  assert.deepEqual(syncRepository(root).errors, []);
+  put(
+    root,
+    "packages/a/package.json",
+    manifest({ name: "@antelopejs/a", version: "1.0.0" }),
+  );
+  assert.deepEqual(syncRepository(root).errors, []);
+  assert.equal(
+    read(root, "packages/a/README.md"),
+    "# a\n\n## Compatibility\n\n",
+  );
+  assert.deepEqual(syncRepository(root, { check: true }).paths, []);
+});

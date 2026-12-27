@@ -308,3 +308,27 @@ test("formalPlan lists the skill folders that hold a check.mjs, sorted, with the
   mkdirSync(`${root}/empty`);
   assert.deepEqual(formalPlan(`${root}/empty`), { skills: [], files: [] });
 });
+
+test("a movable job or extra-commands line whose skill a kept job or a matrix selector runs stays, so a sync that removes it and leaves the skill out of formal-checks runs the check nowhere", () => {
+  const matrix = `  formal-rest:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        skill: [formal-b]\n    steps:\n      - uses: actions/checkout@v4\n      - run: node .agents/skills/\${{ matrix.skill }}/check.mjs\n`;
+  const kept = `  formal-heavy:\n    runs-on: ubuntu-latest\n    env:\n      A: b\n    steps:\n      - run: node .agents/skills/formal-a/check.mjs --quick\n`;
+  const extra =
+    "      extra-commands: |\n        node .agents/skills/formal-a/check.mjs --full\n";
+  const formal = plan({ "formal-a": "", "formal-b": "" });
+  const beside = syncCi(
+    workflowWith(`${movable("formal-a", "formal-a")}${matrix}`),
+    { formal },
+  ).content;
+  assert.notEqual(jobsOf(beside)["formal-a"], undefined);
+  for (const text of [withInputs(matrix, extra), withInputs(kept, extra)]) {
+    const { content } = syncCi(text, { formal });
+    assert.equal(
+      callerInputs(content)["extra-commands"],
+      "node .agents/skills/formal-a/check.mjs --full\n",
+    );
+    assert.equal(
+      checksOf(content)?.some(({ skill }) => skill === "formal-a") ?? false,
+      false,
+    );
+  }
+});

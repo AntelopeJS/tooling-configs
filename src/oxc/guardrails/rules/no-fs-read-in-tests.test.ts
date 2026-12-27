@@ -56,6 +56,15 @@ const read = (file: string) => postcss.parse(readFileSync(join(LAYOUT, "assets/c
 read("main.css");`,
     },
     {
+      name: "a helper called with a data file and a test input, where a rule pairs one call's directory with another call's file",
+      filename: HELPER,
+      code: `import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const read = (dir: string, name: string) => readFileSync(join(dir, name), "utf8");
+export const a = read("src", "data.json");
+export const b = read("test/files", "sample.ts");`,
+    },
+    {
       name: "a helper reads the declarations of an installed package",
       filename: HELPER,
       code: `import { readFileSync } from "node:fs";
@@ -128,6 +137,16 @@ function flowCanvasFile(name: string): string {
 }
 export const CHROME_CSS = flowCanvasFile("canvasChrome.css");`,
       errors: [sourceRead("frontend-vue/layers/flow-canvas/canvasChrome.css")],
+    },
+    {
+      name: "a helper called with a source file and a test input, where a rule drops every path of a helper called twice",
+      filename: HELPER,
+      code: `import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const read = (dir: string, name: string) => readFileSync(join(dir, name), "utf8");
+export const a = read("src", "Card.vue");
+export const b = read("test/files", "sample.ts");`,
+      errors: [sourceRead("src/Card.vue")],
     },
     {
       name: "dms@main:packages/dms/frontend-vue/tests/helpers/tableThemeSlot.ts:3",

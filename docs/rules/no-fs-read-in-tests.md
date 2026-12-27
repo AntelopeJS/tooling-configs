@@ -10,7 +10,7 @@ In a test file (`*.test.*`, `*.spec.*`, or a file under `test/`, `tests/` or `__
 - `readFileSync` or `readdirSync` called through an `fs` namespace or default import, or through `require("fs")`, such as `fs.readFileSync(...)`.
 - `readFileSync` or `readdirSync` destructured from `require("node:fs")`.
 
-In a test file under `fixtures/`, `helpers/` or `locales/`, which may read data, only a `readFileSync` of a source file: a script (`.ts`, `.js` and their variants), a `.vue` file or a stylesheet outside the test folders. The rule works out the path from the file itself, through its constants, the `join`, `resolve` and `new URL` calls, and what the same file passes to a function that reads.
+In a test file under `fixtures/`, `helpers/` or `locales/`, which may read data, only a `readFileSync` of a source file: a script (`.ts`, `.js` and their variants), a `.vue` file or a stylesheet outside the test folders. The rule works out the path from the file itself, through its constants, the `join`, `resolve` and `new URL` calls, and what the same file passes to a function that reads, taking all the arguments of a path from one call at a time.
 
 These pass:
 
