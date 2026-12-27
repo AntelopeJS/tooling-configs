@@ -383,3 +383,11 @@ it("checks the prose above a fence that opens on a list-marker line and exempts 
     'docs/page.md:7: "Vue 3.5" states a version in prose, point at the pin in package.json or .nvmrc',
   ]);
 });
+
+it("reads the frontmatter of a page saved with a byte order mark, where a frontmatter pattern anchored at the first byte finds none", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": `\uFEFF${PAGE("Body text for the page.")}`,
+  });
+  assert.deepEqual(failures, []);
+});

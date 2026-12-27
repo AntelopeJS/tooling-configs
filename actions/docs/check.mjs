@@ -126,7 +126,7 @@ function collectExample(doc, token, fenceLine) {
 }
 
 function document(path) {
-  const source = readFileSync(path, "utf8");
+  const source = readFileSync(path, "utf8").replace(/^\uFEFF/, "");
   const frontmatter = source.match(FRONTMATTER)?.[0] ?? "";
   const text = source.slice(frontmatter.length);
   const firstLine = frontmatter.split("\n").length;
