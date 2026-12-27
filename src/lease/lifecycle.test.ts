@@ -53,6 +53,19 @@ test("a second run in the same worktree, from a subdirectory, hands out the same
   for (const name of ROLE_VARS) assert.equal(second[name], first[name], name);
 });
 
+test("a run from a subfolder inside a git hook, where GIT_DIR is set, hands out the lease of the worktree (fails when git rev-parse reads GIT_DIR and answers the subfolder as the top)", async (t) => {
+  const root = scratch(t);
+  const worktree = gitInit(join(root, "w"));
+  const env = externalEnv(join(root, ".home"));
+  const first = await leasedEnv(worktree, env);
+  mkdirSync(join(worktree, "sub"));
+  const hooked = await leasedEnv(join(worktree, "sub"), {
+    ...env,
+    GIT_DIR: join(worktree, ".git"),
+  });
+  assert.equal(hooked.ANTELOPEJS_LEASE_DIR, first.ANTELOPEJS_LEASE_DIR);
+});
+
 test("status sweeps the lease of a deleted worktree and its directory (fails when status lists leases without checking their worktree)", async (t) => {
   const root = scratch(t);
   const worktree = gitInit(join(root, "w"));

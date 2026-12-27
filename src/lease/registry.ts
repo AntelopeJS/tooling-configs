@@ -166,13 +166,18 @@ export function probeGit(worktree: string, fs: GitProbeFs = NODE_FS): GitProbe {
 /**
  * The worktree containing `cwd`, by the real path of `git rev-parse --show-toplevel`. The native
  * real path expands a Windows 8.3 short name such as `RUNNER~1`, so the id does not depend on how
- * the caller spelled the directory.
+ * the caller spelled the directory. Git runs without `GIT_DIR` and `GIT_WORK_TREE`, which a git hook
+ * sets and which would make it answer the current directory as the top.
  */
 export function locateWorktree(cwd: string): Worktree {
+  const env = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_WORK_TREE;
   let top: string;
   try {
     top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
       cwd,
+      env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
