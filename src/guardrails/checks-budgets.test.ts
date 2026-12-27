@@ -261,3 +261,25 @@ test("a shallow checkout whose history cannot be fetched says that only the pull
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stdout, /shallow.*only the pull request body/su);
 });
+
+test("a malformed budgets file fails in the pull request that adds it, and its repair passes once it is on the base, caught by an implementation that parses the base before the working file", (t) => {
+  const root = testRepo(t);
+  execFileSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], {
+    cwd: root,
+  });
+  put(root, BUDGETS_FILE, '{ "warm": "10" }\n');
+  commitAs(root, "feat: add budgets");
+  const added = checks(root);
+  assert.equal(added.status, 1, added.stdout);
+  assert.match(
+    added.stdout,
+    /guardrails\.budgets\.json: warm must be a finite number/u,
+  );
+  execFileSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], {
+    cwd: root,
+  });
+  put(root, BUDGETS_FILE, '{ "warm": 10 }\n');
+  commitAs(root, "fix: repair budgets");
+  const repaired = checks(root);
+  assert.equal(repaired.status, 0, repaired.stdout);
+});
