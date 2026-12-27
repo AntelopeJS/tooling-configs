@@ -145,6 +145,30 @@ test("a conformance suite the test script's file list leaves out is reported, as
   );
 });
 
+test("a workflow that runs a script with a flag around run reaches its suites, where a check that reads the flag as the script name reports them", async () => {
+  for (const line of [
+    "pnpm run --silent test:stripe",
+    "pnpm --silent run test:stripe",
+    "npm run --silent test:stripe",
+  ])
+    assert.deepEqual(
+      await keys({
+        stripe: {
+          "package.json": manifest({
+            scripts: {
+              test: "ajs module test . -f dist/test/webhook.test.js",
+              "test:stripe": "ajs module test .",
+            },
+          }),
+          ".github/workflows/ci.yml": `steps:\n  - run: ${line}\n`,
+          "src/test/conformance.test.ts": "",
+        },
+      }),
+      [],
+      line,
+    );
+});
+
 test("a glob decides which suites a runner reaches, from the package it runs in", async () => {
   assert.deepEqual(
     await keys({

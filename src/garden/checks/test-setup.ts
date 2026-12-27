@@ -27,7 +27,7 @@ const CONFORMANCE_SUITE =
 const TEST_FILE = /[\w./-]+\.(?:test|spec)\.[cm]?[jt]s/gu;
 const FENCE = /^```[^\n]*\n([\s\S]*?)^```/gmu;
 const SCRIPT_RUN =
-  /\b(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?(?:-s\s+)?([\w:.-]+)/gu;
+  /\b(?:pnpm|npm|yarn|bun)(?:\s+--?[\w-]+)*\s+(?:run\s+)?(?:--?[\w-]+\s+)*(\w[\w:.-]*)/gu;
 const MOCKED = /\buseMock:\s*true\b/u;
 
 const TOOLS = new Map([
