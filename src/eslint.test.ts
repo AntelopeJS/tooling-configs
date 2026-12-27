@@ -268,3 +268,39 @@ test("two defineComponent calls pass in test files and still fail in a source fi
     "vue/one-component-per-file",
   ]);
 });
+
+test("a rule in options.rules that the shared set leaves out reports in .ts and .vue files at error, where an override of configured rules alone drops it", async () => {
+  const eslint = new ESLint({
+    cwd: process.cwd(),
+    overrideConfigFile: true,
+    overrideConfig: await antelopeNuxtConfig({
+      rules: { "no-console": "warn", "vue/no-v-html": "error" },
+    }),
+  });
+  const lint = async (file: string, code: string): Promise<string[]> => {
+    const [result] = await eslint.lintText(code, {
+      filePath: join(process.cwd(), file),
+    });
+    assert(result);
+    return result.messages.map(
+      (message) => `${message.line} ${message.ruleId} ${message.severity}`,
+    );
+  };
+  assert.deepEqual(await lint("utils/log.ts", "console.log(1);\n"), [
+    "1 no-console 2",
+  ]);
+  assert.deepEqual(
+    await lint(
+      "components/Raw.vue",
+      '<script setup lang="ts">\nconst html = "<b>a</b>";\nconsole.log(html);\n</script>\n\n<template><div v-html="html" /></template>\n',
+    ),
+    ["3 no-console 2", "6 vue/no-v-html 2"],
+  );
+});
+
+test("a rule in options.rules whose plugin no config registers is refused by name, where ESLint names only the missing plugin", async () => {
+  await assert.rejects(
+    async () => antelopeNuxtConfig({ rules: { "nope/rule": "error" } }),
+    /the rule nope\/rule needs the plugin nope, which no config registers/,
+  );
+});

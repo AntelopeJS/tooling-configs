@@ -39,7 +39,10 @@ function eslintPlugin(plugin: Plugin): NuxtPlugin {
 export interface AntelopeNuxtConfigOptions {
   /** Extra source directories for the Nuxt config, e.g. `["./playground"]`. */
   dirs?: string[];
-  /** Rules layered on top of the shared set. */
+  /**
+   * Rules layered on top of the shared set. A rule the shared set does not configure applies to `.vue` and script
+   * files; a plugin rule among them needs a plugin the config already registers.
+   */
   rules?: NuxtRules;
   /**
    * Runs the type-aware rules of the oxlint preset on `.vue` script blocks,
@@ -135,6 +138,65 @@ export const ANTELOPE_NUXT_RULES: NuxtRules = {
  */
 const SCRIPT_FILES = ["**/*.?([cm])[jt]s?(x)"];
 
+/** A config entry as `onResolved` passes it, derived so no transitive type is named. */
+type NuxtConfig = Parameters<
+  Parameters<ReturnType<typeof createConfigForNuxt>["onResolved"]>[0]
+>[0][number];
+type NuxtRule = NonNullable<NuxtRules[string]>;
+
+/** `rule` with a warning raised to an error, except for a rollout rule still at `warn`. */
+function promoted(name: string, rule: NuxtRule): NuxtRule {
+  if (isRolloutRule(name) && ruleSeverity(name) === "warn") return rule;
+  if (rule === "warn" || rule === 1) return "error";
+  if (Array.isArray(rule) && (rule[0] === "warn" || rule[0] === 1))
+    return ["error", ...rule.slice(1)];
+  return rule;
+}
+
+/** The plugin prefix of a rule name, such as `@typescript-eslint` or `vue`; none for a core rule. */
+function pluginOf(name: string): string | undefined {
+  const slash = name.lastIndexOf("/");
+  return slash === -1 ? undefined : name.slice(0, slash);
+}
+
+/**
+ * One entry for `.vue` and script files with each rule of `rules` that no config of `configs` sets, so a caller can
+ * turn on a rule the shared set leaves out. The entry registers the plugin of each such rule, taken from the config that
+ * registers it, and throws for a rule whose plugin no config registers.
+ */
+function addedRules(configs: NuxtConfig[], rules: NuxtRules): NuxtConfig[] {
+  const known = new Set(
+    configs.flatMap(({ rules }) => Object.keys(rules ?? {})),
+  );
+  const plugins = new Map(
+    configs.flatMap(({ plugins }) => Object.entries(plugins ?? {})),
+  );
+  const added: Record<string, NuxtRule> = {};
+  const needed: Record<string, NuxtPlugin> = {};
+  for (const [name, rule] of Object.entries(rules)) {
+    if (known.has(name) || rule === null || rule === undefined) continue;
+    const prefix = pluginOf(name);
+    if (prefix !== undefined) {
+      const plugin = plugins.get(prefix);
+      if (plugin === undefined)
+        throw new Error(
+          `antelopeNuxtConfig: the rule ${name} needs the plugin ${prefix}, which no config registers`,
+        );
+      needed[prefix] = plugin;
+    }
+    added[name] = promoted(name, rule);
+  }
+  if (Object.keys(added).length === 0) return [];
+  return [
+    {
+      name: "antelopejs/added-rules",
+      files: ["**/*.vue", ...SCRIPT_FILES],
+      plugins: needed,
+      rules: added,
+    },
+  ];
+}
+
 /**
  * ESLint config for an AntelopeJS Nuxt layer.
  *
@@ -205,19 +267,14 @@ export function antelopeNuxtConfig(
       },
     });
   }
-  return composer.onResolved((configs) =>
-    configs.flatMap((config) => {
+  return composer.onResolved((configs) => [
+    ...configs.flatMap((config): NuxtConfig[] => {
       if (config.rules === undefined) return [config];
       const rules = { ...config.rules };
       for (const [name, original] of Object.entries(rules)) {
         const rule = overrides[name] === undefined ? original : overrides[name];
         if (rule === null) delete rules[name];
-        else if (isRolloutRule(name) && ruleSeverity(name) === "warn")
-          rules[name] = rule;
-        else if (rule === "warn" || rule === 1) rules[name] = "error";
-        else if (Array.isArray(rule) && (rule[0] === "warn" || rule[0] === 1)) {
-          rules[name] = ["error", ...rule.slice(1)];
-        } else rules[name] = rule;
+        else if (rule !== undefined) rules[name] = promoted(name, rule);
       }
       const resolved = { ...config, rules };
       if (config.name !== "nuxt/vue/rules") return [resolved];
@@ -237,5 +294,6 @@ export function antelopeNuxtConfig(
         },
       ];
     }),
-  );
+    ...addedRules(configs, options.rules ?? {}),
+  ]);
 }
