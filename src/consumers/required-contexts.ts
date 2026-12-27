@@ -1,11 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { lostContexts, reportedContexts } from "../guardrails/ci-contexts.ts";
 import { readRequiredContexts } from "../guardrails/ci-gate-ruleset.ts";
 import { CI_PATH } from "../guardrails/ci-workflow.ts";
 import { syncRepository } from "../guardrails/sync.ts";
-import { consumerEnv } from "./install.ts";
 
 /** The checks the rulesets of the default branch of the repo checked out in `dir` require, or undefined when they cannot be read. */
 export type ReadRequired = (dir: string) => ReadonlySet<string> | undefined;
@@ -20,7 +19,7 @@ function syncedCi(dir: string): { text: string } | { problems: string[] } {
   try {
     const { artifacts } = syncRepository(dir, {
       check: true,
-      env: consumerEnv(dirname(dir)),
+      loadsConfig: false,
     });
     const planned = artifacts.filter(({ path }) => path === CI_PATH);
     const errors = planned.flatMap((artifact) =>

@@ -441,8 +441,8 @@ export function syncRepository(
   options: {
     check?: boolean;
     profile?: AgentsBlockContext["profile"];
-    /** The environment the repository's own code runs in, this process's by default. */
-    env?: NodeJS.ProcessEnv;
+    /** Whether to load `.dependency-cruiser.cjs` and check its entry-only rules, true by default. No artifact depends on it. */
+    loadsConfig?: boolean;
   } = {},
 ) {
   const profile = options.profile ?? "full";
@@ -476,7 +476,7 @@ export function syncRepository(
   const errors = plan
     .filter((artifact) => artifact.kind === "error")
     .map(({ message }) => message);
-  const entryOnly = checkEntryOnlyConfiguration(root, options.env);
+  const entryOnly = checkEntryOnlyConfiguration(root, options.loadsConfig);
   const coverage = checkTypecheckCoverage(root, Boolean(options.check));
   errors.push(
     ...entryOnly.errors,
