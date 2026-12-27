@@ -454,3 +454,15 @@ it("reads frontmatter as YAML and fails malformed YAML once, where a line parser
     "docs/broken.md:3: frontmatter is not valid YAML: Flow sequence in block collection must be sufficiently indented and end with a ]",
   ]);
 });
+
+it("exempts a code span after one that wraps onto the next line, where a span that stops at a newline pairs the wrong backticks", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE(
+      "Set `the old\nname` and `Vue 3.5` there.\n\n`open\n\nVue 3.6` stays prose.",
+    ),
+  });
+  assert.deepEqual(failures, [
+    'docs/page.md:12: "Vue 3.6" states a version in prose, point at the pin in package.json or .nvmrc',
+  ]);
+});

@@ -107,10 +107,10 @@ function tokenLines(doc) {
 /** Replaces a span with spaces, keeping newlines so lines stay put. */
 const blank = (span) => span.replace(/[^\n]/g, " ");
 
-/** HTML `<pre>` blocks, comments and tags, link destinations, URLs and inline code spans: none of them is prose. */
+/** HTML `<pre>` blocks, comments and tags, link destinations, URLs and inline code spans, which may wrap but not cross a blank line: none of them is prose. */
 const nonProse = (tag) =>
   new RegExp(
-    `<pre\\b[\\s\\S]*?<\\/pre>|<!--[\\s\\S]*?-->|<\\/?[a-z]${tag}>|\\]\\([^)\\n]*\\)|\\bhttps?:\\/\\/\\S+|(\`+)[^\\n]*?\\1`,
+    `<pre\\b[\\s\\S]*?<\\/pre>|<!--[\\s\\S]*?-->|<\\/?[a-z]${tag}>|\\]\\([^)\\n]*\\)|\\bhttps?:\\/\\/\\S+|(\`+)(?:[^\\n]|\\n(?![ \\t]*\\n))*?\\1`,
     "gi",
   );
 const NOT_PROSE = nonProse("[^>]*");
