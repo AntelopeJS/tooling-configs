@@ -177,6 +177,10 @@ inPackage("@antelopejs/interface-dms").run(
 				name: "dms@ce89d63 interface-dms/src/base/types/guards.ts:6 default of an exported generic",
 				code: "export interface RowGuard<T extends object = Record<string, unknown>> { row: T }",
 			},
+			{
+				name: "a type exported by a later specifier or as the default: fails one that reads only an export keyword on the declaration",
+				code: "interface Options { payload: Record<string, unknown> }\ntype Row = Record<string, unknown>;\nexport type { Options };\nexport default Row;",
+			},
 		],
 		invalid: [
 			{

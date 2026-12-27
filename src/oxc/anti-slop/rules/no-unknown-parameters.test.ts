@@ -213,6 +213,14 @@ inPackage("@antelopejs/interface-dms").run(
 		valid: [
 			{ name: "dms@ce89d63 interface-dms/src/page/types.ts:46 the page event bus", code: PAGE_EVENT_BUS },
 			"export type Listener = (data: unknown) => void;",
+			{
+				name: "a type exported by a later specifier: fails one that reads only an export keyword on the declaration",
+				code: "type Listener = (data: unknown) => void;\nexport type { Listener };",
+			},
+			{
+				name: "an interface exported as the default by name: fails one that reads only an export keyword on the declaration",
+				code: "interface Hooks { on(handler: (data: unknown) => void): void }\nexport default Hooks;",
+			},
 		],
 		invalid: [
 			{
@@ -223,6 +231,11 @@ inPackage("@antelopejs/interface-dms").run(
 			{
 				name: "a type the file keeps to itself: fails one that exempts the whole package",
 				code: "type Listener = (data: unknown) => void;",
+				errors: [{ ...error, data: { parameter: "data" } }],
+			},
+			{
+				name: "a type of the same name another module exports: fails one that counts a re-export as an export of the local type",
+				code: 'type Listener = (data: unknown) => void;\nexport { Listener } from "./other";',
 				errors: [{ ...error, data: { parameter: "data" } }],
 			},
 		],
