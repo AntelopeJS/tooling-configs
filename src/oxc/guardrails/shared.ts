@@ -73,7 +73,7 @@ export function isAssertion(
   return (
     (name !== null &&
       (isAssertionName(name) ||
-        name.startsWith("sinon.assert.") ||
+        /(?:^|\.)assert(?:\.|$)/u.test(name) ||
         name === "should")) ||
     (node.callee.type === "MemberExpression" &&
       memberName(node.callee) === "expect")

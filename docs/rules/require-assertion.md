@@ -9,7 +9,8 @@ In a test file, an `it` or `test` callback, including `.only`, `.concurrent`, `.
 These count as assertions:
 
 - Calls whose name starts with `expect` or `assert`, such as `expect(x)`, `assert.equal(...)` and `assertValidUser(...)`.
-- `sinon.assert.*`, a supertest `.expect(...)`, and should-style `x.should…` or `should(x)`.
+- An `assert` member of an object and its methods, such as `sinon.assert.calledOnce(...)`, `fc.assert(...)`, `t.assert.equal(...)` and `chai.assert.equal(...)`.
+- A supertest `.expect(...)`, and should-style `x.should…` or `should(x)`.
 
 `it.skip`, `it.todo` and a test with no callback are not checked.
 
