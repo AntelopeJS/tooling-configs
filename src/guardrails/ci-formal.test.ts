@@ -241,6 +241,17 @@ test("an existing entry keeps its run, keeps its paths only when there is no rec
   ]);
 });
 
+test("two entries of one skill with different runs both stay, each with the paths of the record, and entries that end up equal become one, so a sync that keeps the first entry of a skill drops a check", () => {
+  const existing = `      formal-checks: |\n        [{"skill": "formal-a", "run": "quick"}, {"skill": "formal-a", "run": "full", "paths": ["old.ts"]}, {"skill": "formal-a", "run": "full"}]\n`;
+  const formal = plan({ "formal-a": COVERAGE("a.ts") });
+  const { content } = syncCi(withInputs("", existing), { formal });
+  assert.deepEqual(checksOf(content), [
+    { skill: "formal-a", run: "quick", paths: ["src/a.ts"] },
+    { skill: "formal-a", run: "full", paths: ["src/a.ts"] },
+  ]);
+  assert.equal(syncCi(content, { formal }).content, content);
+});
+
 test("an existing value that is not a JSON array of objects with a skill throws naming ci.yml and the input, so a sync that overwrites it or ignores it fails", () => {
   for (const value of [
     "[",
