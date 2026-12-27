@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { entriesOf, textOf } from "./helpers/files.ts";
 import { capture } from "./run.ts";
 
 const SCENES = `export default [{ id: "home", route: "/", output: "docs/images/home.webp" }];\n`;
@@ -140,6 +141,16 @@ function runCapture(
   });
 }
 
+function demoAlive(state: string): boolean {
+  const pid = Number(textOf(join(state, "demo.pid")));
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 test("capture refuses an unbuilt module before it starts the demo, and names what to build", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "capture-run-"));
   const demoUrl = process.env.ANTELOPEJS_CAPTURE_DEMO_URL;
@@ -168,6 +179,15 @@ test("capture refuses an unbuilt module before it starts the demo, and names wha
         "Run pnpm run build first.",
     },
   );
+});
+
+test("a demo that is never ready is stopped and the capture exits 1, where a demo started inside the rejected promise is never stopped and its pipes hang the command", async (t) => {
+  const setup = fixture(t);
+  const outcome = await runCapture(setup, { NEVER_READY: "1" });
+  assert.equal(outcome.code, 1, outcome.output);
+  assert.match(outcome.output, /the demo was not ready/);
+  assert.equal(demoAlive(setup.state), false);
+  assert.deepEqual(entriesOf(setup.state), ["demo.pid"]);
 });
 
 test("a failed install with over 1 MiB of output reports its last line, where the default buffer cuts the output and loses it", async (t) => {

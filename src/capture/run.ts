@@ -73,18 +73,21 @@ function checkoutDemo(root: string, ref: string, demo: string): void {
   run("pnpm", ["install", "--no-frozen-lockfile"], demo);
 }
 
-/** Starts the demo's capture script and resolves with its URL once the script prints `ready <url>`. */
-function startDemo(
-  demo: string,
-  env: NodeJS.ProcessEnv,
-): Promise<{ url: string; process: ChildProcess }> {
+/** A started demo: its detached process, and its URL once the script prints `ready <url>`. */
+interface StartedDemo {
+  process: ChildProcess;
+  ready: Promise<string>;
+}
+
+/** Starts the demo's capture script. `ready` rejects when the script exits or stays silent past the timeout, and the caller stops the process either way. */
+function startDemo(demo: string, env: NodeJS.ProcessEnv): StartedDemo {
   const started = spawn("pnpm", ["run", "capture:start"], {
     cwd: demo,
     env,
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  return new Promise((resolve, reject) => {
+  const ready = new Promise<string>((resolve, reject) => {
     let output = "";
     const timer = setTimeout(
       () =>
@@ -100,15 +103,20 @@ function startDemo(
       const url = /^ready (\S+)$/m.exec(output)?.[1];
       if (url === undefined) return;
       clearTimeout(timer);
-      resolve({ url, process: started });
+      resolve(url);
     };
     started.stdout.on("data", watch);
     started.stderr.on("data", watch);
+    started.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
     started.on("exit", (code) => {
       clearTimeout(timer);
       reject(new Error(`the demo stopped with exit code ${code}\n${output}`));
     });
   });
+  return { process: started, ready };
 }
 
 interface Session {
@@ -147,12 +155,13 @@ async function captureFromDemo(
   let demo: ChildProcess | undefined;
   try {
     checkoutDemo(root, args.demoRef, checkout);
-    const started = await startDemo(checkout, env);
+    const started = startDemo(checkout, env);
     demo = started.process;
+    const url = await started.ready;
     const browser = await chromium.launch();
     try {
       return await captureAll(
-        { root, browser, url: started.url, check: args.check },
+        { root, browser, url, check: args.check },
         scenes,
       );
     } finally {
