@@ -408,3 +408,16 @@ it("reports an image path with a malformed escape against its page and checks th
     ],
   );
 });
+
+it("puts the body H1 of a CRLF page on its line, where adding up the lengths of tokens that marked normalised to LF falls short", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE(`${"Line.\n\n".repeat(10)}# Title`).replaceAll(
+      "\n",
+      "\r\n",
+    ),
+  });
+  assert.deepEqual(failures, [
+    "docs/page.md:27: the title comes from frontmatter, remove the body H1",
+  ]);
+});
