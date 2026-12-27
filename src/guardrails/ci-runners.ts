@@ -88,13 +88,16 @@ export function branchOsOf(term: string): Os | undefined {
 
 function osOfChain(expression: string): Os | undefined {
   if (WHOLE_CHOICE.test(expression)) return choiceOsOf(expression);
+  const terms = expression.split("||").map((part) => part.trim());
   const literals: string[] = [];
-  for (const term of expression.split("||").map((part) => part.trim())) {
+  for (const term of terms) {
     const literal = /^'([^']*)'$/.exec(term);
     if (literal) literals.push(literal[1]);
     else if (!/^vars\.\w+$/.test(term)) return undefined;
   }
-  return osOf(literals.at(-1) ?? "");
+  if (literals.length) return osOf(literals.at(-1) ?? "");
+  const oses = new Set(terms.map(variableOsOf));
+  return oses.size === 1 ? [...oses][0] : undefined;
 }
 
 /**
@@ -103,7 +106,8 @@ function osOfChain(expression: string): Os | undefined {
  * the visibility choice of a variable of {@link RUNNERS} whose labels are of that variable's OS maps by its variable,
  * with or without the private variable, so the Linux expression of an earlier sync, written without
  * `vars.RUNNER_CI_PRIVATE`, moves to the current one, and an expression made only of `vars.<name>` and `'literal'` terms joined by `||`, such as
- * `${{ vars.RUNNER_CI || 'ubuntu-latest' }}`, maps by its last literal. `undefined` for a macOS or Arm label, which no
+ * `${{ vars.RUNNER_CI || 'ubuntu-latest' }}`, maps by its last literal, and one with no literal maps to the OS of
+ * its variables when every one is a variable of {@link RUNNERS} of the same OS. `undefined` for a macOS or Arm label, which no
  * runner of {@link RUNS_ON} stands for, and for any other expression, which sync cannot resolve.
  */
 export function runsOnFor(value: string): string | undefined {

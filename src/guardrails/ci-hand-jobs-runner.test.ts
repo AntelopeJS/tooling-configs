@@ -379,3 +379,14 @@ test("a matrix sync cannot read is reported and untouched, so an implementation 
     );
   }
 });
+
+test("a chain of variables with no literal maps by its variables only when every one names a runner of the same OS, so an implementation that moves it to Linux by an empty last literal fails", () => {
+  assert.equal(runsOnFor("${{ vars.RUNNER_CI_WINDOWS }}"), WINDOWS);
+  assert.equal(runsOnFor("${{ vars.RUNNER_CI }}"), LINUX);
+  for (const value of [
+    "${{ vars.RUNNER_MACOS }}",
+    "${{ vars.RUNNER_CI_WINDOWS || vars.RUNNER_CI }}",
+    "${{ vars.RUNNER_CI || vars.RUNNER_MACOS }}",
+  ])
+    assert.equal(runsOnFor(value), undefined, value);
+});
