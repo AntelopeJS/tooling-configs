@@ -18,34 +18,47 @@ import { DIRECTORY_LINK } from "./revisions.ts";
 const AMBIENT_KINDS = new Set([
   ts.SyntaxKind.ClassDeclaration,
   ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.ModuleDeclaration,
   ts.SyntaxKind.VariableStatement,
 ]);
 
-/** `text` with `declare` on each top-level statement that a `.mts` source needs it on: TypeScript emits a JavaScript module's declarations without it, valid in a `.d.mts` but a body-less function in a `.mts`. */
+/** The name an anonymous default export takes in the ambient copy, the one TypeScript gives it in a bundle. */
+const DEFAULT_NAME = "_default";
+
+/** `text` with `declare` on each top-level statement that a `.mts` source needs it on: TypeScript emits a JavaScript module's declarations without it, valid in a `.d.mts` but a body-less function in a `.mts`. A default function or class becomes a declared one, named `_default` when it has no name, exported by one `export default` line. */
 function ambientText(file: string, text: string): string {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
   let result = text;
+  const defaults = new Set<string>();
   for (const statement of [...source.statements].reverse()) {
     if (!AMBIENT_KINDS.has(statement.kind) || !ts.canHaveModifiers(statement))
       continue;
     const modifiers = ts.getModifiers(statement) ?? [];
-    if (
-      modifiers.some(
-        ({ kind }) =>
-          kind === ts.SyntaxKind.DeclareKeyword ||
-          kind === ts.SyntaxKind.DefaultKeyword,
-      )
-    )
+    if (modifiers.some(({ kind }) => kind === ts.SyntaxKind.DeclareKeyword))
       continue;
+    const start = statement.getStart(source);
     const exported = modifiers.find(
       ({ kind }) => kind === ts.SyntaxKind.ExportKeyword,
     );
-    result =
-      exported === undefined
-        ? `${result.slice(0, statement.getStart(source))}declare ${result.slice(statement.getStart(source))}`
-        : `${result.slice(0, exported.end)} declare${result.slice(exported.end)}`;
+    const fallback = modifiers.find(
+      ({ kind }) => kind === ts.SyntaxKind.DefaultKeyword,
+    );
+    if (fallback !== undefined) {
+      const named =
+        (ts.isFunctionDeclaration(statement) ||
+          ts.isClassDeclaration(statement)) &&
+        statement.name !== undefined;
+      const name = named ? statement.name.text : DEFAULT_NAME;
+      defaults.add(name);
+      const rest = result.slice(fallback.end);
+      result = `${result.slice(0, start)}declare${named ? rest : rest.replace(/^(\s*(?:abstract\s+)?(?:function|class))/u, `$1 ${name}`)}`;
+    } else
+      result =
+        exported === undefined
+          ? `${result.slice(0, start)}declare ${result.slice(start)}`
+          : `${result.slice(0, exported.end)} declare${result.slice(exported.end)}`;
   }
-  return result;
+  return `${result}${[...defaults].map((name) => `export default ${name};\n`).join("")}`;
 }
 
 /** dts-bundle-generator 9 remaps a .d.mts/.d.cts root twice; a source-named copy preserves its declaration text, made ambient. */
