@@ -96,9 +96,9 @@ jobs:
           mongod=$(node --input-type=module -e 'import { MongoBinary } from "mongodb-memory-server"; console.log(await MongoBinary.getPath())' | tail -n 1)
           echo "MONGOMS_SYSTEM_BINARY=$mongod" >> "$GITHUB_ENV"
       - env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
           SHARD: ${{ matrix.shard }}
           TOTAL: 8
-          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
         run: |
           files=$(pnpm run --silent ci:shard)
           mapfile -t list <<< "$files"
