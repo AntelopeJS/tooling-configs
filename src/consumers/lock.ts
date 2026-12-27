@@ -1,12 +1,13 @@
 import {
   mkdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+
+import { withRegistryLock } from "../lease/registry.ts";
 
 /** How long a lock directory without a readable PID counts as a run still writing it. */
 const PID_GRACE_MS = 10_000;
@@ -34,25 +35,22 @@ function lockIsStale(lock: string): boolean {
   return !Number.isInteger(pid) || pid <= 0 || !processIsAlive(pid);
 }
 
-/** Takes the `.lock` directory of `dir`, writing this process's PID in it. A lock whose owner process is gone is removed first. Returns the function that releases it; throws when a live run holds it. */
-export function acquireLock(dir: string): () => void {
+/**
+ * Takes the `.lock` directory of `dir`, writing this process's PID in it. A lock whose owner process is gone is removed
+ * first. The check, the removal and the new lock happen under the lease registry's lock, which the kernel frees when its
+ * holder exits, so no other run takes the lock between them. Returns the function that releases it; throws when a live run
+ * holds it.
+ */
+export function acquireLock(dir: string): Promise<() => void> {
   const lock = join(dir, ".lock");
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      mkdirSync(lock);
-    } catch {
-      if (!lockIsStale(lock)) break;
-      const aside = `${lock}.stale-${process.pid}-${attempt}`;
-      try {
-        renameSync(lock, aside);
-        rmSync(aside, { recursive: true, force: true });
-      } catch {}
-      continue;
-    }
+  return withRegistryLock(async () => {
+    if (!lockIsStale(lock))
+      throw new Error(
+        `${lock} exists: another consumers:lint run is using ${dir}. Pass another --dir, or wait for it to finish.`,
+      );
+    rmSync(lock, { recursive: true, force: true });
+    mkdirSync(lock);
     writeFileSync(join(lock, "pid"), String(process.pid));
     return () => rmSync(lock, { recursive: true, force: true });
-  }
-  throw new Error(
-    `${lock} exists: another consumers:lint run is using ${dir}. Pass another --dir, or wait for it to finish.`,
-  );
+  });
 }

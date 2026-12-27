@@ -252,3 +252,54 @@ test("status prints nothing when no lease exists (fails when it prints a bare he
   assert.equal(outcome.code, 0, outcome.stderr);
   assert.equal(outcome.stdout, "");
 });
+
+test(
+  "a stale lease that cannot be deleted stays listed and stops only its own worktree, and gc still removes the others and exits 1 (fails when a sweep lets the deletion error escape, which stops run, status and gc in every worktree)",
+  {
+    skip:
+      process.platform === "win32" || process.getuid?.() === 0
+        ? "a read-only folder stops no deletion by root or on Windows"
+        : false,
+  },
+  async (t) => {
+    const root = scratch(t);
+    const home = join(root, ".home");
+    const env = externalEnv(home);
+    const gone = gitInit(join(root, "gone"));
+    const other = gitInit(join(root, "other"));
+    const busy = gitInit(join(root, "busy"));
+    const stuck = String((await leasedEnv(gone, env)).ANTELOPEJS_LEASE_DIR);
+    const readOnly = join(stuck, "tmp", "cache");
+    mkdirSync(join(readOnly, "file"), { recursive: true });
+    chmodSync(readOnly, 0o555);
+    cleanup(t, () => {
+      if (existsSync(readOnly)) chmodSync(readOnly, 0o755);
+    });
+    rmSync(gone, { recursive: true });
+    const running = startLease(
+      ["run", "--", process.execPath, "-e", PRINT_DIR_THEN_WAIT],
+      busy,
+      env,
+    );
+    cleanup(t, () => endRun(running));
+    const live = await firstLine(running);
+    backdate(live, 30);
+
+    const elsewhere = await leasedEnv(other, env);
+    assert.notEqual(elsewhere.ANTELOPEJS_LEASE_DIR, stuck);
+    assert.ok((await statusRows(root, env)).some(({ dir }) => dir === stuck));
+
+    const leftovers = ["0000000000", "ffffffffff"].map((id) => join(home, id));
+    for (const leftover of leftovers) mkdirSync(leftover);
+    const swept = await lease(["gc", "--idle", "1"], root, env);
+    assert.equal(swept.code, 1);
+    assert.ok(
+      swept.stderr.startsWith(
+        `antelopejs-lease: cannot remove the lease directory ${stuck}: `,
+      ),
+      swept.stderr,
+    );
+    assert.deepEqual(leftovers.map(existsSync), [false, false]);
+    assert.equal(existsSync(join(live, "tmp")), true);
+  },
+);

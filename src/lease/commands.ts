@@ -205,14 +205,16 @@ export async function down(
 /**
  * Removes every lease left behind machine-wide: stale leases, directories with no record, and
  * leases with no running `run`, no mongod and no listening port that no `run` opened for
- * `idleDays`.
+ * `idleDays`. Throws once it has tried them all when one could not be removed.
  */
 export async function gc(
   env: NodeJS.ProcessEnv,
   idleDays: number,
 ): Promise<void> {
   const idleBefore = Date.now() - idleDays * DAY_MS;
-  await withRegistryLock(() =>
+  const kept = await withRegistryLock(() =>
     sweep(leaseHome(env), { leftovers: true, idleBefore }),
   );
+  const failures = kept.flatMap(({ failure }) => failure?.message ?? []);
+  if (failures.length > 0) throw new Error(failures.join("\n"));
 }

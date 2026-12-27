@@ -110,6 +110,8 @@ export interface Entry {
 export interface Observed {
   readonly entry: Entry;
   readonly state: LeaseState;
+  /** Why a sweep that tried to remove the lease could not. */
+  readonly failure?: Error;
 }
 
 /** Which leases a sweep removes beside stale ones. */
@@ -320,7 +322,10 @@ async function removable(
   return quiet(entry.parsed.record, entry.dir);
 }
 
-/** Removes the leases `policy` allows and returns the others, observed. Call under the lock. */
+/**
+ * Removes the leases `policy` allows and returns the others, observed. A lease that cannot be
+ * deleted is returned with its `failure`, and the sweep goes on. Call under the lock.
+ */
 export async function sweep(
   home: string,
   policy: SweepPolicy,
@@ -328,8 +333,21 @@ export async function sweep(
   const kept: Observed[] = [];
   for (const entry of readEntries(home)) {
     const observed = await observe(entry);
-    if (await removable(observed, policy)) await removeLease(entry.dir);
-    else kept.push(observed);
+    if (!(await removable(observed, policy))) {
+      kept.push(observed);
+      continue;
+    }
+    try {
+      await removeLease(entry.dir);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      kept.push({
+        ...observed,
+        failure: new Error(
+          `antelopejs-lease: cannot remove the lease directory ${entry.dir}: ${reason}`,
+        ),
+      });
+    }
   }
   return kept;
 }
@@ -399,6 +417,7 @@ export function openLease(
       (observed) =>
         observed.entry.id === worktree.id && observed.state.kind !== "claiming",
     );
+    if (own?.failure !== undefined) throw own.failure;
     if (own !== undefined) return reuse(own, worktree, mongo);
     const taken = new Set(
       kept.flatMap((observed) => reservedBy(observed.entry)),
