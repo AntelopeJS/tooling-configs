@@ -103,7 +103,9 @@ every Tested with cell.
 Sync replaces the block between its markers. A README without them gets the
 block in place of its first `<!-- docs-compat: ./package.json#... -->` table
 (other such tables are removed), else right under its `## Compatibility`
-heading, else in a new `## Compatibility` section at the end. Prose outside the
+heading, else in a new `## Compatibility` section at the end. It looks for the
+markers, the legacy tables and the heading outside fenced code blocks, so a
+fenced example of them stays as written. Prose outside the
 markers stays; delete hand-written compatibility prose yourself. Do not edit the
 block: `antelopejs-sync --check` reports it as drift. When a package no longer
 depends on any `@antelopejs/*` package, sync removes the block and its markers

@@ -19,6 +19,12 @@ import {
 } from "./catalogs.ts";
 import { placeFrameworkModulesBlock } from "./docs-framework-modules.ts";
 import { placeModulesBlock } from "./docs-modules.ts";
+import {
+  finalNewline,
+  nodeBlock,
+  placeNodeBlock,
+  unfenced,
+} from "./docs-node.ts";
 import { supportedNode } from "./engines.ts";
 import { tableLines } from "./markdown-table.ts";
 import {
@@ -30,11 +36,7 @@ import {
 export const DOCS_COMPAT_START = "<!-- antelopejs-docs-compat:start -->";
 export const DOCS_COMPAT_END = "<!-- antelopejs-docs-compat:end -->";
 
-const DOCS_NODE_START = "<!-- antelopejs-docs-node:start -->";
-const DOCS_NODE_END = "<!-- antelopejs-docs-node:end -->";
-
 const LOCKFILE = "pnpm-lock.yaml";
-const REQUIREMENTS_HEADING = /^##\s+Requirements\s*$/i;
 const SCOPE = "@antelopejs/";
 const UNRESOLVED = "—";
 const LEGACY_MARKER = /^<!--\s*docs-compat:\s*\.\/package\.json#\w+\s*-->\s*$/;
@@ -85,12 +87,13 @@ function legacySpanEnd(lines: readonly string[], marker: number): number {
 
 function replaceLegacyTables(
   lines: readonly string[],
+  searched: readonly string[],
   block: string,
 ): string[] | undefined {
   const placed: string[] = [];
   let replaced = false;
   for (let index = 0; index < lines.length;) {
-    if (!LEGACY_MARKER.test(lines[index])) {
+    if (!LEGACY_MARKER.test(searched[index])) {
       placed.push(lines[index]);
       index++;
       continue;
@@ -102,18 +105,15 @@ function replaceLegacyTables(
   return replaced ? placed : undefined;
 }
 
-function finalNewline(text: string): string {
-  return text.endsWith("\n") ? text : `${text}\n`;
-}
-
-/** The README with the block in place: replacing the markers, a legacy `docs-compat` table, or under `## Compatibility`. */
+/** The README with the block in place: replacing the markers, a legacy `docs-compat` table, or under `## Compatibility`, each outside fenced code. */
 export function placeCompatBlock(
   current: string | undefined,
   block: string,
 ): string {
   const text = current ?? "";
-  const start = text.indexOf(DOCS_COMPAT_START);
-  const end = text.indexOf(DOCS_COMPAT_END);
+  const searched = unfenced(text);
+  const start = searched.indexOf(DOCS_COMPAT_START);
+  const end = searched.indexOf(DOCS_COMPAT_END);
   if ((start === -1) !== (end === -1) || end < start)
     throw new Error(
       "incomplete antelopejs-docs-compat markers. Repair or delete them, then rerun antelopejs-sync.",
@@ -121,9 +121,12 @@ export function placeCompatBlock(
   if (start !== -1)
     return `${text.slice(0, start)}${block}${text.slice(end + DOCS_COMPAT_END.length).replace(/^\r?\n/, "")}`;
   const lines = text.split("\n");
-  const legacy = replaceLegacyTables(lines, block);
+  const searchedLines = searched.split("\n");
+  const legacy = replaceLegacyTables(lines, searchedLines, block);
   if (legacy) return finalNewline(legacy.join("\n"));
-  const heading = lines.findIndex((line) => COMPATIBILITY_HEADING.test(line));
+  const heading = searchedLines.findIndex((line) =>
+    COMPATIBILITY_HEADING.test(line),
+  );
   if (heading !== -1) {
     let rest = heading + 1;
     while (rest < lines.length && !lines[rest].trim()) rest++;
@@ -142,42 +145,11 @@ export function placeCompatBlock(
 
 /** The README without the block, markers included, once a package has no `@antelopejs/*` dependency left to list. */
 function removeCompatBlock(current: string): string {
-  const start = current.indexOf(DOCS_COMPAT_START);
-  const end = current.indexOf(DOCS_COMPAT_END);
+  const searched = unfenced(current);
+  const start = searched.indexOf(DOCS_COMPAT_START);
+  const end = searched.indexOf(DOCS_COMPAT_END);
   if (start === -1 || end < start) return current;
   return `${current.slice(0, start)}${current.slice(end + DOCS_COMPAT_END.length).replace(/^\r?\n/, "")}`;
-}
-
-/** The generated Node prerequisite block for an `engines.node` range, formatted as oxfmt leaves it. */
-function nodeBlock(range: string): string {
-  return `${DOCS_NODE_START}\n\nThis package requires Node.js \`${range}\`.\n${DOCS_NODE_END}\n`;
-}
-
-/** The README with the Node block in place: between its markers, under `## Requirements`, or in a new `## Requirements` section at the end. */
-function placeNodeBlock(current: string, block: string): string {
-  const start = current.indexOf(DOCS_NODE_START);
-  const end = current.indexOf(DOCS_NODE_END);
-  if ((start === -1) !== (end === -1) || end < start)
-    throw new Error(
-      "incomplete antelopejs-docs-node markers. Repair or delete them, then rerun antelopejs-sync.",
-    );
-  if (start !== -1)
-    return `${current.slice(0, start)}${block}${current.slice(end + DOCS_NODE_END.length).replace(/^\r?\n/, "")}`;
-  const lines = current.split("\n");
-  const heading = lines.findIndex((line) => REQUIREMENTS_HEADING.test(line));
-  if (heading !== -1) {
-    let rest = heading + 1;
-    while (rest < lines.length && !lines[rest].trim()) rest++;
-    return finalNewline(
-      [
-        ...lines.slice(0, heading + 1),
-        "",
-        ...block.trimEnd().split("\n"),
-        ...(rest < lines.length ? ["", ...lines.slice(rest)] : []),
-      ].join("\n"),
-    );
-  }
-  return `${current.trimEnd()}\n\n## Requirements\n\n${block}`;
 }
 
 /** What sync writes for the documentation: each qualifying package's README and the caller's `docs-files` lines. */
