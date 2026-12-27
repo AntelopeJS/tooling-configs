@@ -17,7 +17,7 @@ These pass:
 - A read in the branch a call on the key decides, such as `isLevelName(level) ? levels[level] : fallback`.
 - A local `const` or class field built with a null prototype: `Object.create(null)` or `{ __proto__: null, ... }`.
 - A `Map`, an array read by index, a table keyed by a closed union (`Record<Status, V>`), and a module-level `const` object read with a parameter typed by a union of string literals, `keyof typeof table`, an enum or a number.
-- Writes, `delete`, `#name in obj` and `Symbol.iterator in obj`.
+- Writes, `delete`, `#name in obj`, `Symbol.iterator in obj`, and `BRAND in obj` where `BRAND` is a `const` of the same file initialised with `Symbol(...)` or `Symbol.for(...)`. An imported symbol is reported.
 - A table imported from another file, read with a key not declared `string`.
 
 ## Fix

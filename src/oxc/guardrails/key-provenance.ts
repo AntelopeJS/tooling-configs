@@ -42,8 +42,21 @@ function isPrivateName(key: ESTree.Node): boolean {
   return type === "PrivateIdentifier";
 }
 
-/** A `#name in obj` key, or a well-known `Symbol.x` key: neither names an `Object.prototype` member. */
-export function isNeverInherited(key: ESTree.Node): boolean {
+/**
+ * A `#name in obj` key, a well-known `Symbol.x` key, or a `const` of this file initialised with
+ * `Symbol(...)` or `Symbol.for(...)`: none names an `Object.prototype` member. Imported symbols are not resolved.
+ */
+export function isNeverInherited(
+  key: ESTree.Node,
+  source: SourceCode,
+): boolean {
+  if (key.type === "Identifier") {
+    const init = constInitializer(key, source);
+    return (
+      init?.type === "CallExpression" &&
+      ["Symbol", "Symbol.for"].includes(callName(init.callee) ?? "")
+    );
+  }
   return (
     isPrivateName(key) ||
     (key.type === "MemberExpression" &&

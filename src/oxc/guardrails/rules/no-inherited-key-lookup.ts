@@ -484,7 +484,7 @@ export const noInheritedKeyLookupRule = defineRule({
             context.sourceCode.getText(node.right),
             context.sourceCode,
           ) ||
-          isNeverInherited(node.left)
+          isNeverInherited(node.left, context.sourceCode)
         )
           return;
         report({
