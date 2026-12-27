@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isMap, parseDocument } from "yaml";
 
 import { put, read, testRepo } from "./helpers/test-repo.ts";
 import { RELEASE_PATH } from "./release-workflow.ts";
@@ -135,4 +136,20 @@ test("an install-core expression is kept as written, where a sync that keeps onl
     read(root, RELEASE_PATH),
     /^ {6}install-core: \$\{\{ inputs\.core == 'yes' \}\}$/m,
   );
+});
+
+test("each package gets a job id GitHub accepts and no two share one, where an id that replaces only / keeps the dot of vue.js and gives interface/email and interface-email one key", (t) => {
+  const directories = ["packages/vue.js", "interface/email", "interface-email"];
+  const root = repoWith(t, callers(directories));
+  for (const directory of directories)
+    put(
+      root,
+      `${directory}/package.json`,
+      JSON.stringify({ name: `@antelopejs/${directory.replace(/\W/g, "")}` }),
+    );
+  assert.deepEqual(syncRepository(root).errors, []);
+  const jobs = parseDocument(read(root, RELEASE_PATH)).get("jobs");
+  const ids = isMap(jobs) ? jobs.items.map(({ key }) => String(key)) : [];
+  assert.equal(ids.length, 3);
+  for (const id of ids) assert.match(id, /^[A-Za-z0-9_-]+$/);
 });

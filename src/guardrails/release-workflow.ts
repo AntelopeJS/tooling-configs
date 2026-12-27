@@ -219,11 +219,21 @@ function releaseCallers(root: string): ReleaseCallers {
   return found;
 }
 
-function jobId(release: ReleasePackage, several: boolean): string {
-  if (!several) return "release";
-  return release.directory === "."
-    ? "release-root"
-    : `release-${release.directory.replaceAll("/", "-")}`;
+/** The job id of each package directory among several: `release-` and the directory with each character GitHub refuses in an id replaced by `-`, a number added to one another package already took. */
+function jobIds(packages: readonly ReleasePackage[]): Map<string, string> {
+  const ids = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const { directory } of packages) {
+    const base =
+      directory === "."
+        ? "release-root"
+        : `release-${directory.replace(/[^\w-]/g, "-")}`;
+    let id = base;
+    for (let suffix = 2; taken.has(id); suffix++) id = `${base}-${suffix}`;
+    taken.add(id);
+    ids.set(directory, id);
+  }
+  return ids;
 }
 
 /** The condition under which a dispatch runs the job of `directory`: a release-train dispatch for it, which leaves `package-directory` out for the root package, or a preview dispatch that names no package. */
@@ -297,12 +307,16 @@ function siblingCycle(
 }
 
 /** The `needs` and `if` of a job among several: it waits for the siblings it depends on, and runs when none of them failed, so a skipped sibling leaves it free. */
-function gate(release: ReleasePackage, siblings: ReleasePackage[]): string[] {
+function gate(
+  release: ReleasePackage,
+  siblings: ReleasePackage[],
+  ids: ReadonlyMap<string, string>,
+): string[] {
   const condition = `github.event_name != 'workflow_dispatch' || ${dispatched(release.directory)}`;
   if (!siblings.length) return [`    if: ${condition}`];
   return [
     "    needs:",
-    ...siblings.map((sibling) => `      - ${jobId(sibling, true)}`),
+    ...siblings.map((sibling) => `      - ${ids.get(sibling.directory)}`),
     `    if: \${{ !failure() && !cancelled() && (${condition}) }}`,
   ];
 }
@@ -310,12 +324,13 @@ function gate(release: ReleasePackage, siblings: ReleasePackage[]): string[] {
 function releaseJob(
   release: ReleasePackage,
   siblings: ReleasePackage[] | undefined,
+  ids: ReadonlyMap<string, string>,
 ): string {
   const several = siblings !== undefined;
   const nested = release.directory !== ".";
   const lines = [
-    `  ${jobId(release, several)}:`,
-    ...(several ? gate(release, siblings) : []),
+    `  ${several ? ids.get(release.directory) : "release"}:`,
+    ...(several ? gate(release, siblings, ids) : []),
     `    uses: ${sharedWorkflow(`release-npm-${release.registry}.yml`)}`,
     "    with:",
     "      release-version: ${{ inputs.release-version }}",
@@ -356,6 +371,7 @@ function releaseCaller(
   siblings: Map<string, ReleasePackage[]>,
 ): string {
   const several = packages.length > 1;
+  const ids = jobIds(packages);
   const nested = packages.some(({ directory }) => directory !== ".");
   const directoryInput = nested
     ? `      package-directory:
@@ -397,7 +413,7 @@ permissions:
   contents: write
 ${idToken}
 jobs:
-${packages.map((release) => releaseJob(release, several ? (siblings.get(release.directory) ?? []) : undefined)).join("\n")}`;
+${packages.map((release) => releaseJob(release, several ? (siblings.get(release.directory) ?? []) : undefined, ids)).join("\n")}`;
 }
 
 /**
