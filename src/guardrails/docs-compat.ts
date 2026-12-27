@@ -134,6 +134,14 @@ export function placeCompatBlock(
   return `${before}${before ? "\n\n" : ""}## Compatibility\n\n${block}`;
 }
 
+/** The README without the block, markers included, once a package has no `@antelopejs/*` dependency left to list. */
+function removeCompatBlock(current: string): string {
+  const start = current.indexOf(DOCS_COMPAT_START);
+  const end = current.indexOf(DOCS_COMPAT_END);
+  if (start === -1 || end < start) return current;
+  return `${current.slice(0, start)}${current.slice(end + DOCS_COMPAT_END.length).replace(/^\r?\n/, "")}`;
+}
+
 /** The generated Node prerequisite block for an `engines.node` range, formatted as oxfmt leaves it. */
 function nodeBlock(range: string): string {
   return `${DOCS_NODE_START}\n\nThis package requires Node.js \`${range}\`.\n${DOCS_NODE_END}\n`;
@@ -450,7 +458,7 @@ function planPackage(
         placeModulesBlock(
           rows.length > 0
             ? placeCompatBlock(withRequirements, compatBlock(rows))
-            : (withRequirements ?? ""),
+            : removeCompatBlock(withRequirements ?? ""),
         ),
         name,
       ),

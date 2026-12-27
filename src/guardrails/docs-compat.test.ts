@@ -507,3 +507,19 @@ test("Tested with reads the project document of a pnpm 11 lockfile, where a pars
   assert.deepEqual(syncRepository(root).errors, []);
   assert.match(testedWith(root, "a"), /`1\.17\.2`/);
 });
+
+test("sync removes the block once the last @antelopejs dependency is gone, where a plan that skips a package without rows keeps the stale table", (t) => {
+  const root = perPackageRepo(t, "npmrc");
+  assert.deepEqual(syncRepository(root).errors, []);
+  put(
+    root,
+    "packages/a/package.json",
+    manifest({ name: "@antelopejs/a", version: "1.0.0" }),
+  );
+  assert.deepEqual(syncRepository(root).errors, []);
+  assert.equal(
+    read(root, "packages/a/README.md"),
+    "# a\n\n## Compatibility\n\n",
+  );
+  assert.deepEqual(syncRepository(root, { check: true }).paths, []);
+});

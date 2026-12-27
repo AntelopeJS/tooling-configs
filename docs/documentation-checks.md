@@ -104,7 +104,9 @@ block in place of its first `<!-- docs-compat: ./package.json#... -->` table
 (other such tables are removed), else right under its `## Compatibility`
 heading, else in a new `## Compatibility` section at the end. Prose outside the
 markers stays; delete hand-written compatibility prose yourself. Do not edit the
-block: `antelopejs-sync --check` reports it as drift.
+block: `antelopejs-sync --check` reports it as drift. When a package no longer
+depends on any `@antelopejs/*` package, sync removes the block and its markers
+and leaves the rest of the README as it is.
 
 Sync also sets the `docs-files` input of every job calling `ci-node.yml` in
 `.github/workflows/ci.yml`. It lists the existing `README.md` and `docs` of the
