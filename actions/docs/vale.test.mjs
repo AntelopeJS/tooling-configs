@@ -52,6 +52,8 @@ const SEEDED = [
   ["Unslop18", "Ship it 🚀 today.", "🚀"],
   ["Unslop19", "Use “straight” quotes.", "“"],
   ["Unslop20", "I hope this helps.", "I hope this helps"],
+  ["Unslop20", "Certainly! Here is the plan.", "Certainly!"],
+  ["Unslop20", "Of course! Run it.", "Of course!"],
   ["Unslop22", "Great question about the lock.", "Great question"],
   ["Unslop23", "Run it in order to start.", "in order to"],
   ["Unslop26", "The bedrock of the design is the lock.", "bedrock"],
