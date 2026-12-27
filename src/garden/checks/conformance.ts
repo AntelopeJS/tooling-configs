@@ -21,7 +21,7 @@ import {
 } from "../../guardrails/renovate.ts";
 import type { GardenApi } from "../api.ts";
 import type { PackageJson } from "../decode.ts";
-import { perRepo, type Check } from "../check.ts";
+import { PartialFailure, perRepo, scanEach, type Check } from "../check.ts";
 import { GardenContext, ORG, type GardenRepo } from "../context.ts";
 import { TOOLING_PACKAGE, tooling } from "../npm.ts";
 import { finding, found, type CheckResult, type Finding } from "../types.ts";
@@ -207,7 +207,7 @@ async function toolingVersion(
   const fresh = (await context.openPulls(repo)).some(
     (pull) =>
       pull.author === "renovate[bot]" &&
-      /tooling-configs/.test(pull.title) &&
+      [pull.title, pull.body].some((text) => text.includes(TOOLING_PACKAGE)) &&
       now - pull.createdAt < 7 * DAY,
   );
   return fresh
@@ -361,18 +361,30 @@ async function mendSelection(context: GardenContext): Promise<Finding[]> {
     );
 }
 
+/** The findings listed over the whole organization, each with the subject a failure to list it is named by. */
+const ORG_WIDE = [
+  ["new", newRepos],
+  ["renovate-app", mendSelection],
+] as const;
+
 export const conformance: Check = {
   id: CHECK,
   async run(context): Promise<CheckResult> {
-    const scanned = await perRepo(await context.scope(), (repo) =>
-      scan(context, repo),
+    const { results, failures } = await scanEach(
+      await context.scope(),
+      (repo) => scan(context, repo),
     );
-    const extra = [
-      ...(await newRepos(context)),
-      ...(await mendSelection(context)),
-    ];
-    return scanned.kind === "findings"
-      ? found([...scanned.findings, ...extra])
-      : scanned;
+    const extra: Finding[] = [];
+    for (const [subject, list] of ORG_WIDE)
+      try {
+        extra.push(...(await list(context)));
+      } catch (error) {
+        failures.push(
+          `${subject}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    if (failures.length)
+      throw new PartialFailure([...results, ...extra], failures);
+    return found([...results, ...extra]);
   },
 };

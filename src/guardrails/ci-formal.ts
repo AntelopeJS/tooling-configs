@@ -255,23 +255,35 @@ interface Absorbed {
   kept: Set<string>;
 }
 
+/**
+ * Splits the formal jobs into those ci-node.yml absorbs and the skills that stay where they run. A skill stays when a
+ * matrix selector or a job sync cannot move runs it; a movable job running a skill that stays, stays itself, and its
+ * other skills stay with it.
+ */
 function absorbJobs(jobs: YAMLMap, known: ReadonlySet<string>): Absorbed {
-  const absorbed: Absorbed = {
-    moved: [],
-    removed: [],
-    kept: hasOwnSelector(jobs) ? new Set(known) : new Set(),
-  };
+  const kept = hasOwnSelector(jobs) ? new Set(known) : new Set<string>();
+  let movable: { id: string; moved: MovedCheck[] }[] = [];
   for (const { id, job } of handWrittenJobs(jobs)) {
     if (!isFormalJob(id, job)) continue;
     const moved = movedChecks(job, known);
     if (moved === undefined || readByOthers(jobs, id))
-      for (const skill of skillsRunBy(job)) absorbed.kept.add(skill);
-    else {
-      absorbed.moved.push(...moved);
-      absorbed.removed.push(id);
-    }
+      for (const skill of skillsRunBy(job)) kept.add(skill);
+    else movable.push({ id, moved });
   }
-  return absorbed;
+  for (;;) {
+    const staying = movable.filter(({ moved }) =>
+      moved.some(({ skill }) => kept.has(skill)),
+    );
+    if (!staying.length) break;
+    for (const { moved } of staying)
+      for (const { skill } of moved) kept.add(skill);
+    movable = movable.filter((entry) => !staying.includes(entry));
+  }
+  return {
+    moved: movable.flatMap(({ moved }) => moved),
+    removed: movable.map(({ id }) => id),
+    kept,
+  };
 }
 
 function dropNeeds(
@@ -301,6 +313,7 @@ function dropNeeds(
 function moveExtraCommands(
   inputs: YAMLMap | undefined,
   known: ReadonlySet<string>,
+  kept: ReadonlySet<string>,
 ): ExtraCommands {
   const commands = inputs?.get("extra-commands", true);
   if (!inputs || !isScalar(commands) || !isText(commands.value))
@@ -308,7 +321,9 @@ function moveExtraCommands(
   const lines = commands.value.split("\n");
   const moved = lines.flatMap((line) => {
     const check = checkLine(line.trim());
-    return check && known.has(check.skill) ? [check] : [];
+    return check && known.has(check.skill) && !kept.has(check.skill)
+      ? [check]
+      : [];
   });
   const left = lines.filter(
     (line) => !moved.some((m) => m.line === line.trim()),
@@ -354,20 +369,26 @@ function desiredChecks(
 ): FormalCheck[] {
   const planned = plan.skills
     .filter(({ name }) => !kept.has(name))
-    .map(({ name, markdown }) => {
-      const before = existing.find(({ skill }) => skill === name);
-      const run = before?.run ?? movedRun(moved, name);
+    .flatMap(({ name, markdown }) => {
       const record = coveragePaths(markdown, plan.files, name);
-      const paths =
-        record.kind === "paths"
-          ? record.paths
-          : record.kind === "none"
-            ? before?.paths
-            : undefined;
-      const check: FormalCheck = { skill: name };
-      if (run !== undefined) check.run = run;
-      if (paths !== undefined) check.paths = paths;
-      return check;
+      const before = existing.filter(({ skill }) => skill === name);
+      if (!before.length) before.push({ skill: name });
+      const checks = before.map((entry) => {
+        const run = entry.run ?? movedRun(moved, name);
+        const paths =
+          record.kind === "paths"
+            ? record.paths
+            : record.kind === "none"
+              ? entry.paths
+              : undefined;
+        const check: FormalCheck = { skill: name };
+        if (run !== undefined) check.run = run;
+        if (paths !== undefined) check.paths = paths;
+        return check;
+      });
+      return [
+        ...new Map(checks.map((check) => [entryText(check), check])).values(),
+      ];
     });
   const names = new Set(plan.skills.map(({ name }) => name));
   return [
@@ -398,13 +419,13 @@ function setChecks(
 /**
  * Moves the formal checks of the workflow at `path` into the `formal-checks` input of `caller`, the job calling
  * ci-node.yml, which then runs each as a Formal job. The input holds one entry per skill of `plan` that no job left in
- * the file runs, plus each existing entry no skill of `plan` replaces, sorted by skill and written as a block literal of one
+ * the file runs, or each existing entry of that skill when it has several that differ, plus each existing entry no skill of `plan` replaces, sorted by skill and written as a block literal of one
  * JSON object per line. An entry keeps the `run` of the entry it replaces, else the full line a moved job or an
  * `extra-commands` line ran when it had arguments; its `paths` are the files the skill's coverage record lists, none when
  * the record names a file it cannot resolve, and those of the entry it replaces when there is no record. A formal job that
  * only sets up Node, Java and a cache and runs `check.mjs` lines, and that no other job reads, is deleted and removed from the `needs` of
- * every job, and a job it was the only need of needs `caller` instead; a formal job that does more stays and its skills stay out of the input, and a repository that selects its checks itself, through a `formal*` job calling a local reusable workflow or a job running `check.mjs` over a matrix, keeps every skill out of the input and loses the entries an earlier sync wrote. An `extra-commands` line that only
- * runs a skill's `check.mjs` is removed, and the input with it when nothing else is left. Throws when the current
+ * every job, and a job it was the only need of needs `caller` instead; a formal job that does more stays and its skills stay out of the input, and a repository that selects its checks itself, through a `formal*` job calling a local reusable workflow or a job running `check.mjs` over a matrix, keeps every skill out of the input and loses the entries an earlier sync wrote. A formal job that could move but runs a skill
+ * such a job or selector keeps stays too. An `extra-commands` line that only runs the `check.mjs` of a skill no job left in the file runs is removed, and the input with it when nothing else is left. Throws when the current
  * `formal-checks` is not a JSON array of objects with a `skill` string.
  */
 export function moveFormalChecks(
@@ -420,7 +441,7 @@ export function moveFormalChecks(
   const inputs = isMap(withInputs) ? withInputs : undefined;
   const existing = existingChecks(inputs, path);
   const absorbed = absorbJobs(jobs, known);
-  const extra = moveExtraCommands(inputs, known);
+  const extra = moveExtraCommands(inputs, known, absorbed.kept);
   const checks = desiredChecks(
     plan,
     existing,

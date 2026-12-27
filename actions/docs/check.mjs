@@ -89,12 +89,17 @@ function fenceInfo(info) {
 }
 
 /**
- * Finds the 1-based line of each code block's opening fence, scanning forward so
- * fences quoted inside an outer fence or repeated verbatim stay in order.
+ * Finds the 1-based line where each code block or block of HTML opens, scanning forward so
+ * fences quoted inside an outer fence or an HTML comment, or repeated verbatim, stay in order.
+ * Quote markers, and list markers before a fence, are not part of the line.
  */
 function fenceLocator(text, firstLine) {
   const lines = text.split(/\r?\n/);
-  const strip = (line) => line.replace(/^[\s>]*/, "");
+  const strip = (line) =>
+    line.replace(
+      /^(?:[\s>]|(?:[-*+]|\d{1,9}[.)])\s+(?=[`~]{3}|[-*+\d>]))*/,
+      "",
+    );
   let cursor = 0;
   return (token) => {
     const raw = token.raw.replace(/\s+$/, "").split(/\r?\n/);
@@ -121,7 +126,9 @@ function collectExample(doc, token, fenceLine) {
 }
 
 function document(path) {
-  const source = readFileSync(path, "utf8");
+  const source = readFileSync(path, "utf8")
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n");
   const frontmatter = source.match(FRONTMATTER)?.[0] ?? "";
   const text = source.slice(frontmatter.length);
   const firstLine = frontmatter.split("\n").length;
@@ -163,6 +170,7 @@ function document(path) {
       ]);
     }
     if (token.type !== "html") return;
+    if (token.block) locate(token);
     const html = token.text.replace(HTML_COMMENT, "");
     for (const tag of html.matchAll(/<[a-z][^>]*>/gi)) {
       for (const id of attributes(tag[0], "id")) doc.anchors.add(id);
@@ -204,9 +212,15 @@ function checkCompatibility(doc, localPath, fail) {
       );
       continue;
     }
-    const manifest = JSON.parse(
-      readFileSync(localPath(resolve(dirname(doc.path), file)), "utf8"),
-    );
+    let manifest;
+    try {
+      manifest = JSON.parse(
+        readFileSync(localPath(resolve(dirname(doc.path), file)), "utf8"),
+      );
+    } catch (error) {
+      fail(`${doc.path}: docs-compat cannot read ${file}: ${error.message}`);
+      continue;
+    }
     const headings = table.header.map((cell) =>
       plain(cell.tokens).toLowerCase(),
     );
@@ -302,7 +316,8 @@ export function checkDocs({
       let entries = 0;
       for (const entry of readdirSync(path, { withFileTypes: true })) {
         const child = resolve(path, entry.name);
-        if (unpublished(base, child, entry)) continue;
+        if (entry.name === "node_modules" || unpublished(base, child, entry))
+          continue;
         if (entry.isDirectory() || markdown.test(entry.name)) {
           if (collect(child, base)) entries += 1;
         }
@@ -326,7 +341,15 @@ export function checkDocs({
     links += checkLinks(doc, context);
     checkCompatibility(doc, localPath, fail);
     blocks += checkCompatBlocks(doc, context);
-    for (const entry of doc.api) localPath(resolve(dirname(doc.path), entry));
+    doc.api = doc.api.filter((entry) => {
+      try {
+        localPath(resolve(dirname(doc.path), entry));
+        return true;
+      } catch (error) {
+        fail(`${doc.path}: docs-api entry ${entry}: ${error.message}`);
+        return false;
+      }
+    });
   }
   checkOwnVersions(documents, context);
   if (standard ?? readStandard(root)) {
@@ -393,7 +416,7 @@ function main() {
 
 if (
   process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
 ) {
   try {
     process.exitCode = main();

@@ -306,3 +306,23 @@ test("knip reads the .vue files of a front end that lists no vue, and reports ne
     "files frontend-vue/app/views/Orphan.vue",
   ]);
 });
+
+test("knip reads the imports of a .vue script whose generic attribute holds a >, where a tag pattern that stops at the first > loses them", () => {
+  assert.deepEqual(
+    knipFindings({
+      ...DMS_SUPPLIED_FRONTEND,
+      "frontend-vue/app/components/Table.vue": `<script setup lang="ts" generic="T extends Record<string, number>">
+import { dead } from "../utils/format.ts";
+
+defineProps<{ row: T }>();
+const total = dead();
+</script>
+
+<template>
+  <span>{{ total }}</span>
+</template>
+`,
+    }).sort(),
+    ["files frontend-vue/app/views/Orphan.vue"],
+  );
+});

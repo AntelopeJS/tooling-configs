@@ -12,6 +12,22 @@ const FILE_TOKEN =
 const OTHER_PATH =
   /`([^`\s]*(?:\/|\*)[^`\s]*|[^`\s]+\.(?:sql|json|jsonc|ya?ml|toml|graphql|prisma|css|scss|html|md|sh|py|go|rs))`/g;
 
+/** A bare token made of path characters, read whole so a glob or a bracket segment stays inside it. */
+const BARE_TOKEN = /(?<![\w./*[\]-])[\w./*[\]-]+/g;
+
+/** A bare file of a type that is not source, by an extension prose does not end a word with. */
+const BARE_OTHER_FILE =
+  /\.(?:sql|json|jsonc|ya?ml|toml|graphql|prisma|css|scss|html|md|sh|py|go|rs)$/;
+
+/** Whether a bare token is a path the extractor does not read as a source file: a non-source file, or a glob or bracket path. */
+function isBareOtherPath(raw: string): boolean {
+  const token = raw.replace(/\.+$/, "");
+  return (
+    BARE_OTHER_FILE.test(token) ||
+    (/[[*]/.test(token) && /\/|\.\w+$/.test(token))
+  );
+}
+
 /** What a coverage record says of the files a formal check models. */
 export type CoveragePaths =
   | { kind: "paths"; paths: string[] }
@@ -74,9 +90,10 @@ function resolveToken(
  * `.js`, `.mjs`, `.cjs` or `.vue`, a `:NN` or `:NN-MM` line suffix dropped) names a file of `files`. A token resolves to
  * that file when it is one; else to the file of the skill's own folder it names; else to the one file whose path ends
  * in `/<token>`. A token that resolves to no file or to several leaves no paths at all, since a check that runs on every
- * pull request is safer than one narrowed wrongly. Files under `.agents/skills/` are left out, because a change to the
- * skill folder always runs its check. A backticked path the extractor does not read as a source file, such as a glob, a
- * folder or a `.sql` file, leaves no paths too. `unresolved` when a token leaves no paths, `none` when there is no
+ * pull request is safer than one narrowed wrongly. Files of the skill's own folder are left out, because a change to
+ * that folder always runs its check; a file of another skill's folder is a path like any other. A path the extractor does not read as a source file leaves no paths too: a
+ * backticked glob, folder or `.sql` file, or a bare file whose extension names a type that is not source, such as `.sql`
+ * or `.json`, or a bare path with `[` or `*`. Prose such as `e.g.` or `v1.2` is no path. `unresolved` when a token leaves no paths, `none` when there is no
  * record or it names no file outside the skill folder.
  */
 export function coveragePaths(
@@ -87,8 +104,12 @@ export function coveragePaths(
   const section = sectionOf(markdown.split(/\r?\n/));
   if (section === undefined) return { kind: "none" };
   const rows = tableRows(section);
-  const other = rows.some((row) =>
-    [...row.matchAll(OTHER_PATH)].some(([, token]) => !FILE_ONLY.test(token)),
+  const other = rows.some(
+    (row) =>
+      [...row.matchAll(OTHER_PATH)].some(
+        ([, token]) => !FILE_ONLY.test(token),
+      ) ||
+      [...row.matchAll(BARE_TOKEN)].some(([token]) => isBareOtherPath(token)),
   );
   if (other) return { kind: "unresolved" };
   const tokens = new Set(
@@ -102,7 +123,7 @@ export function coveragePaths(
   for (const token of tokens) {
     const path = resolveToken(token, files, skill);
     if (path === undefined) return { kind: "unresolved" };
-    if (!path.startsWith(`${SKILLS_DIRECTORY}/`)) paths.add(path);
+    if (!path.startsWith(`${SKILLS_DIRECTORY}/${skill}/`)) paths.add(path);
   }
   return paths.size
     ? { kind: "paths", paths: [...paths].sort() }

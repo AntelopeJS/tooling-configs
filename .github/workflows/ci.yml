@@ -62,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'schedule' || inputs.nightly) && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     defaults:
       run:
         shell: bash
@@ -96,16 +96,11 @@ jobs:
           mongod=$(node --input-type=module -e 'import { MongoBinary } from "mongodb-memory-server"; console.log(await MongoBinary.getPath())' | tail -n 1)
           echo "MONGOMS_SYSTEM_BINARY=$mongod" >> "$GITHUB_ENV"
       - env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
           SHARD: ${{ matrix.shard }}
-          TOTAL: 8
+          TOTAL: 12
         run: |
-          files=$(pnpm run --silent ci:shard)
-          mapfile -t list <<< "$files"
-          node --test \
-            --test-reporter=spec --test-reporter-destination=stdout \
-            --test-reporter=./src/ci/file-reporter.ts \
-            --test-reporter-destination="$RUNNER_TEMP/durations.json" \
-            "${list[@]}"
+          pnpm run --silent ci:shard
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -128,12 +123,13 @@ jobs:
   legacy-checks:
     name: checks
     if: always()
-    needs: [checks]
+    needs: [verify, test]
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     steps:
-      - run: test "$CHECKS" = success
+      - run: test "$VERIFY" = success && test "$TEST" = success
         env:
-          CHECKS: ${{ needs.checks.result }}
+          VERIFY: ${{ needs.verify.result }}
+          TEST: ${{ needs.test.result }}
 
   docs:
     runs-on: ${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025')) || (vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404')) }}

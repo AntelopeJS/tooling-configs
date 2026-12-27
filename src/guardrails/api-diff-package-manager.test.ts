@@ -40,6 +40,7 @@ test("api-diff builds a workspace package with the package manager its workspace
         moduleResolution: "NodeNext",
         declaration: true,
         types: [],
+        skipDefaultLibCheck: true,
       },
       include: ["src/**/*"],
     }),

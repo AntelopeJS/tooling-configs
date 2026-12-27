@@ -30,6 +30,7 @@ import {
   revisionCounts,
 } from "./revisions.ts";
 import { runtimeDiff } from "./runtime-diff.ts";
+import { hiddenSubpath } from "./published-entries.ts";
 import { testEntryNotice } from "./test-entries.ts";
 import {
   emitDeclarations,
@@ -236,15 +237,17 @@ function publishedEntries(
       const name = entry.includes("*")
         ? fillStars(entry, captures, entrySegment)
         : `${entry}${captures.length ? `/file/${entrySegment(file)}` : ""}`;
-      entries.push({
-        entry: `${name}.d.ts`,
-        file,
-        subpath: subpath.includes("*")
-          ? fillStars(subpath, captures)
-          : captures.length
-            ? `${subpath}/${captures[0]}`
-            : subpath,
-      });
+      const published = subpath.includes("*")
+        ? fillStars(subpath, captures)
+        : captures.length
+          ? `${subpath}/${captures[0]}`
+          : subpath;
+      if (
+        entry.startsWith("exports/") &&
+        hiddenSubpath(manifest.exports, published)
+      )
+        continue;
+      entries.push({ entry: `${name}.d.ts`, file, subpath: published });
     }
   }
   return {

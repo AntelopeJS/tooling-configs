@@ -145,6 +145,30 @@ test("a conformance suite the test script's file list leaves out is reported, as
   );
 });
 
+test("a workflow that runs a script with a flag around run reaches its suites, where a check that reads the flag as the script name reports them", async () => {
+  for (const line of [
+    "pnpm run --silent test:stripe",
+    "pnpm --silent run test:stripe",
+    "npm run --silent test:stripe",
+  ])
+    assert.deepEqual(
+      await keys({
+        stripe: {
+          "package.json": manifest({
+            scripts: {
+              test: "ajs module test . -f dist/test/webhook.test.js",
+              "test:stripe": "ajs module test .",
+            },
+          }),
+          ".github/workflows/ci.yml": `steps:\n  - run: ${line}\n`,
+          "src/test/conformance.test.ts": "",
+        },
+      }),
+      [],
+      line,
+    );
+});
+
 test("a glob decides which suites a runner reaches, from the package it runs in", async () => {
   assert.deepEqual(
     await keys({
@@ -160,6 +184,23 @@ test("a glob decides which suites a runner reaches, from the package it runs in"
       },
     }),
     ["shop|test-setup|conformance:packages/shop/src/live/conformance.test.ts"],
+  );
+});
+
+test("an option's value is not the list of tests, so a config, setup or reporter file hides no suite, which a check that takes every script word after the runner for a test does", async () => {
+  const runs = (test: string) => ({
+    "package.json": manifest({ scripts: { test } }),
+    "src/test/conformance.test.ts": "",
+  });
+  assert.deepEqual(
+    await keys({
+      config: runs("mocha --config .mocharc.cjs"),
+      setup: runs("node --test --import ./test/setup.mjs"),
+      reporter: runs("node --test --test-reporter=./reporter.mjs"),
+      folder: runs("mocha dist/test --require ./dist/setup.js"),
+      listed: runs("mocha dist/test/a.test.js --timeout 30000"),
+    }),
+    ["listed|test-setup|conformance:src/test/conformance.test.ts"],
   );
 });
 

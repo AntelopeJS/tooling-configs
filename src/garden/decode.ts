@@ -63,6 +63,8 @@ export interface Annotation {
 export interface PullRequest {
   number: number;
   title: string;
+  /** The description, empty when the pull request has none. */
+  body: string;
   author: string;
   createdAt: number;
   url: string;
@@ -164,8 +166,9 @@ function checkRun(value: JsonValue): CheckRun {
   };
 }
 
-export function checkRuns(value: JsonValue): CheckRun[] {
-  return children(object(value, "check runs"), "check_runs").map(checkRun);
+/** The check runs of every page of a commit's check runs listing. */
+export function checkRuns(values: readonly JsonValue[]): CheckRun[] {
+  return values.map(checkRun);
 }
 
 /** A check run annotation as GitHub's GraphQL API lists it, its level lowercased as REST spells it. */
@@ -184,6 +187,7 @@ export function pullRequest(value: JsonValue): PullRequest {
   return {
     number: num(source, "number"),
     title: str(source, "title"),
+    body: optStr(source, "body") ?? "",
     author: optStr(child(source, "user"), "login") ?? "",
     createdAt: time(source, "created_at"),
     url: str(source, "html_url"),

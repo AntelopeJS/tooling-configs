@@ -6,9 +6,32 @@ const tester = new RuleTester({
   languageOptions: { parserOptions: { lang: "ts" } },
 });
 const called = { messageId: "readThenCalledInsert" };
+const error = { messageId: "readThenInsert" };
 
 tester.run("antelopejs/no-read-then-insert", noReadThenInsertRule, {
   valid: [
+    {
+      name: "fails on a rule that compares positions only: the read returns, sits in the other arm, or in a case that exits first",
+      code: `async function save(t, id, row) {
+  if (id !== null) return t.get(id);
+  return t.insert({ ...row });
+}
+async function arms(t, id, row, mode) {
+  if (mode) await t.get(id);
+  else await t.insert({ ...row });
+}
+const either = async (t, id, row, mode) =>
+  mode ? await t.get(id) : await t.insert({ ...row });
+async function cases(t, id, row, mode) {
+  switch (mode) {
+    case 1:
+      await t.get(id);
+      break;
+    case 2:
+      await t.insert({ ...row });
+  }
+}`,
+    },
     {
       name: "fails on a rule that ignores the test's polarity: the call runs only when the read found a row",
       code: `async function order(users, orders, id) {
@@ -157,6 +180,28 @@ async function add(model) {
     },
   ],
   invalid: [
+    {
+      name: "fails on a rule that skips any read in another arm, case or return: a loop, a fallthrough, a catch and a return of both",
+      code: `async function save(t, ids, row, mode) {
+  for (const id of ids) {
+    if (id) await t.get(id);
+    else await t.insert({ ...row });
+  }
+  switch (mode) {
+    case 1:
+      await t.get(mode);
+    case 2:
+      await t.insert({ ...row });
+  }
+  try {
+    return await t.get(mode);
+  } catch {
+    await t.insert({ ...row });
+  }
+  return (await t.get(mode)) ?? t.insert({ ...row });
+}`,
+      errors: [error, error, error, error],
+    },
     {
       name: "fails on a rule that reads only truthiness: a count compared to zero",
       code: `async function seed(model) {

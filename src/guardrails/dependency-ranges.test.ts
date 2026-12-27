@@ -7,6 +7,9 @@ import {
   localVersions,
   readFloor,
 } from "./dependency-ranges.ts";
+import { moveDependencyRanges } from "./dependency-ranges-sync.ts";
+import { commit, put, testRepo } from "./helpers/test-repo.ts";
+import { parseManifest, serializeManifest } from "./package.ts";
 
 const expected = (
   spec: string,
@@ -134,6 +137,20 @@ describe("checkDependencyRanges in a repository", () => {
     assert.equal(check("^0.5.0")[0]?.expected, "~0.5.0");
   });
 
+  it("keeps the prerelease of a sibling at a release candidate, where a check that reads only its release moves `~0.5.0-rc.1` to `~0.5.0`, which does not admit it", () => {
+    const local = new Map([
+      ["@antelopejs/interface-dms-mailing", "0.5.0-rc.1"],
+    ]);
+    const check = (spec: string) =>
+      checkDependencyRanges(
+        { devDependencies: { "@antelopejs/interface-dms-mailing": spec } },
+        local,
+      );
+    assert.deepEqual(check("~0.5.0-rc.1"), []);
+    assert.equal(check("~0.5.0")[0]?.expected, "~0.5.0-rc.1");
+    assert.equal(check("~0.4.0")[0]?.expected, "~0.5.0-rc.1");
+  });
+
   it("keeps the floor of a compound range that admits the version in the same repository, where a check that takes the floor from that version narrows `>=0.5.0 <0.6.0` to `~0.5.2` instead of the tilde with the same releases", () => {
     const [violation] = checkDependencyRanges(
       {
@@ -214,5 +231,27 @@ describe("readFloor", () => {
     assert.deepEqual(readFloor(">=0.4.0"), [0, 4, 0]);
     assert.deepEqual(readFloor("^1.2.3 || ^2.0.0"), [1, 2, 3]);
     assert.equal(readFloor("latest"), undefined);
+  });
+});
+
+describe("a package.json saved with a byte order mark", () => {
+  const BOM = "\uFEFF";
+
+  it("has its ranges checked, where a reader that parses the raw text drops the manifest", (t) => {
+    const root = testRepo(t, false);
+    put(
+      root,
+      "packages/a/package.json",
+      `${BOM}${JSON.stringify({ name: "a", dependencies: { "@antelopejs/interface-core": "^0.4.0" } }, null, 2)}\n`,
+    );
+    commit(root);
+    assert.deepEqual(moveDependencyRanges(root, true).paths, [
+      "packages/a/package.json",
+    ]);
+  });
+
+  it("keeps the mark when sync rewrites the manifest, where a writer that serializes the object alone drops it", () => {
+    const text = `${BOM}{\n  "name": "a"\n}\n`;
+    assert.equal(serializeManifest(parseManifest(text), text), text);
   });
 });

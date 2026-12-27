@@ -256,6 +256,16 @@ test("sync recognizes the consumer's single-line CLAUDE pointer without copying 
   assert.doesNotMatch(read(root, "AGENTS.md"), /See \[AGENTS.md\]/);
 });
 
+test("sync moves the prose of a CLAUDE.md that also imports AGENTS.md without the import, where a sync that moves the file whole makes AGENTS.md import itself", (t) => {
+  const root = readyRepo(t);
+  put(root, "CLAUDE.md", "@AGENTS.md\n\nPrefer small commits.\n");
+  assert.equal(bin(root, "sync").status, 0);
+  const agents = read(root, "AGENTS.md");
+  assert.match(agents, /Prefer small commits/);
+  assert.doesNotMatch(agents, /^@AGENTS\.md$/mu);
+  assert.equal(read(root, "CLAUDE.md"), "@AGENTS.md\n");
+});
+
 test("missing checks CI is a note on sync and a failure on check; real run and reusable uses are accepted", (t) => {
   const root = testRepo(t, false);
   put(

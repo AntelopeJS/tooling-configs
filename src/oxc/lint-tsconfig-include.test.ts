@@ -227,3 +227,28 @@ test("a Node built-in is unresolved under a tsconfig that loads no Node types, a
     ["web/index.ts:1 antelopejs(require-tsconfig-include)"],
   );
 });
+
+test("an extensionless relative import is unresolved in an ECMAScript module under nodenext, and resolved in a CommonJS one (fails if every import resolves as CommonJS, as tsc's TS2835 shows it does not)", (t) => {
+  const project = lintProject(true);
+  t.after(project.remove);
+  const source =
+    'import { value } from "./target";\nexport const copy = value;\n';
+  project.write("tsconfig.json", packageTsconfig("lib"));
+  project.write("src/package.json", JSON.stringify({ type: "module" }));
+  project.write("src/target.ts", "export const value = 1;\n");
+  project.write("src/esm.ts", source);
+  project.write("src/cjs.cts", source);
+  project.write(
+    "src/suffixed.ts",
+    'import { value } from "./target.js";\nexport const copy = value;\n',
+  );
+  project.write("lib/package.json", JSON.stringify({ type: "commonjs" }));
+  project.write("lib/target.ts", "export const value = 1;\n");
+  project.write("lib/cjs.ts", source);
+  assert.deepEqual(
+    findings(project.run().diagnostics).filter((finding) =>
+      finding.includes("require-tsconfig-include"),
+    ),
+    ["src/esm.ts:1 antelopejs(require-tsconfig-include)"],
+  );
+});

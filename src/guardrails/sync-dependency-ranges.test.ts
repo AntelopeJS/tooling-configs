@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { realpathSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import type { TestContext } from "node:test";
 import test from "node:test";
 
 import { checkRepositoryRanges } from "./dependency-ranges-sync.ts";
 import { parseManifest } from "./package.ts";
-import { recordingPnpm } from "./helpers/shell.ts";
+import { recordingPnpm, writeTool } from "./helpers/shell.ts";
 import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
 import { stubRegistry, useRegistry } from "./helpers/registry.ts";
 
@@ -380,5 +382,60 @@ test("sync keeps the declared floor of a compound range on a sibling released at
     parseManifest(read(root, "packages/playground/package.json"))
       .devDependencies?.[INTERFACE],
     "~0.1.1",
+  );
+});
+
+const PLAYGROUND_LOCK = "playground/pnpm-lock.yaml";
+
+/** {@link workspace} with a playground outside it that has its own lockfile and an old range on the interface. */
+function withLockedPlayground(t: TestContext): string {
+  const root = workspace(t, "0.7.0");
+  put(
+    root,
+    "playground/package.json",
+    `${JSON.stringify({ name: "playground", private: true, dependencies: { [INTERFACE]: "~0.6.0" } }, null, 2)}\n`,
+  );
+  put(root, PLAYGROUND_LOCK, "lockfileVersion: '9.0'\n");
+  commit(root);
+  return root;
+}
+
+test("sync relocks a playground that has its own lockfile when it moves a range there, where a sync that relocks only the root leaves that lockfile out of date", (t) => {
+  const root = withLockedPlayground(t);
+  const pnpm = recordingPnpm(t);
+  const result = bin(root, "sync", [], pnpm.env);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const real = realpathSync.native(root);
+  assert.deepEqual(pnpm.calls(), [
+    `${real} install --lockfile-only`,
+    `${join(real, "playground")} install --lockfile-only --ignore-workspace`,
+  ]);
+});
+
+test("sync puts back every manifest and lockfile when the playground's relock fails, where a sync that restores only the manifests leaves the root lockfile on the moved ranges", (t) => {
+  const root = withLockedPlayground(t);
+  const files = [
+    MODULE_MANIFEST,
+    "playground/package.json",
+    "pnpm-lock.yaml",
+    PLAYGROUND_LOCK,
+  ];
+  const before = files.map((file) => read(root, file));
+  const directory = mkdtempSync(join(tmpdir(), "antelope-pnpm-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  writeTool(
+    directory,
+    "pnpm",
+    `require("node:fs").appendFileSync("pnpm-lock.yaml", "relocked: true\\n");
+process.exit(process.argv.includes("--ignore-workspace") ? 1 : 0);`,
+  );
+  const result = bin(root, "sync", [], {
+    PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`,
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /the lockfile could not follow them/);
+  assert.deepEqual(
+    files.map((file) => read(root, file)),
+    before,
   );
 });

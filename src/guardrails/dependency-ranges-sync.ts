@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, matchesGlob } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import {
   gtr,
@@ -28,13 +28,10 @@ import {
   type MovedRange,
   moveSourceVersions,
 } from "./config-source-versions.ts";
-import { FIXTURE_PATTERNS, trackedManifests, trackedNamed } from "./files.ts";
-import {
-  packageManager,
-  parseManifest,
-  serializeManifest,
-  type Manifest,
-} from "./package.ts";
+import { workspaceCatalogs } from "./catalogs.ts";
+import { trackedNamed } from "./files.ts";
+import { type FrozenLockRoot, frozenLockRoots } from "./frozen-lockfiles.ts";
+import { packageManager, serializeManifest } from "./package.ts";
 import { DMS_PACKAGES } from "./docs-modules.ts";
 import {
   type ImplementingRelease,
@@ -43,32 +40,13 @@ import {
   publishedVersion,
 } from "./registry.ts";
 import { runPnpm } from "./run-pnpm.ts";
+import { tracked, type TrackedManifest } from "./tracked-manifests.ts";
 
 /** The manifests whose ranges moved, a note per moved range, and why the lockfile could not follow. */
 export interface RangeMoves {
   paths: string[];
   notes: string[];
   errors: string[];
-}
-
-interface TrackedManifest {
-  path: string;
-  text: string;
-  manifest: Manifest;
-}
-
-/** Each tracked manifest outside a fixtures folder that parses: test data, JSON or not, is not a package this repository releases. */
-export function tracked(root: string): TrackedManifest[] {
-  return trackedManifests(root).flatMap((path) => {
-    if (FIXTURE_PATTERNS.some((pattern) => matchesGlob(path, pattern)))
-      return [];
-    try {
-      const text = readFileSync(join(root, path), "utf8");
-      return [{ path, text, manifest: parseManifest(text) }];
-    } catch {
-      return [];
-    }
-  });
 }
 
 function movedNote(path: string, violation: RangeViolation): string {
@@ -131,7 +109,34 @@ function releases(version: string, release: string): boolean {
   );
 }
 
-/** The relock failure, after which the moved manifests are back as they were so the next sync moves them again. */
+/** The folders below the root that pnpm installs from their own lockfile and that hold a manifest of `moved`: a manifest counts for the deepest such folder around it. */
+function nestedLockRoots(
+  root: string,
+  moved: ReadonlyMap<string, { before: string; after: string }>,
+): FrozenLockRoot[] {
+  const deepestFirst = frozenLockRoots(root).toSorted(
+    (a, b) => b.folder.length - a.folder.length,
+  );
+  const owners = new Set(
+    [...moved.keys()].map((path) =>
+      deepestFirst.find(({ folder }) => within(folder, path)),
+    ),
+  );
+  return deepestFirst.filter(
+    (found) => found.folder !== "." && owners.has(found),
+  );
+}
+
+/** A function that puts the file at `path` back as it is now, absent when there is none. */
+function snapshot(path: string): () => void {
+  const before = existsSync(path) ? readFileSync(path) : undefined;
+  return () => {
+    if (before === undefined) rmSync(path, { force: true });
+    else writeFileSync(path, before);
+  };
+}
+
+/** Relocks the root, then each nested lockfile that holds a moved manifest. Returns the relock failure, after which the moved manifests and every lockfile are back as they were so the next sync moves them again. */
 function writeAndRelock(
   root: string,
   manifests: readonly TrackedManifest[],
@@ -141,12 +146,26 @@ function writeAndRelock(
   const manager = packageManager(rootManifest?.manifest ?? {});
   if (manager !== "pnpm")
     return `${manager} is not pnpm, so sync cannot relock them.`;
+  const lockRoots = [
+    { folder: ".", workspace: true },
+    ...nestedLockRoots(root, moved),
+  ];
+  const restores = [
+    ...moved.keys(),
+    ...lockRoots.map(({ folder }) => join(folder, "pnpm-lock.yaml")),
+  ].map((path) => snapshot(join(root, path)));
   for (const [path, { after }] of moved) writeFileSync(join(root, path), after);
-  const failure = runPnpm(root, ["install", "--lockfile-only"]);
-  if (failure !== undefined)
-    for (const [path, { before }] of moved)
-      writeFileSync(join(root, path), before);
-  return failure;
+  for (const { folder, workspace } of lockRoots) {
+    const failure = runPnpm(join(root, folder), [
+      "install",
+      "--lockfile-only",
+      ...(workspace ? [] : ["--ignore-workspace"]),
+    ]);
+    if (failure === undefined) continue;
+    for (const restore of restores) restore();
+    return failure;
+  }
+  return undefined;
 }
 
 const PROJECT_CONFIG = "antelope.config.ts";
@@ -190,8 +209,8 @@ function followInConfigs(
  * repository to the range `checkDependencyRanges` expects, and rewrites a
  * range on any package that admits exactly the releases of its tilde, such as
  * `>=0.4.0 <0.5.0`, to that tilde, since Renovate can only widen the compound
- * form. It then relocks, or leaves every manifest as it was when the relock
- * fails. A minor release of a package in this repository otherwise leaves its
+ * form. It then relocks the root and each nested lockfile that holds a moved
+ * manifest, or leaves every file as it was when a relock fails. A minor release of a package in this repository otherwise leaves its
  * dependents' ranges below the new version and fails the
  * `dependency:ranges` check on the release commit. It runs
  * before the rest of sync, which then plans the docs-compat READMEs from the
@@ -207,13 +226,15 @@ export function moveDependencyRanges(
 ): RangeMoves {
   const manifests = tracked(root);
   const versions = localVersions(manifests.map(({ manifest }) => manifest));
+  const catalogs = workspaceCatalogs(root);
   const moves: RangeMoves = { paths: [], notes: [], errors: [] };
   const moved = new Map<string, { before: string; after: string }>();
   const ranges = new Map<string, MovedRange[]>();
   for (const { path, text, manifest } of manifests) {
-    const fixes = checkDependencyRanges(manifest, versions).filter(
+    const fixes = checkDependencyRanges(manifest, versions, catalogs).filter(
       (violation) =>
         violation.expected !== undefined &&
+        violation.resolved === undefined &&
         (violation.local !== undefined || violation.sameReleases === true),
     );
     const stale = shipped.filter((pin) => pin.path === path);
@@ -413,10 +434,11 @@ export async function checkRepositoryRanges(root: string): Promise<string> {
   );
   const manifests = tracked(root);
   const versions = localVersions(manifests.map(({ manifest }) => manifest));
+  const catalogs = workspaceCatalogs(root);
   const capped: string[] = [];
   const published: PublishedRange[] = [];
   for (const { path, manifest } of manifests) {
-    const violations = checkDependencyRanges(manifest, versions);
+    const violations = checkDependencyRanges(manifest, versions, catalogs);
     capped.push(
       ...violations.map(
         (violation) => `${path}: ${describeViolation(violation)}\n`,

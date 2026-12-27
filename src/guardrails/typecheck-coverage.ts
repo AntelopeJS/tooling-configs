@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 import { parseManifest } from "./package.ts";
 import {
   coverageFiles,
@@ -54,10 +56,25 @@ function reach(
   return reached;
 }
 
+/** The `tsc` runs of `script` in this package: none pointed at another package, and none after a `cd` that leaves it, unless a subshell may undo that `cd`. */
 function ownRuns(script: string): TscRun[] {
-  return stepsOf(script).flatMap((step) =>
-    step.kind === "tsc" ? [tscRun(step.command, step.args)] : [],
-  );
+  const subshell = script.includes("(");
+  let here: string | undefined = ".";
+  const runs: TscRun[] = [];
+  for (const step of stepsOf(script)) {
+    if (step.kind === "cd")
+      here =
+        here === undefined || /[$~]/u.test(step.path)
+          ? undefined
+          : posix.join(here, step.path);
+    else if (
+      step.kind === "tsc" &&
+      !step.targets.length &&
+      (here === "." || subshell)
+    )
+      runs.push(tscRun(step.command, step.args));
+  }
+  return runs;
 }
 
 function runsOf(scripts: Scripts, name: string): TscRun[] {

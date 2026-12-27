@@ -1,22 +1,24 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, posix } from "node:path";
+import { dirname, join, matchesGlob, posix } from "node:path";
 
 import { type Document, isScalar, isSeq, parseDocument } from "yaml";
 
-import { trackedManifests } from "./files.ts";
+import { FIXTURE_PATTERNS, trackedManifests } from "./files.ts";
 import { type Manifest, parseManifest } from "./package.ts";
 import type { Quote } from "./prettier-quote.ts";
 
-/** Adds each of `entries` the `packages` list of `document` lacks, in order. Returns whether it changed `document`. */
+/** Adds each of `entries` the `packages` list of `document` lacks, in order, after `"."` in a list whose key is empty. Returns whether it changed `document`. */
 export function listPackages(
   document: Document,
   entries: string[] | undefined,
   quote: Quote,
 ): boolean {
+  if (entries === undefined || !document.has("packages")) return false;
+  const empty = document.get("packages") == null;
+  if (empty) document.set("packages", document.createNode([]));
   const listed = document.get("packages");
-  if (entries === undefined || listed == null) return false;
   if (!isSeq(listed)) throw new Error("packages must be a list.");
-  const missing = entries.filter(
+  const missing = (empty ? [".", ...entries] : entries).filter(
     (entry) =>
       !listed.items.some((item) => isScalar(item) && item.value === entry),
   );
@@ -38,7 +40,7 @@ export interface WorkspaceLink {
 
 const WORKSPACE_SPEC = "workspace:";
 
-/** Each package the `package.json` of the install root `folder` links with a `workspace:` spec and the repository tracks, by the folder its `package.json` sits in. */
+/** Each package the `package.json` of the install root `folder` links with a `workspace:` spec and the repository tracks outside its test fixtures, by the folder its `package.json` sits in. */
 export function workspaceLinks(root: string, folder: string): WorkspaceLink[] {
   const file = join(root, folder, "package.json");
   if (!existsSync(file)) return [];
@@ -62,7 +64,11 @@ export function workspaceLinks(root: string, folder: string): WorkspaceLink[] {
   const links = new Map<string, WorkspaceLink>();
   for (const path of trackedManifests(root)) {
     const sibling = dirname(path);
-    if (sibling === folder || path.split("/").includes("node_modules"))
+    if (
+      sibling === folder ||
+      path.split("/").includes("node_modules") ||
+      FIXTURE_PATTERNS.some((pattern) => matchesGlob(path, pattern))
+    )
       continue;
     let name: string | undefined;
     try {

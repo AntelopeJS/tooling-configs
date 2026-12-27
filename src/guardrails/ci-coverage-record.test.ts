@@ -96,6 +96,19 @@ test("a file of the skill's own folder is left out and does not spoil the rest, 
   assert.equal(pathsOf(onlyOwn, FILES, SKILL), undefined);
 });
 
+test("a file of another skill's folder is a path, so a parser that leaves out everything under .agents/skills skips the check when the shared file it imports changes (mongodb formal-cursor-close)", () => {
+  const shared = ".agents/skills/formal-query-index-rebuild/explore.ts";
+  const markdown = record(
+    "## Coverage record",
+    "| driver | engine.ts over `server.ts` |",
+    `| order of the steps | \`exploreOrders\` (${shared}) |`,
+  );
+  assert.deepEqual(pathsOf(markdown, [...FILES, shared], SKILL), [
+    shared,
+    "src/engine.ts",
+  ]);
+});
+
 test("the header and separator rows and the lines outside the table are skipped, so a parser that reads the whole section fails", () => {
   const markdown = `## Coverage record\n\nSee clock.ts in prose.\n\n| header.ts | Code |\n| --- | --- |\n| \`A\` | engine.ts |\n\n- bullet.ts\n`;
   assert.deepEqual(pathsOf(markdown, FILES, SKILL), ["src/engine.ts"]);
@@ -238,4 +251,33 @@ test("an unresolved token, a glob, a folder or a .sql file says unresolved and a
   assert.deepEqual(coveragePaths("# Only a title\n", FILES, SKILL), {
     kind: "none",
   });
+});
+
+test("a bare .sql file or a bare glob or bracket path says unresolved like its backticked form, and prose such as e.g. or v1.2 does not, so a parser that reads only backticked paths narrows the check to the source files", () => {
+  for (const cell of [
+    "src/engine.ts, db/schema.sql",
+    "engine.ts, schema.sql.",
+    "src/*.ts",
+    "app/[id].vue",
+  ])
+    assert.deepEqual(
+      coveragePaths(
+        record("## Coverage record", `| \`A\` | ${cell} |`),
+        FILES,
+        SKILL,
+      ),
+      { kind: "unresolved" },
+      cell,
+    );
+  assert.deepEqual(
+    coveragePaths(
+      record(
+        "## Coverage record",
+        "| `A` | engine.ts, e.g. the v1.2 **clock** |",
+      ),
+      FILES,
+      SKILL,
+    ),
+    { kind: "paths", paths: ["src/engine.ts"] },
+  );
 });

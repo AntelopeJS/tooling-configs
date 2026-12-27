@@ -234,6 +234,12 @@ test("rewriting keeps the other inputs, comments and other jobs and moves a call
   assert.equal(rewrite(rewritten), rewritten);
 });
 
+test("the comment lines under an empty last key of a ci.yml without a final newline are kept, where a reader that drops the source's last line as the empty one after the newline loses the last comment", () => {
+  const text = `on: pull_request\njobs:\n  ci:\n    uses: ${CI_NODE_REF}\n  lint:\n    runs-on: ${RUNS_ON.linux}\n    steps: []\n    env:\n    # FOO: bar\n    # BAZ: qux`;
+  const rewritten = rewrite(text);
+  assert.match(rewritten, /# FOO: bar\n\s*# BAZ: qux/);
+});
+
 test("a caller without the test-job input gets test-job: true, with or without a with block, and the rewrite is idempotent", () => {
   const bare = `on: workflow_dispatch\njobs:\n  ci:\n    permissions:\n      contents: read\n    uses: ${CI_NODE_REF}\n`;
   const withOther = `${bare}    with:\n      docs-files: README.md\n`;

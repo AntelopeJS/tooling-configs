@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
@@ -200,4 +203,83 @@ test("a repository without the budgets file runs no budgets step, caught by an i
     report(result.stdout),
     "Checks: 1 passed, 0 failed, 8 skipped.\n",
   );
+});
+
+/** A clone two commits deep of a `feature` branch off `main` whose first commit raises the budget with `message`, then two more commits, as the shared CI checks out a pull request. */
+function shallowClone(t: TestContext, message: string): string {
+  const upstream = testRepo(t);
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", args, { cwd });
+  put(upstream, BUDGETS_FILE, BASE);
+  commitAs(upstream, "feat: add budgets");
+  git(upstream, "checkout", "-q", "-B", "main");
+  git(upstream, "checkout", "-q", "-b", "feature");
+  put(upstream, BUDGETS_FILE, RAISED);
+  commitAs(upstream, message);
+  for (const file of ["a.txt", "b.txt"]) {
+    put(upstream, file, file);
+    commitAs(upstream, `chore: add ${file}`);
+  }
+  const root = join(mkdtempSync(join(tmpdir(), "antelope-budgets-")), "clone");
+  t.after(() => rmSync(dirname(root), { recursive: true, force: true }));
+  git(
+    upstream,
+    "clone",
+    "-q",
+    "--depth=2",
+    "--no-tags",
+    "--branch=feature",
+    `file://${upstream}`,
+    root,
+  );
+  git(
+    root,
+    "fetch",
+    "-q",
+    "--depth=1",
+    "origin",
+    "main:refs/remotes/origin/main",
+  );
+  return root;
+}
+
+test("a Budget-Raise commit below the depth of a shallow checkout excuses the raise, caught by an implementation that reads only the fetched log", (t) => {
+  const root = shallowClone(
+    t,
+    "feat: raise\n\nBudget-Raise: the entry loads one more locale file",
+  );
+  const result = checks(root);
+  assert.equal(result.status, 0, result.stdout);
+});
+
+test("a shallow checkout whose history cannot be fetched says that only the pull request body was read, caught by an implementation that refuses the raise without saying why", (t) => {
+  const root = shallowClone(t, "feat: raise\n\nBudget-Raise: a reason");
+  execFileSync("git", ["remote", "set-url", "origin", `${root}/missing`], {
+    cwd: root,
+  });
+  const result = checks(root);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /shallow.*only the pull request body/su);
+});
+
+test("a malformed budgets file fails in the pull request that adds it, and its repair passes once it is on the base, caught by an implementation that parses the base before the working file", (t) => {
+  const root = testRepo(t);
+  execFileSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], {
+    cwd: root,
+  });
+  put(root, BUDGETS_FILE, '{ "warm": "10" }\n');
+  commitAs(root, "feat: add budgets");
+  const added = checks(root);
+  assert.equal(added.status, 1, added.stdout);
+  assert.match(
+    added.stdout,
+    /guardrails\.budgets\.json: warm must be a finite number/u,
+  );
+  execFileSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], {
+    cwd: root,
+  });
+  put(root, BUDGETS_FILE, '{ "warm": 10 }\n');
+  commitAs(root, "fix: repair budgets");
+  const repaired = checks(root);
+  assert.equal(repaired.status, 0, repaired.stdout);
 });

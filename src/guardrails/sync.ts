@@ -27,6 +27,7 @@ import {
   usesNuxt,
   type PackageManager,
 } from "./package.ts";
+import { BUDGETS_FILE } from "./budgets.ts";
 import { droppedChecksSteps } from "./checks.ts";
 import { isExecutable, makeExecutable } from "./exec-bit.ts";
 import { GITATTRIBUTES_ARTIFACT } from "./gitattributes.ts";
@@ -344,6 +345,11 @@ function linksTo(root: string, link: string, target: string): boolean {
   );
 }
 
+/** A CLAUDE.md line that only points at AGENTS.md: an `@AGENTS.md` import or a link to it. */
+const AGENTS_POINTER =
+  /^(?:@?(?:\.\/)?AGENTS\.md|(?:See |Refer to )?\[AGENTS\.md\]\((?:\.\/)?AGENTS\.md\)(?: for .*)?\.?)$/iu;
+
+/** The prose of CLAUDE.md that sync moves into AGENTS.md, without the lines that point at AGENTS.md. */
 function claudeProse(
   root: string,
   current: ReadonlyMap<string, string>,
@@ -353,15 +359,11 @@ function claudeProse(
     linksTo(root, "AGENTS.md", "CLAUDE.md")
   )
     return "";
-  const claude = current.get("CLAUDE.md")?.trim() ?? "";
-  if (
-    !claude.includes("\n") &&
-    /^(?:@?(?:\.\/)?AGENTS\.md|(?:See |Refer to )?\[AGENTS\.md\]\((?:\.\/)?AGENTS\.md\)(?: for .*)?\.?)$/i.test(
-      claude,
-    )
-  )
-    return "";
-  return claude;
+  return (current.get("CLAUDE.md") ?? "")
+    .split(/\r?\n/u)
+    .filter((line) => !AGENTS_POINTER.test(line.trim()))
+    .join("\n")
+    .trim();
 }
 
 function repositoryContext(
@@ -387,6 +389,7 @@ function repositoryContext(
       existsSync(join(root, file)),
     ),
     verifySkills: verifySkillFolders(root),
+    budgets: existsSync(join(root, BUDGETS_FILE)),
     docs:
       profile === "full" && current.has("package.json")
         ? planDocs(root, manager)

@@ -393,3 +393,35 @@ it("does not read TypeScript 7 for a README with no TypeScript example", (t) => 
   const { root } = typescript7Fixture(t, "# Title\n");
   assert.deepEqual(checkDocs({ root, files: ["README.md"] }).failures, []);
 });
+
+it("locates a fence that opens on a list-marker line or follows the same fence quoted in a comment, where a locator that matches whole lines puts both on the first line", (t) => {
+  const text = `# Usage
+
+<!--
+${"```"}ts
+const old = 1;
+${"```"}
+-->
+
+${"```"}ts
+const quoted: number = "quoted";
+${"```"}
+
+- ${"```"}ts
+  const listed: number = "listed";
+  ${"```"}
+`;
+  const { root } = typescriptFixture(t, text);
+  const { failures } = checkDocs({
+    root,
+    files: ["README.md"],
+    project: "tsconfig.json",
+  });
+  assert.deepEqual(
+    failures.map((failure) => failure.split(": ").slice(0, 2).join(": ")),
+    [
+      `README.md:${lineOf(text, "const quoted")}: TS2322`,
+      `README.md:${lineOf(text, "const listed")}: TS2322`,
+    ],
+  );
+});

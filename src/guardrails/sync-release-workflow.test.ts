@@ -494,3 +494,24 @@ test("a release caller sharing its file with a job it does not need stops sync w
   );
   assert.equal(read(root, ".github/workflows/publish.yml"), ci);
 });
+
+for (const [label, own] of [
+  [
+    "releases a Docker image",
+    "on: push\njobs:\n  docker:\n    runs-on: ubuntu-latest\n    steps:\n      - run: docker build .\n",
+  ],
+  ["is not valid YAML", "on: push\njobs: [\n"],
+])
+  test(`a release.yml that ${label} beside a release caller in publish.yml stops sync with both files untouched, where a sync that writes the caller over it loses the repository's own workflow`, (t) => {
+    const root = repoWith(t, {
+      [RELEASE_PATH]: own,
+      ".github/workflows/publish.yml": MONGODB,
+    });
+    const result = syncRepository(root);
+    assert.match(
+      result.errors.join("\n"),
+      /release\.yml holds no release caller/,
+    );
+    assert.equal(read(root, RELEASE_PATH), own);
+    assert.equal(read(root, ".github/workflows/publish.yml"), MONGODB);
+  });

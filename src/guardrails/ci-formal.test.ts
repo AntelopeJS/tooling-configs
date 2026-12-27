@@ -241,6 +241,17 @@ test("an existing entry keeps its run, keeps its paths only when there is no rec
   ]);
 });
 
+test("two entries of one skill with different runs both stay, each with the paths of the record, and entries that end up equal become one, so a sync that keeps the first entry of a skill drops a check", () => {
+  const existing = `      formal-checks: |\n        [{"skill": "formal-a", "run": "quick"}, {"skill": "formal-a", "run": "full", "paths": ["old.ts"]}, {"skill": "formal-a", "run": "full"}]\n`;
+  const formal = plan({ "formal-a": COVERAGE("a.ts") });
+  const { content } = syncCi(withInputs("", existing), { formal });
+  assert.deepEqual(checksOf(content), [
+    { skill: "formal-a", run: "quick", paths: ["src/a.ts"] },
+    { skill: "formal-a", run: "full", paths: ["src/a.ts"] },
+  ]);
+  assert.equal(syncCi(content, { formal }).content, content);
+});
+
 test("an existing value that is not a JSON array of objects with a skill throws naming ci.yml and the input, so a sync that overwrites it or ignores it fails", () => {
   for (const value of [
     "[",
@@ -307,4 +318,28 @@ test("formalPlan lists the skill folders that hold a check.mjs, sorted, with the
   assert.ok(found.files.includes("src/a.ts"));
   mkdirSync(`${root}/empty`);
   assert.deepEqual(formalPlan(`${root}/empty`), { skills: [], files: [] });
+});
+
+test("a movable job or extra-commands line whose skill a kept job or a matrix selector runs stays, so a sync that removes it and leaves the skill out of formal-checks runs the check nowhere", () => {
+  const matrix = `  formal-rest:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        skill: [formal-b]\n    steps:\n      - uses: actions/checkout@v4\n      - run: node .agents/skills/\${{ matrix.skill }}/check.mjs\n`;
+  const kept = `  formal-heavy:\n    runs-on: ubuntu-latest\n    env:\n      A: b\n    steps:\n      - run: node .agents/skills/formal-a/check.mjs --quick\n`;
+  const extra =
+    "      extra-commands: |\n        node .agents/skills/formal-a/check.mjs --full\n";
+  const formal = plan({ "formal-a": "", "formal-b": "" });
+  const beside = syncCi(
+    workflowWith(`${movable("formal-a", "formal-a")}${matrix}`),
+    { formal },
+  ).content;
+  assert.notEqual(jobsOf(beside)["formal-a"], undefined);
+  for (const text of [withInputs(matrix, extra), withInputs(kept, extra)]) {
+    const { content } = syncCi(text, { formal });
+    assert.equal(
+      callerInputs(content)["extra-commands"],
+      "node .agents/skills/formal-a/check.mjs --full\n",
+    );
+    assert.equal(
+      checksOf(content)?.some(({ skill }) => skill === "formal-a") ?? false,
+      false,
+    );
+  }
 });

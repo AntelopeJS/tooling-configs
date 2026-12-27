@@ -1,5 +1,6 @@
 import { RuleTester } from "oxlint/plugins-dev";
 
+import { typedCwd } from "../../helpers/typed-cwd.ts";
 import { noReadThenInsertRule } from "./no-read-then-insert.ts";
 
 const tester = new RuleTester({
@@ -262,3 +263,79 @@ async function add(table) {
     },
   ],
 });
+
+const exported = new RuleTester({
+  cwd: typedCwd({
+    "pnpm-workspace.yaml": "packages: []\n",
+    "rows.ts": `async function createRow(t, row) {
+  await t.insert(row);
+}
+const makeRow = async (t, row) => {
+  await t.insert(row);
+};
+async function tryRow(t, row) {
+  try {
+    return t.insert(row);
+  } catch {
+    return undefined;
+  }
+}
+async function boundRow(t, row) {
+  try {
+    const done = t.insert(row);
+    await done;
+  } catch {
+    return undefined;
+  }
+}
+async function eachRow(t, rows) {
+  try {
+    rows.forEach(async (row) => {
+      await t.insert(row);
+    });
+  } catch {
+    return undefined;
+  }
+}
+export { createRow, makeRow as renamedRow, tryRow, boundRow, eachRow };`,
+    "index.ts": `export { createRow as barrelRow, renamedRow } from "./rows";
+export { loopRow } from "./index";`,
+  }),
+  languageOptions: { parserOptions: { lang: "ts" } },
+});
+
+exported.run(
+  "antelopejs/no-read-then-insert through export lists",
+  noReadThenInsertRule,
+  {
+    valid: [
+      {
+        name: "fails on a rule that trusts no try around a bound insert, or loops on a barrel that re-exports itself",
+        code: `import { boundRow } from "./rows";
+import { loopRow } from "./index";
+export async function seed(t, row) {
+  if (await t.get(row._id)) return;
+  await boundRow(t, row);
+  await loopRow(t, row);
+}`,
+      },
+    ],
+    invalid: [
+      {
+        name: "fails on a rule that reads only inline export modifiers, or trusts a try that does not await the insert or awaits it only in a callback",
+        code: `import { createRow, renamedRow, tryRow, eachRow } from "./rows";
+import { barrelRow, renamedRow as again } from "./index";
+export async function seed(t, row) {
+  if (await t.get(row._id)) return;
+  await createRow(t, row);
+  await renamedRow(t, row);
+  await tryRow(t, row);
+  await barrelRow(t, row);
+  await again(t, row);
+  await eachRow(t, [row]);
+}`,
+        errors: [called, called, called, called, called, called],
+      },
+    ],
+  },
+);

@@ -79,7 +79,8 @@ const SOURCE_LOCALE = "en-GB";
 const BACKEND = "src";
 const FRONTEND = "frontend-vue/app";
 
-const PLACEHOLDER = /\{(?<name>\w+)\}/gu;
+/** A named placeholder as vue-i18n reads it, spaces and hyphens included, such as `{ name }` or `{user-name}`. */
+const PLACEHOLDER = /\{\s*(?<name>[\w$-]+)\s*\}/gu;
 /** Text that vue-i18n shows as written, such as `{'@'}` or `{'{name}'}`. */
 const LITERAL = /\{\s*'(?:[^'\\]|\\.)*'\s*\}/gu;
 /** What a translation keeps as it is: a placeholder or a path. */
@@ -116,10 +117,11 @@ function messageFailures(
       .map(({ pattern, use }) => `matches ${pattern}; write ${use}`);
     const error = messageDefect(message);
     if (error !== undefined) failures.push(error);
+    const shown = message.replaceAll(LITERAL, "");
     if (
       forms !== undefined &&
-      message.includes("|") &&
-      message.split("|").length !== forms
+      shown.includes("|") &&
+      shown.split("|").length !== forms
     )
       failures.push(`is a plural without ${forms} forms`);
     return failures.map((failure) => `${locale}: "${key}" ${failure}`);
@@ -252,12 +254,16 @@ export function checkLocales(root: string, checks: LocaleChecks): string[] {
         checks.untranslated ?? false,
       ),
     );
+  const required = (checks.required ?? []).map(({ keys, reason }) => ({
+    keys: [...keys],
+    reason,
+  }));
   for (const [locale, catalog] of catalogs) {
     failures.push(...messageFailures(locale, catalog, checks));
     for (const namespace of checks.namespaces ?? [])
       if (!hasStart(catalog, [`${namespace}.`]))
         failures.push(`${locale}: no message under "${namespace}"`);
-    for (const { keys, reason } of checks.required ?? [])
+    for (const { keys, reason } of required)
       for (const key of keys)
         if (!catalog.get(key))
           failures.push(`${locale}: "${key}" has no message: ${reason}`);

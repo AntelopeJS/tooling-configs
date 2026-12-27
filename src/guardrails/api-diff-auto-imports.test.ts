@@ -276,6 +276,7 @@ export default defineDmsFrontendBuild((build) => {
         module: "ESNext",
         moduleResolution: "Bundler",
         types: ["fixture"],
+        skipDefaultLibCheck: true,
         strict: true,
       },
     }),
@@ -296,4 +297,60 @@ export default defineDmsFrontendBuild((build) => {
   commit(root);
   const result = bin(root, "api-diff", ["HEAD~1"]);
   assert.match(result.stdout, /^-size \(value\): number$/m, result.stdout);
+});
+
+test("api-diff fails when an unexported interface that an auto-import's parameter names changes a member, where a surface that prints only the type's name passes", (t) => {
+  const root = frontendRepo(t);
+  const list = `${FRONTEND}/layers/dms-ui/app/composables/useList.ts`;
+  put(
+    root,
+    list,
+    "interface Filter {\n  field: string;\n  next?: Filter;\n}\ninterface Options {\n  page: number;\n  filter: Filter;\n}\nexport function useList(options: Options): number {\n  return options.page;\n}\n",
+  );
+  commit(root);
+  execFileSync("git", ["tag", "-f", "base"], { cwd: root });
+  put(
+    root,
+    list,
+    "interface Filter {\n  field: number;\n  next?: Filter;\n}\ninterface Options {\n  page: number;\n  filter: Filter;\n}\nexport function useList(options: Options): number {\n  return options.page;\n}\n",
+  );
+  commit(root);
+  const result = apiDiff(root);
+  assert.equal(result.status, 1, result.text);
+  assert.match(
+    result.text,
+    /^-unexported Filter \(type\): \{ "field": string; "next"\?: Filter \| undefined; \}$/mu,
+  );
+  assert.match(
+    result.text,
+    /^\+unexported Filter \(type\): \{ "field": number; "next"\?: Filter \| undefined; \}$/mu,
+  );
+});
+
+test("api-diff fails when an auto-imported enum member changes its value, where a surface that prints only the member's type passes", (t) => {
+  const root = frontendRepo(t);
+  const color = `${FRONTEND}/layers/dms-core/app/types/color.ts`;
+  put(root, color, 'export enum Color {\n  Red = "red",\n}\n');
+  commit(root);
+  execFileSync("git", ["tag", "-f", "base"], { cwd: root });
+  put(root, color, 'export enum Color {\n  Red = "crimson",\n}\n');
+  commit(root);
+  const result = apiDiff(root);
+  assert.equal(result.status, 1, result.text);
+  assert.match(result.text, /^\+Color \(value\): .*"crimson"/mu);
+});
+
+test("api-diff reads a class whose method returns a wider instance of itself, where a walk of every instance never ends", (t) => {
+  const root = frontendRepo(t);
+  const list = `${FRONTEND}/layers/dms-ui/app/composables/useBatch.ts`;
+  const source = (field: string) =>
+    `interface Row {\n  field: ${field};\n}\nclass Batch<T> {\n  constructor(readonly items: T[]) {}\n  chunk(): Batch<T[]> {\n    return new Batch([this.items]);\n  }\n}\nexport function useBatch(rows: Row[]): Batch<Row> {\n  return new Batch(rows);\n}\n`;
+  put(root, list, source("string"));
+  commit(root);
+  execFileSync("git", ["tag", "-f", "base"], { cwd: root });
+  put(root, list, source("number"));
+  commit(root);
+  const result = apiDiff(root);
+  assert.equal(result.status, 1, result.text);
+  assert.match(result.text, /^\+unexported Row \(type\): .*number/mu);
 });

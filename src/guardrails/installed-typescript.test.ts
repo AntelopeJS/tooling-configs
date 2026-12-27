@@ -59,7 +59,12 @@ function emitted(
 ): Map<string, string> {
   const texts = new Map<string, string>();
   compiler
-    .createProgram(files, { ...options, noEmit: false, declaration: false })
+    .createProgram(files, {
+      ...options,
+      noEmit: false,
+      declaration: false,
+      skipDefaultLibCheck: true,
+    })
     .emit(undefined, (name, output) => {
       if (name.endsWith(".js")) texts.set(name, output);
     });

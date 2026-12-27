@@ -48,6 +48,7 @@ function compile(root: string, exports: Record<string, string>): void {
         rootDir: "src",
         outDir: "dist",
         types: [],
+        skipDefaultLibCheck: true,
         strict: true,
         noEmit: true,
         declaration: true,

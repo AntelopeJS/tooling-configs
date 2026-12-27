@@ -95,7 +95,7 @@
     "@intlify/message-compiler": "^11.5.3",
     "@oxlint/plugins": "1.99.0",
     "dts-bundle-generator": "9.5.1",
-    "minimatch": "^10.2.6",
+    "minimatch": "^11.0.10",
     "semver": "^7.8.5",
     "typescript": "^6.0.2",
     "yaml": "^2.9.1"

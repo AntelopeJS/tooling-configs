@@ -89,10 +89,22 @@ export class FakeApi implements GardenApi {
   private readonly checkRunAnnotations = new Map<string, JsonValue[]>();
   private readonly checkSuites = new Map<string, QueueCheck[]>();
   private readonly truncated = new Set<string>();
+  private readonly renovated = new Set<string>();
 
   route(path: string, body: JsonValue | ApiError): this {
     this.routes.set(path, body);
     return this;
+  }
+
+  /** Makes the Renovate search of each repository named find one issue or pull request. */
+  renovating(...names: string[]): this {
+    for (const name of names) this.renovated.add(name);
+    return this;
+  }
+
+  /** Whether the Renovate search of the repository named finds anything. */
+  renovates(name: string): boolean {
+    return this.renovated.has(name);
   }
 
   file(path: string, content: string): this {
@@ -417,6 +429,24 @@ function committed(value: JsonValue): string {
 type Answer = (api: FakeApi, variables: JsonObject) => JsonValue;
 
 const ANSWERS = new Map<string, Answer>([
+  [
+    "GardenRenovate",
+    (api, variables) =>
+      Object.fromEntries(
+        indexed(variables, "q").map((search, index) => [
+          `r${index}`,
+          {
+            issueCount: api.renovates(
+              /^repo:AntelopeJS\/(\S+) author:app\/renovate$/u.exec(
+                search,
+              )?.[1] ?? "",
+            )
+              ? 1
+              : 0,
+          },
+        ]),
+      ),
+  ],
   [
     "GardenFiles",
     (api, variables) => {

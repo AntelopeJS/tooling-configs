@@ -5,7 +5,8 @@ import { satisfies } from "semver";
 import { workspaceDirectories } from "../guardrails/docs-compat.ts";
 import { parseManifest } from "../guardrails/package.ts";
 
-const CARET = /^\^\d+\.\d+\.\d+$/u;
+/** A caret or tilde range on a full version, such as `^0.7.0` or `~1.4.0`. */
+const RANGE = /^[~^]\d+\.\d+\.\d+$/u;
 
 const RELEASE = /^\d+\.\d+\.\d+$/u;
 
@@ -39,10 +40,11 @@ function exampleOf(name: string): RegExp {
 /**
  * Compares the version each config example of the package at `directory` names,
  * in the documents of the workspace at `root`, with the version of that
- * package. Returns each example whose version is not a caret range that admits
- * it, or one failure when there is no example. A caret range on a `0.x` version
- * stops at the next minor: `^0.6.0` never installs 0.7. With `write`, rewrites
- * those examples to `^<version>` instead.
+ * package. Returns each example whose version is not a caret or tilde range
+ * that admits it, or one failure when there is no example. A caret range on a
+ * `0.x` version stops at the next minor: `^0.6.0` never installs 0.7. With
+ * `write`, rewrites those examples to `~<version>` instead, the range
+ * `readme:version` asks for.
  */
 export function checkDocsVersion(
   root: string,
@@ -57,7 +59,7 @@ export function checkDocsVersion(
   if (!RELEASE.test(version))
     throw new Error(`${name}: ${version} is not a major.minor.patch version`);
   const isCurrent = (spec: string): boolean =>
-    CARET.test(spec) && satisfies(version, spec);
+    RANGE.test(spec) && satisfies(version, spec);
   const example = exampleOf(name);
   const failures: string[] = [];
   let examples = 0;
@@ -70,9 +72,9 @@ export function checkDocsVersion(
         if (isCurrent(spec)) return whole;
         if (!write)
           failures.push(
-            `${relative(root, file).replaceAll("\\", "/")}:${text.slice(0, offset).split("\n").length}: version "${spec}" is not a caret range that installs ${version}; write "^${version}"`,
+            `${relative(root, file).replaceAll("\\", "/")}:${text.slice(0, offset).split("\n").length}: version "${spec}" is not a caret or tilde range that installs ${version}; write "~${version}"`,
           );
-        return `${source}^${version}"`;
+        return `${source}~${version}"`;
       },
     );
     if (write && synced !== text) writeFileSync(file, synced);

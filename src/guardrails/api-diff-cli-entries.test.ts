@@ -69,3 +69,28 @@ test("api-diff reports an entry that loads and then fails asynchronously as an e
   assert.match(result.stdout, /Execution error:[^]*Error: late failure/);
   assert.doesNotMatch(result.stdout, /"exit"/);
 });
+
+test("api-diff passes an unchanged package that exports a stylesheet, where a runtime half that loads every literal target fails on the CSS", (t) => {
+  const root = apiRepo(t);
+  put(
+    root,
+    "package.json",
+    JSON.stringify({
+      name: "styled-api",
+      type: "module",
+      scripts: {
+        build: "tsc --noEmit false --composite false --declarationMap false",
+      },
+      exports: {
+        ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+        "./style.css": "./assets/style.css",
+      },
+    }),
+  );
+  put(root, "src/index.ts", "export const value = 1;\n");
+  put(root, "assets/style.css", "main { color: red; }\n");
+  commit(root);
+  const result = bin(root, "api-diff", ["HEAD"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Runtime API: 1 packages, 1 entries unchanged/);
+});

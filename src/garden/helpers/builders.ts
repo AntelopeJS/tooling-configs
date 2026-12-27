@@ -83,10 +83,12 @@ export function pull(
   title: string,
   login: string,
   hoursAgo: number,
+  body: string | null = null,
 ): JsonValue {
   return {
     number,
     title,
+    body,
     html_url: `https://github.com/AntelopeJS/x/pull/${number}`,
     created_at: ago(hoursAgo),
     user: { login },

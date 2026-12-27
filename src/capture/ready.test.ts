@@ -158,17 +158,10 @@ test(
   async () => {
     const page = new FakePage();
     page.mounted = true;
-    const timer = setInterval(() => {
-      page.start("/poll");
-      page.end("/poll");
-    }, 20);
-    try {
-      await assert.rejects(
-        waitForReady(page, { ...QUICK, timeoutMs: 500 }),
-        /did not settle within 0\.5s: the network was never quiet for 100ms/,
-      );
-    } finally {
-      clearInterval(timer);
-    }
+    page.lastRequestAt = () => Date.now();
+    await assert.rejects(
+      waitForReady(page, { ...QUICK, timeoutMs: 500 }),
+      /did not settle within 0\.5s: the network was never quiet for 100ms/,
+    );
   },
 );

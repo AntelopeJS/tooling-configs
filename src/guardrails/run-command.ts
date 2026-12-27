@@ -9,11 +9,15 @@ export interface CommandResult {
   output: string;
 }
 
+/** Sends `signal` to the process group of `child`, which outlives an exited leader while a background child holds its output; on Windows to `child` alone while it runs. */
 function stopGroup(child: ChildProcess, signal: NodeJS.Signals): void {
-  if (child.pid === undefined || child.exitCode !== null) return;
+  if (child.pid === undefined) return;
+  if (process.platform === "win32") {
+    if (child.exitCode === null) child.kill(signal);
+    return;
+  }
   try {
-    if (process.platform === "win32") child.kill(signal);
-    else process.kill(-child.pid, signal);
+    process.kill(-child.pid, signal);
   } catch {
     child.kill(signal);
   }
@@ -48,7 +52,8 @@ export function shimInvocation(command: string, args: readonly string[]) {
 
 /**
  * Runs `command` in its own process group and collects stdout and stderr together. When `signal` aborts, the group
- * gets SIGTERM, then SIGKILL after a grace period, so a step's own children stop with it. On Windows the command runs
+ * gets SIGTERM, then SIGKILL after a grace period unless the output closed first, so a step's own children stop with
+ * it, even after the command itself has exited. On Windows the command runs
  * through cmd.exe per {@link shimInvocation}, so `npm` and `pnpm` resolve to their `.cmd` shims, unless `shell` is
  * `false`: pass that for an executable path.
  */
@@ -81,9 +86,11 @@ export function runCommand(
       stdout.push(chunk);
     });
     child.stderr.on("data", (chunk: Buffer) => chunks.push(chunk));
+    let kill: NodeJS.Timeout | undefined;
     const interrupt = () => {
       stopGroup(child, "SIGTERM");
-      setTimeout(() => stopGroup(child, "SIGKILL"), KILL_GRACE_MS).unref();
+      kill = setTimeout(() => stopGroup(child, "SIGKILL"), KILL_GRACE_MS);
+      kill.unref();
     };
     if (signal?.aborted) interrupt();
     else signal?.addEventListener("abort", interrupt, { once: true });
@@ -93,6 +100,7 @@ export function runCommand(
     });
     child.once("close", (code, killed) => {
       signal?.removeEventListener("abort", interrupt);
+      clearTimeout(kill);
       const text = Buffer.concat(chunks).toString("utf8");
       resolve({
         status: code,

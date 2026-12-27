@@ -1,3 +1,5 @@
+import { gt, valid } from "semver";
+
 import { perRepo, type Check } from "../check.ts";
 import { GardenContext, type GardenRepo } from "../context.ts";
 import type { PullRequest } from "../decode.ts";
@@ -102,8 +104,14 @@ async function size(
   if (packument === undefined || latest === undefined) return undefined;
   const all = versions(packument);
   const prerelease = tagVersion(packument, "next");
-  const [base, newest] =
-    prerelease === undefined ? [all.at(-2), all.at(-1)] : [latest, prerelease];
+  const ahead =
+    prerelease !== undefined &&
+    valid(prerelease) !== null &&
+    valid(latest) !== null &&
+    gt(prerelease, latest);
+  const [base, newest] = ahead
+    ? [latest, prerelease]
+    : [all.at(-2), all.at(-1)];
   const left = newest === undefined ? undefined : tarball(packument, newest);
   const right = base === undefined ? undefined : tarball(packument, base);
   if (

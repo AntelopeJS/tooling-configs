@@ -315,3 +315,18 @@ test(
     );
   },
 );
+
+for (const argv of [
+  ["status", "--bogus"],
+  ["run", "foo"],
+  ["gc", "--idle"],
+])
+  test(`${argv.join(" ")} prints the antelopejs-lease: prefix and the usage line (fails when a parseArgs error escapes as a bare Node message)`, async (t) => {
+    const root = scratch(t);
+    const outcome = await lease(argv, root, externalEnv(root));
+    assert.equal(outcome.code, 1);
+    assert.match(
+      outcome.stderr,
+      /^antelopejs-lease: .+\nusage: antelopejs-lease /u,
+    );
+  });

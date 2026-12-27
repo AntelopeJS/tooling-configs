@@ -12,12 +12,12 @@ A plain object also answers the keys it inherits from `Object.prototype`, so a l
 These pass:
 
 - Literal keys, `typeof x` keys, and keys held in a `const` of the same file.
-- Keys from `Object.keys(table)`, `Object.entries(table)`, `for...in` over the same table, or an array of string literals, through `filter`, `sort` and `map` too.
+- Keys from `Object.keys(table)`, `Object.entries(table)`, `for...in` over the same table, or an array of string literals (`as const` and `satisfies` included), through `filter`, `sort`, `map` and the element of `reduce` too.
 - A read guarded by `Object.hasOwn(table, key)` or `hasOwnProperty.call(table, key)`.
-- A read in the branch a call on the key decides, such as `isLevelName(level) ? levels[level] : fallback`.
-- A local `const` or class field built with a null prototype: `Object.create(null)` or `{ __proto__: null, ... }`.
+- A read in the branch a call on the key decides, such as `isLevelName(level) ? levels[level] : fallback`, when the table is neither a string-keyed object nor a module-level object literal of the same file. Those two are still reported, because the call does not prove the key is an own key.
+- A read of, or an `in` test on, a local `const` or class field built with a null prototype: `Object.create(null)` or `{ __proto__: null, ... }`, behind any number of `as` and `satisfies`.
 - A `Map`, an array read by index, a table keyed by a closed union (`Record<Status, V>`), and a module-level `const` object read with a parameter typed by a union of string literals, `keyof typeof table`, an enum or a number.
-- Writes, `delete`, `#name in obj` and `Symbol.iterator in obj`.
+- Writes, `delete`, `#name in obj`, `Symbol.iterator in obj`, and `BRAND in obj` where `BRAND` is a `const` of the same file initialised with `Symbol(...)` or `Symbol.for(...)`. An imported symbol is reported.
 - A table imported from another file, read with a key not declared `string`.
 
 ## Fix

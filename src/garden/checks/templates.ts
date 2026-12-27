@@ -1,4 +1,4 @@
-import { perRepo, type Check } from "../check.ts";
+import { PartialFailure, perRepo, scanEach, type Check } from "../check.ts";
 import { GardenContext, ORG, type GardenRepo } from "../context.ts";
 import {
   child,
@@ -116,14 +116,19 @@ export const templateBehindLatest: Check = {
   id: "template-behind-latest",
   async run(context) {
     const repos = await templates(context);
-    let described = false;
-    for (const repo of repos)
-      described ||= (await context.packages(repo)).some(
-        ({ hasTemplate }) => hasTemplate,
-      );
-    return described
-      ? perRepo(repos, (repo) => behind(context, repo))
-      : skip("no template declares antelopeJs.template yet");
+    const described = await scanEach(repos, async (repo) =>
+      (await context.packages(repo)).some(({ hasTemplate }) => hasTemplate)
+        ? [repo]
+        : [],
+    );
+    if (!described.results.length && !described.failures.length)
+      return skip("no template declares antelopeJs.template yet");
+    const { results, failures } = await scanEach(repos, (repo) =>
+      behind(context, repo),
+    );
+    const failed = [...new Set([...described.failures, ...failures])];
+    if (failed.length) throw new PartialFailure(results, failed);
+    return found(results);
   },
 };
 

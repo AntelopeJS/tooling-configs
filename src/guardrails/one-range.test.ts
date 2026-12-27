@@ -99,3 +99,11 @@ test("a malformed guardrails.one-range.json fails with the shape it expects, whe
     'guardrails.one-range.json: expected { "exceptions": ["@antelopejs/<name>"] }.\n',
   );
 });
+
+test("a catalog: spec counts as the range its catalog entry gives, where a check that groups the spec itself reports catalog: and ~0.9.3 as two ranges", (t) => {
+  const workspace = `catalog:\n  "${SDK}": ~0.9.3\ncatalogs:\n  tools:\n    "${SDK}": ~0.9.3\n`;
+  const root = repoWithRanges(t, ["catalog:", "~0.9.3", "catalog:tools"], {
+    "pnpm-workspace.yaml": workspace,
+  });
+  assert.equal(checkOneRange(root), "");
+});

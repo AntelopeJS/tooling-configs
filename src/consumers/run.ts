@@ -9,6 +9,7 @@ import { warningRules } from "../oxc/rollout.ts";
 import {
   CONCURRENCY_ENV,
   type ConsumerMode,
+  type ConsumerPool,
   checkConsumers,
   discoverConsumers,
   enclosingNodeModules,
@@ -17,8 +18,15 @@ import {
   parseConcurrency,
   reportLines,
   rolloutLines,
+  type Verdict,
 } from "./consumers.ts";
 import { acquireLock } from "./lock.ts";
+
+const SIGNAL_EXIT = new Map<NodeJS.Signals, number>([
+  ["SIGHUP", 129],
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+]);
 
 function defaultDirectory(): string {
   const cache = process.env["XDG_CACHE_HOME"];
@@ -26,7 +34,34 @@ function defaultDirectory(): string {
   return join(base, "antelopejs-consumers");
 }
 
-/** Checks every repo of the AntelopeJS org that depends on this package against the packed, unreleased build, in the lint run, with `--registry` the registry run, or with `--rollout` the rollout run; exits non-zero when one is not clean or, in the rollout run, when a rule needs attention. */
+/** The verdicts of `consumers`, checked under `dir` against a pack of `root` that it removes after, or undefined when `pool.signal` aborts the run. */
+async function packedVerdicts(
+  root: string,
+  consumers: string[],
+  dir: string,
+  mode: ConsumerMode,
+  pool: ConsumerPool,
+): Promise<Verdict[] | undefined> {
+  const aborted = () => pool.signal?.aborted === true;
+  let tarball: string | undefined;
+  try {
+    tarball = await packTarball(root, pool.signal);
+    const verdicts = await checkConsumers(consumers, dir, tarball, mode, pool);
+    if (mode === "registry" && !aborted())
+      verdicts.unshift(
+        await ownRegistryVerdict("tooling-configs", root, pool.signal),
+      );
+    return aborted() ? undefined : verdicts;
+  } catch (error) {
+    if (aborted()) return undefined;
+    throw error;
+  } finally {
+    if (tarball !== undefined)
+      rmSync(dirname(tarball), { recursive: true, force: true });
+  }
+}
+
+/** Checks every repo of the AntelopeJS org that depends on this package against the packed, unreleased build, in the lint run, with `--registry` the registry run, or with `--rollout` the rollout run; exits non-zero when one is not clean or, in the rollout run, when a rule needs attention. On SIGHUP, SIGINT or SIGTERM it stops, waits for the installs it started, removes its pack and lock, and exits 129, 130 or 143. */
 async function checkAllConsumers(): Promise<number> {
   const { values } = parseArgs({
     options: {
@@ -58,25 +93,28 @@ async function checkAllConsumers(): Promise<number> {
     : discovered;
   const root = fileURLToPath(new URL("../..", import.meta.url));
   const release = acquireLock(dir);
-  const onSignal = (signal: NodeJS.Signals) => {
-    release();
-    process.exit(128 + (signal === "SIGINT" ? 2 : 15));
-  };
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
+  const controller = new AbortController();
+  let interrupted: number | undefined;
+  for (const [name, code] of SIGNAL_EXIT)
+    process.on(name, () => {
+      if (controller.signal.aborted) return;
+      interrupted = code;
+      controller.abort(name);
+    });
+  const { signal } = controller;
   let mode: ConsumerMode = "lint";
   if (values.registry) mode = "registry";
   if (values.rollout) mode = "rollout";
   let verdicts;
   try {
-    const tarball = await packTarball(root);
-    verdicts = await checkConsumers(consumers, dir, tarball, mode, concurrency);
-    if (mode === "registry")
-      verdicts.unshift(await ownRegistryVerdict("tooling-configs", root));
-    rmSync(dirname(tarball), { recursive: true, force: true });
+    verdicts = await packedVerdicts(root, consumers, dir, mode, {
+      concurrency,
+      signal,
+    });
   } finally {
     release();
   }
+  if (verdicts === undefined) return interrupted ?? 1;
   const today = new Date().toISOString().slice(0, 10);
   const lines =
     mode === "rollout"

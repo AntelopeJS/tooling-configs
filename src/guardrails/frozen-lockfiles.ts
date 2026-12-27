@@ -15,7 +15,7 @@ const PNPM_WORKSPACE = "pnpm-workspace.yaml";
 const PNPM_LOCK = "pnpm-lock.yaml";
 
 /** A folder pnpm installs from its own `pnpm-lock.yaml`, and whether it is a workspace of its own or a project installed apart from the workspaces around it. */
-interface FrozenLockRoot {
+export interface FrozenLockRoot {
   folder: string;
   workspace: boolean;
 }

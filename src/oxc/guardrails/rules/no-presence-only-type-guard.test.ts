@@ -71,6 +71,10 @@ function isDevRegistry(value: unknown): value is { pid: number; servers: object 
         code: "interface Point { x: number } function isPoint(value: unknown): value is Point { return hasNumber(value, 'x'); }",
       },
       {
+        name: "a parameter a schema parses or validates, where a rule ignores the schema call the message asks for",
+        code: "interface User { id: string } function isUser(value: unknown): value is User { return schema.safeParse(value).success; } function isOther(value: unknown): value is User { return validator.validate(schema, value) && checker.check(value) && guard.is(value); } function assertUser(value: unknown): asserts value is User { schema.parse(value); }",
+      },
+      {
         name: "an in check outside a type predicate",
         code: "function has(table: object, key: string): boolean { return key in table; }",
       },
@@ -270,6 +274,11 @@ function isDevHandshake(value: unknown): value is DevHandshake {
     value.bootstrapSecret !== ""
   );
 }`,
+        errors: [uncheckedMember],
+      },
+      {
+        name: "a parse of one member, and a parameter handed to another member call, where any call with the parameter counts as a schema",
+        code: "interface User { id: string; name: string } function isUser(value: unknown): value is User { return isObjectLike(value) && schema.parse(value.id) !== undefined && logger.log(value) === undefined; }",
         errors: [uncheckedMember],
       },
       {
