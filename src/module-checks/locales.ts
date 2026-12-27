@@ -79,7 +79,8 @@ const SOURCE_LOCALE = "en-GB";
 const BACKEND = "src";
 const FRONTEND = "frontend-vue/app";
 
-const PLACEHOLDER = /\{(?<name>\w+)\}/gu;
+/** A named placeholder as vue-i18n reads it, spaces and hyphens included, such as `{ name }` or `{user-name}`. */
+const PLACEHOLDER = /\{\s*(?<name>[\w$-]+)\s*\}/gu;
 /** Text that vue-i18n shows as written, such as `{'@'}` or `{'{name}'}`. */
 const LITERAL = /\{\s*'(?:[^'\\]|\\.)*'\s*\}/gu;
 /** What a translation keeps as it is: a placeholder or a path. */

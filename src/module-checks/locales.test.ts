@@ -95,6 +95,10 @@ for (const [name, files] of [
     titles("Write {'{name}'} for {name}", "Écrivez à {name}"),
   ],
   [
+    "placeholders with spaces or a hyphen in their braces",
+    titles("Hi { name }, {user-name}", "Salut {name}, { user-name }"),
+  ],
+  [
     "an event type of the backend and a key only a test names",
     {
       "src/events.ts": 'export const SENT = "mail.sent";\n',
