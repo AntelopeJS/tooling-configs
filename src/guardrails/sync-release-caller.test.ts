@@ -114,3 +114,25 @@ test("a public root package gets AntelopeJS/.github's frozen caller byte for byt
   syncRepository(pushed);
   assert.equal(read(pushed, RELEASE_PATH), FROZEN_CALLER);
 });
+
+/** A release.yml whose jobs each call the public release workflow on one package directory, with `extra` lines under `with`. */
+function callers(directories: readonly string[], extra = ""): string {
+  return `name: Release\n\non:\n  workflow_dispatch:\n\njobs:\n${directories
+    .map(
+      (directory, index) =>
+        `  job${index}:\n    uses: AntelopeJS/.github/.github/workflows/release-npm-public.yml@v2\n    with:\n      package-directory: ${directory}\n${extra}`,
+    )
+    .join("")}`;
+}
+
+test("an install-core expression is kept as written, where a sync that keeps only a boolean drops it with no note", (t) => {
+  const root = repoWith(
+    t,
+    callers(["."], "      install-core: ${{ inputs.core == 'yes' }}\n"),
+  );
+  assert.deepEqual(syncRepository(root).errors, []);
+  assert.match(
+    read(root, RELEASE_PATH),
+    /^ {6}install-core: \$\{\{ inputs\.core == 'yes' \}\}$/m,
+  );
+});

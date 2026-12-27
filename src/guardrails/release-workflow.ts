@@ -19,8 +19,8 @@ interface ReleasePackage {
   directory: string;
   /** The shared workflow that publishes it: `public` to npmjs, `private` to the AntelopeJS registry. */
   registry: "public" | "private";
-  /** The `install-core` the caller set, kept as written; absent leaves the shared workflow's default. */
-  installCore?: boolean;
+  /** The `install-core` the caller set, a boolean or an expression, kept as written; absent leaves the shared workflow's default. */
+  installCore?: string;
 }
 
 /** The release callers sync found in the repository's workflows: the packages, and the files and inputs the canonical caller drops. */
@@ -179,7 +179,13 @@ function readCallers(file: string, text: string, found: ReleaseCallers): void {
     const directory = isScalar(directoryNode)
       ? String(directoryNode.value)
       : undefined;
-    const installCore = isMap(inputs) ? inputs.get("install-core") : undefined;
+    const installNode = isMap(inputs)
+      ? inputs.get("install-core", true)
+      : undefined;
+    const installCore =
+      isScalar(installNode) && installNode.range
+        ? text.slice(installNode.range[0], installNode.range[1])
+        : undefined;
     const directories = directoriesOf(root, directory);
     if (!directories.length)
       found.errors.push(
@@ -187,8 +193,7 @@ function readCallers(file: string, text: string, found: ReleaseCallers): void {
       );
     for (const path of directories) {
       const release: ReleasePackage = { directory: path, registry };
-      if (installCore === true || installCore === false)
-        release.installCore = installCore;
+      if (installCore !== undefined) release.installCore = installCore;
       addPackage(found, release, file);
     }
   }
