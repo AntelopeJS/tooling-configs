@@ -117,13 +117,14 @@ export const ANTELOPE_NUXT_RULES: NuxtRules = {
   /** Separate event signatures preserve their documentation. */
   "@typescript-eslint/unified-signatures": "off",
 
-  /** Underscores mark intentionally unused bindings. */
+  /** Underscores mark intentionally unused bindings, and a rest sibling omits the keys it destructures. */
   "@typescript-eslint/no-unused-vars": [
     "error",
     {
       argsIgnorePattern: "^_",
       varsIgnorePattern: "^_",
       caughtErrorsIgnorePattern: "^_",
+      ignoreRestSiblings: true,
     },
   ],
 };

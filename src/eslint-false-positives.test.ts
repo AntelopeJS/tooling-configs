@@ -89,3 +89,14 @@ test("an empty catch passes while an empty block elsewhere stays reported", asyn
     ["cleanup.ts:5 no-empty"],
   );
 });
+
+test("a binding left out by a rest sibling passes, where the override that drops ignoreRestSiblings reports it", async () => {
+  const source = `const props = { a: 1, b: 2 };\nconst { a, ...rest } = props;\n`;
+  assert.deepEqual(
+    await lintNuxtLayer({
+      "omit.ts": `${source}export const kept = rest;\n`,
+      "Omit.vue": `<script setup lang="ts">\n${source}</script>\n\n<template><div>{{ rest.b }}</div></template>\n`,
+    }),
+    [],
+  );
+});
