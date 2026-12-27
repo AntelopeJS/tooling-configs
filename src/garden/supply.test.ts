@@ -147,6 +147,27 @@ test("without a next tag the two newest versions are compared", async () => {
   );
 });
 
+test("a next tag older than latest is ignored and the two newest versions are compared, where a check that trusts any next tag compares latest with an old prerelease", async () => {
+  const dist = (version: string) => ({
+    dist: { tarball: `https://registry.npmjs.org/p/-/p-${version}.tgz` },
+  });
+  const api = world(PUBLIC, [])
+    .npmPackage("@antelopejs/mongodb", {
+      "dist-tags": { latest: "1.1.0", next: "1.0.0-next.1" },
+      versions: {
+        "1.0.0-next.1": dist("1.0.0-next.1"),
+        "1.0.0": dist("1.0.0"),
+        "1.1.0": dist("1.1.0"),
+      },
+    })
+    .size("https://registry.npmjs.org/p/-/p-1.0.0-next.1.tgz", 1000)
+    .size("https://registry.npmjs.org/p/-/p-1.0.0.tgz", 1000)
+    .size("https://registry.npmjs.org/p/-/p-1.1.0.tgz", 1500);
+  assert.deepEqual(severities(await packageSize.run(api.context())), [
+    "@antelopejs/mongodb:normal",
+  ]);
+});
+
 test("an unpublished package is not measured", async () => {
   const api = world(PRIVATE, []).npmPackage("mongodb", packument(true));
   assert.deepEqual(severities(await packageSize.run(api.context())), []);
