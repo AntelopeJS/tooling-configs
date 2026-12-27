@@ -14,6 +14,9 @@ import {
 /** A file a wildcard export matches is a runtime entry only when Node loads it as JavaScript; declarations, build info and templates it also publishes are data. */
 const JS_MODULE = /\.[cm]?js$/u;
 
+/** A stylesheet a literal export publishes: a bundler loads it, Node cannot. */
+const STYLESHEET = /\.(?:css|scss|sass|less|styl)$/u;
+
 interface RuntimeTarget {
   entry: string;
   target: string;
@@ -95,7 +98,7 @@ export function builtEntries(
           throw new Error(
             `${directory}: missing built runtime entry ${target}.`,
           );
-        return [{ entry, file, subpath }];
+        return STYLESHEET.test(file) ? [] : [{ entry, file, subpath }];
       }
       const scanned = resolve(
         directory,
