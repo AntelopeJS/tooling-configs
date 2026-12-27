@@ -7,6 +7,41 @@ import { testCommands, type TestCommand } from "../guardrails/test-script.ts";
 
 const SCRIPT_FILE = /\.(?:[cm]?[jt]sx?|\{[^}]*\})$/u;
 const FILE_FLAGS = new Set(["-f", "--file"]);
+/** Options of mocha and `node --test` whose next word is their value, not a test file. */
+const VALUE_FLAGS = new Set([
+  "--config",
+  "--require",
+  "-r",
+  "--import",
+  "--loader",
+  "--experimental-loader",
+  "--file",
+  "--reporter",
+  "-R",
+  "--reporter-option",
+  "-O",
+  "--test-reporter",
+  "--test-reporter-destination",
+  "--timeout",
+  "-t",
+  "--slow",
+  "-s",
+  "--grep",
+  "-g",
+  "--fgrep",
+  "-f",
+  "--ignore",
+  "--extension",
+  "--ui",
+  "-u",
+  "--retries",
+  "--jobs",
+  "-j",
+  "--test-name-pattern",
+  "--test-skip-pattern",
+  "--test-concurrency",
+  "--test-timeout",
+]);
 
 /** The test commands each of `scripts` runs in a repository known only by the text of its manifests and workspace file, by path, with directories relative to its root. */
 export function remoteTestCommands(
@@ -49,14 +84,20 @@ function namedFiles(command: string): string[] | undefined {
   const runner = words.findIndex(
     (word) => word === "mocha" || word === "--test",
   );
-  return runner === -1
-    ? undefined
-    : words
-        .slice(runner + 1)
-        .filter((word) => word.includes("*") || SCRIPT_FILE.test(word));
+  if (runner === -1) return undefined;
+  const files: string[] = [];
+  const rest = words.slice(runner + 1);
+  for (let index = 0; index < rest.length; index++) {
+    const word = rest[index];
+    if (VALUE_FLAGS.has(word)) index++;
+    else if (word.startsWith("-")) continue;
+    else if (word.includes("*") || SCRIPT_FILE.test(word)) files.push(word);
+    else return undefined;
+  }
+  return files;
 }
 
-/** Whether a command may run the test file at `path`: false only for a runner given a list of files or globs that leaves it out. */
+/** Whether a command may run the test file at `path`: false only for a runner given a list of files or globs that leaves it out. Options and their values are not files; a directory or another word that is no script file makes the list unknown. */
 export function mayRun({ directory, command }: TestCommand, path: string) {
   const files = namedFiles(command);
   if (files === undefined || files.length === 0) return true;

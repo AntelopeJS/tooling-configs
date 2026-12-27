@@ -163,6 +163,23 @@ test("a glob decides which suites a runner reaches, from the package it runs in"
   );
 });
 
+test("an option's value is not the list of tests, so a config, setup or reporter file hides no suite, which a check that takes every script word after the runner for a test does", async () => {
+  const runs = (test: string) => ({
+    "package.json": manifest({ scripts: { test } }),
+    "src/test/conformance.test.ts": "",
+  });
+  assert.deepEqual(
+    await keys({
+      config: runs("mocha --config .mocharc.cjs"),
+      setup: runs("node --test --import ./test/setup.mjs"),
+      reporter: runs("node --test --test-reporter=./reporter.mjs"),
+      folder: runs("mocha dist/test --require ./dist/setup.js"),
+      listed: runs("mocha dist/test/a.test.js --timeout 30000"),
+    }),
+    ["listed|test-setup|conformance:src/test/conformance.test.ts"],
+  );
+});
+
 const tested = (name: string, config: string, interfaces?: string[]) => ({
   "package.json": manifest({
     name: `@antelopejs/${name}`,
