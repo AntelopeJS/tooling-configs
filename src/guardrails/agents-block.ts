@@ -5,6 +5,8 @@ export interface AgentsBlockContext {
   glossary: string | undefined;
   /** Repository-relative folder of each verification skill the full block points to. */
   verifySkills: readonly string[];
+  /** Whether the repository has a guardrails.budgets.json, which the full block then describes. */
+  budgets: boolean;
 }
 
 export const AGENTS_BLOCK_START = "<!-- antelopejs-guardrails:start -->";
@@ -67,7 +69,7 @@ function fullBody(context: AgentsBlockContext): string[] {
     TESTS,
     REVIEW,
     SUPPRESSIONS,
-    BUDGETS,
+    ...(context.budgets ? [BUDGETS] : []),
   );
 }
 

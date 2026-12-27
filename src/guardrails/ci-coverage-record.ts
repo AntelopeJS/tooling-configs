@@ -90,8 +90,8 @@ function resolveToken(
  * `.js`, `.mjs`, `.cjs` or `.vue`, a `:NN` or `:NN-MM` line suffix dropped) names a file of `files`. A token resolves to
  * that file when it is one; else to the file of the skill's own folder it names; else to the one file whose path ends
  * in `/<token>`. A token that resolves to no file or to several leaves no paths at all, since a check that runs on every
- * pull request is safer than one narrowed wrongly. Files under `.agents/skills/` are left out, because a change to the
- * skill folder always runs its check. A path the extractor does not read as a source file leaves no paths too: a
+ * pull request is safer than one narrowed wrongly. Files of the skill's own folder are left out, because a change to
+ * that folder always runs its check; a file of another skill's folder is a path like any other. A path the extractor does not read as a source file leaves no paths too: a
  * backticked glob, folder or `.sql` file, or a bare file whose extension names a type that is not source, such as `.sql`
  * or `.json`, or a bare path with `[` or `*`. Prose such as `e.g.` or `v1.2` is no path. `unresolved` when a token leaves no paths, `none` when there is no
  * record or it names no file outside the skill folder.
@@ -123,7 +123,7 @@ export function coveragePaths(
   for (const token of tokens) {
     const path = resolveToken(token, files, skill);
     if (path === undefined) return { kind: "unresolved" };
-    if (!path.startsWith(`${SKILLS_DIRECTORY}/`)) paths.add(path);
+    if (!path.startsWith(`${SKILLS_DIRECTORY}/${skill}/`)) paths.add(path);
   }
   return paths.size
     ? { kind: "paths", paths: [...paths].sort() }

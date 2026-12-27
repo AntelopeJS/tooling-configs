@@ -27,6 +27,7 @@ import {
   usesNuxt,
   type PackageManager,
 } from "./package.ts";
+import { BUDGETS_FILE } from "./budgets.ts";
 import { droppedChecksSteps } from "./checks.ts";
 import { isExecutable, makeExecutable } from "./exec-bit.ts";
 import { GITATTRIBUTES_ARTIFACT } from "./gitattributes.ts";
@@ -388,6 +389,7 @@ function repositoryContext(
       existsSync(join(root, file)),
     ),
     verifySkills: verifySkillFolders(root),
+    budgets: existsSync(join(root, BUDGETS_FILE)),
     docs:
       profile === "full" && current.has("package.json")
         ? planDocs(root, manager)

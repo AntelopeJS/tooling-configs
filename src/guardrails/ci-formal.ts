@@ -369,20 +369,26 @@ function desiredChecks(
 ): FormalCheck[] {
   const planned = plan.skills
     .filter(({ name }) => !kept.has(name))
-    .map(({ name, markdown }) => {
-      const before = existing.find(({ skill }) => skill === name);
-      const run = before?.run ?? movedRun(moved, name);
+    .flatMap(({ name, markdown }) => {
       const record = coveragePaths(markdown, plan.files, name);
-      const paths =
-        record.kind === "paths"
-          ? record.paths
-          : record.kind === "none"
-            ? before?.paths
-            : undefined;
-      const check: FormalCheck = { skill: name };
-      if (run !== undefined) check.run = run;
-      if (paths !== undefined) check.paths = paths;
-      return check;
+      const before = existing.filter(({ skill }) => skill === name);
+      if (!before.length) before.push({ skill: name });
+      const checks = before.map((entry) => {
+        const run = entry.run ?? movedRun(moved, name);
+        const paths =
+          record.kind === "paths"
+            ? record.paths
+            : record.kind === "none"
+              ? entry.paths
+              : undefined;
+        const check: FormalCheck = { skill: name };
+        if (run !== undefined) check.run = run;
+        if (paths !== undefined) check.paths = paths;
+        return check;
+      });
+      return [
+        ...new Map(checks.map((check) => [entryText(check), check])).values(),
+      ];
     });
   const names = new Set(plan.skills.map(({ name }) => name));
   return [
@@ -413,7 +419,7 @@ function setChecks(
 /**
  * Moves the formal checks of the workflow at `path` into the `formal-checks` input of `caller`, the job calling
  * ci-node.yml, which then runs each as a Formal job. The input holds one entry per skill of `plan` that no job left in
- * the file runs, plus each existing entry no skill of `plan` replaces, sorted by skill and written as a block literal of one
+ * the file runs, or each existing entry of that skill when it has several that differ, plus each existing entry no skill of `plan` replaces, sorted by skill and written as a block literal of one
  * JSON object per line. An entry keeps the `run` of the entry it replaces, else the full line a moved job or an
  * `extra-commands` line ran when it had arguments; its `paths` are the files the skill's coverage record lists, none when
  * the record names a file it cannot resolve, and those of the entry it replaces when there is no record. A formal job that

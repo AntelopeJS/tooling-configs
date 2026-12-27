@@ -96,6 +96,19 @@ test("a file of the skill's own folder is left out and does not spoil the rest, 
   assert.equal(pathsOf(onlyOwn, FILES, SKILL), undefined);
 });
 
+test("a file of another skill's folder is a path, so a parser that leaves out everything under .agents/skills skips the check when the shared file it imports changes (mongodb formal-cursor-close)", () => {
+  const shared = ".agents/skills/formal-query-index-rebuild/explore.ts";
+  const markdown = record(
+    "## Coverage record",
+    "| driver | engine.ts over `server.ts` |",
+    `| order of the steps | \`exploreOrders\` (${shared}) |`,
+  );
+  assert.deepEqual(pathsOf(markdown, [...FILES, shared], SKILL), [
+    shared,
+    "src/engine.ts",
+  ]);
+});
+
 test("the header and separator rows and the lines outside the table are skipped, so a parser that reads the whole section fails", () => {
   const markdown = `## Coverage record\n\nSee clock.ts in prose.\n\n| header.ts | Code |\n| --- | --- |\n| \`A\` | engine.ts |\n\n- bullet.ts\n`;
   assert.deepEqual(pathsOf(markdown, FILES, SKILL), ["src/engine.ts"]);
