@@ -25,6 +25,9 @@ for (const [version, range, status] of [
   ["1.4.0", "1.4.0", 1],
   ["1.4.0", "latest", 1],
   ["1.4.0-next.1", "^1.4.0", 1],
+  ["1.4.0", "~1.4.0", 0],
+  ["0.7.2", "~0.7.0", 0],
+  ["1.4.0", "~1.3.0", 1],
 ] as const)
   test(`${range} for ${version} exits ${status}`, (t) => {
     const root = moduleRepo(t, version, example(range));
@@ -43,7 +46,7 @@ test("an example with quoted keys in the docs of a package is read", (t) => {
   );
   const { status, stderr } = bin(root, "check-docs-version", ["packages/mail"]);
   assert.equal(status, 1);
-  assert.match(stderr, /^packages\/mail\/docs\/install\.md:3: .*"\^0\.7\.2"/u);
+  assert.match(stderr, /^packages\/mail\/docs\/install\.md:3: .*"~0\.7\.2"/u);
 });
 
 test("a repository without an example fails", (t) => {
@@ -53,11 +56,11 @@ test("a repository without an example fails", (t) => {
   assert.match(stderr, /no config example/u);
 });
 
-test("--write replaces a wrong range and keeps a right one", (t) => {
+test("--write replaces a wrong range with a tilde and keeps a right one, where a fix to a caret fails readme:version from 1.0", (t) => {
   const root = moduleRepo(t, "0.7.2", example("^0.7.0") + example("^0.6.0"));
   assert.equal(
     bin(root, "check-docs-version", ["packages/mail", "--write"]).status,
     0,
   );
-  assert.equal(read(root, "README.md"), example("^0.7.0") + example("^0.7.2"));
+  assert.equal(read(root, "README.md"), example("^0.7.0") + example("~0.7.2"));
 });
