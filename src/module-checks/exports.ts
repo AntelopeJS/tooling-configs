@@ -6,14 +6,15 @@ import { parseManifest, type ExportTarget } from "../guardrails/package.ts";
 import { runCommand } from "../guardrails/run-command.ts";
 import { isText } from "../oxc/guardrails/self-package.ts";
 
-/** Whether `text` is `pattern`, whose one `*` stands for any text, as in an `exports` map. */
+/** Whether `text` is `pattern`, whose every `*` stands for the same non-empty text, as Node fills an `exports` map. */
 function matchesPattern(text: string, pattern: string): boolean {
-  const [prefix = "", suffix] = pattern.split("*");
-  return suffix === undefined
-    ? text === pattern
-    : text.length > prefix.length + suffix.length &&
-        text.startsWith(prefix) &&
-        text.endsWith(suffix);
+  if (!pattern.includes("*")) return text === pattern;
+  const [first = "", ...rest] = pattern
+    .split("*")
+    .map((part) => part.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`));
+  return new RegExp(`^${first}(.+)${rest.join(String.raw`\1`)}$`, "su").test(
+    text,
+  );
 }
 
 /** Every file a conditional export names, under any condition. */

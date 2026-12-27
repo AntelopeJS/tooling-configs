@@ -102,6 +102,12 @@ for (const [name, exports, files, failure] of [
     /exports\["\.\/src\/\*"\] names \.\/src\/\*\.ts, which matches no published file/u,
   ],
   [
+    "a pattern target that repeats its * where no file fills each * with the same text",
+    { ...EXPORTS, "./c/*": "./dist/c/*/*.js" },
+    ["c/x/y.js"],
+    /exports\["\.\/c\/\*"\] names \.\/dist\/c\/\*\/\*\.js, which matches no published file/u,
+  ],
+  [
     "a module no entry reaches",
     { ...rest, "./a": a, "./b": "./dist/b.js" },
     ["orphan.js"],
@@ -128,6 +134,16 @@ test("a directory index that a literal entry or a pattern over indexes exports u
   for (const file of ["src/index.js", "backend/index.js", "c/index.js"])
     put(root, `dist/${file}`, "");
   const { status, stderr } = bin(root, "check-exports");
+  assert.equal(stderr, "");
+  assert.equal(status, 0);
+});
+
+test("a pattern target that repeats its * passes when one file fills each * with the same text, where a check that splits on the first * finds no file", (t) => {
+  const { status, stderr } = check(
+    t,
+    { ...EXPORTS, "./c/*": "./dist/c/*/*.js" },
+    ["c/x/x.js"],
+  );
   assert.equal(stderr, "");
   assert.equal(status, 0);
 });
