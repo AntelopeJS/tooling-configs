@@ -98,7 +98,8 @@ jobs:
       - env:
           SHARD: ${{ matrix.shard }}
           TOTAL: 8
-        run: pnpm run --silent ci:shard
+        run: |
+          pnpm run --silent ci:shard
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
