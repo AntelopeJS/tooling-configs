@@ -15,7 +15,9 @@ test(
     const { dir, calls } = consumerMachine(t);
     for (let run = 0; run < 2; run += 1)
       assert.deepEqual(
-        await checkConsumers(["alpha"], dir, "unused.tgz", "registry", 1),
+        await checkConsumers(["alpha"], dir, "unused.tgz", "registry", {
+          concurrency: 1,
+        }),
         [{ repo: "alpha", kind: "clean" }],
       );
     const seen = calls();
@@ -37,7 +39,9 @@ test(
   POSIX,
   async (t) => {
     const { dir, calls } = consumerMachine(t);
-    await checkConsumers(["alpha"], dir, "unused.tgz", "registry", 1);
+    await checkConsumers(["alpha"], dir, "unused.tgz", "registry", {
+      concurrency: 1,
+    });
     const seen = calls();
     const fetched = seen.find(({ args }) => args.startsWith("fetch"));
     const installed = seen.find(({ args }) => args.startsWith("install"));

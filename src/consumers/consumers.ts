@@ -286,10 +286,12 @@ function run(
   args: string[],
   cwd: string,
   env: NodeJS.ProcessEnv = {},
+  signal?: AbortSignal,
 ): Promise<CommandResult> {
   return runCommand(command, args, {
     cwd,
     env: { ...process.env, ...RUN_ENV, ...env },
+    signal,
   });
 }
 
@@ -316,22 +318,28 @@ export async function discoverConsumers(): Promise<string[]> {
   return parseConsumers(parseJson(result.stdout));
 }
 
-/** Packs the package in `root` into a fresh temporary directory and returns the tarball's path. */
-export async function packTarball(root: string): Promise<string> {
+/** Packs the package in `root` into a fresh temporary directory and returns the tarball's path. Stops the pack when `signal` aborts. Removes the directory when it throws. */
+export async function packTarball(
+  root: string,
+  signal?: AbortSignal,
+): Promise<string> {
   const destination = mkdtempSync(join(tmpdir(), "antelopejs-consumers-pack-"));
   const result = await run(
     "pnpm",
     ["pack", "--pack-destination", destination],
     root,
+    {},
+    signal,
   );
-  if (result.status !== 0)
-    throw new Error(`pnpm pack failed:\n${result.output}`);
   const [tarball] = readdirSync(destination).filter((file) =>
     file.endsWith(".tgz"),
   );
-  if (tarball === undefined)
-    throw new Error(`pnpm pack wrote no tarball:\n${result.output}`);
-  return join(destination, tarball);
+  if (result.status === 0 && tarball !== undefined)
+    return join(destination, tarball);
+  rmSync(destination, { recursive: true, force: true });
+  throw new Error(
+    `${result.status === 0 ? "pnpm pack wrote no tarball" : "pnpm pack failed"}:\n${result.output}`,
+  );
 }
 
 /**
@@ -352,6 +360,7 @@ async function checkout(
   dir: string,
   name: string,
   credentials: GitCredentials,
+  signal: AbortSignal | undefined,
 ): Promise<CommandResult> {
   const url = `https://github.com/${ORG}/${name}.git`;
   rmSync(dir, { recursive: true, force: true });
@@ -361,6 +370,7 @@ async function checkout(
     [...credentials.args, "clone", "--depth", "1", "--quiet", url, dir],
     dirname(dir),
     credentials.env,
+    signal,
   );
 }
 
@@ -409,16 +419,28 @@ export function lostCheckVerdict(
     : undefined;
 }
 
+/** How `checkConsumers` runs: `concurrency` consumers at once, until `signal` aborts. */
+export interface ConsumerPool {
+  concurrency: number;
+  signal?: AbortSignal;
+}
+
+/** What `checkConsumer` checks one consumer with. */
+interface ConsumerJob {
+  tarball: string;
+  mode: ConsumerMode;
+  credentials: GitCredentials;
+  signal: AbortSignal | undefined;
+}
+
 /** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, then the build's own `antelopejs-checks` as `CONSUMER_RUNS[mode]` sets it: for `lint`, limited to `typecheck` and `lint`, which runs `checks:prepare` and a `typecheck` that builds what `lint` reads first. */
 async function checkConsumer(
   repo: string,
   dir: string,
-  tarball: string,
-  mode: ConsumerMode,
-  credentials: GitCredentials,
+  { tarball, mode, credentials, signal }: ConsumerJob,
 ): Promise<Verdict> {
   const consumerRun = CONSUMER_RUNS[mode];
-  const cloned = await checkout(dir, repo, credentials);
+  const cloned = await checkout(dir, repo, credentials, signal);
   if (cloned.status !== 0)
     return { repo, kind: "checkout failed", output: cloned.output };
   const lost = consumerRun.checksRequiredContexts
@@ -442,6 +464,7 @@ async function checkConsumer(
         ...consumerRun.env,
         [CHECKS_SKIP_ENV]: consumerRun.skip.join(","),
       },
+      signal,
     },
   );
   return checked.status === 0
@@ -449,32 +472,50 @@ async function checkConsumer(
     : { repo, kind: consumerRun.failure, output: checked.output };
 }
 
-/** The verdict of the registry steps on the checkout of this package's own repo at `root`, which `discoverConsumers` leaves out, named `repo`. */
+/** The verdict of the registry steps on the checkout of this package's own repo at `root`, which `discoverConsumers` leaves out, named `repo`. The steps stop when `signal` aborts. */
 export async function ownRegistryVerdict(
   repo: string,
   root: string,
+  signal?: AbortSignal,
 ): Promise<Verdict> {
-  const result = await runChecks(root, { registry: true, services: false });
+  const result = await runChecks(root, {
+    registry: true,
+    services: false,
+    signal,
+  });
   return result.failed
     ? { repo, kind: "registry drift", output: result.output }
     : { repo, kind: "clean" };
 }
 
-/** Checks every consumer against the tarball in the `mode` run, `concurrency` at a time, with each checkout under `dir` named for its repo. */
+/**
+ * Checks every consumer against the tarball in the `mode` run, `pool.concurrency` at a time, with each checkout under
+ * `dir` named for its repo. When `pool.signal` aborts, it takes no further consumer and stops the clone and the checks
+ * it runs; it returns once every install it started has ended, so no process of the run still writes under `dir`.
+ */
 export async function checkConsumers(
   consumers: string[],
   dir: string,
   tarball: string,
   mode: ConsumerMode,
-  concurrency: number,
+  { concurrency, signal }: ConsumerPool,
 ): Promise<Verdict[]> {
   const credentials = await gitCredentials();
   const verdicts: Verdict[] = [];
   const queue = [...consumers];
   const worker = async () => {
-    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    for (
+      let next = queue.shift();
+      next !== undefined && !signal?.aborted;
+      next = queue.shift()
+    ) {
       verdicts.push(
-        await checkConsumer(next, join(dir, next), tarball, mode, credentials),
+        await checkConsumer(next, join(dir, next), {
+          tarball,
+          mode,
+          credentials,
+          signal,
+        }),
       );
     }
   };

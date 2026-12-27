@@ -172,7 +172,9 @@ for (const { machine, ghLogin, ghToken, ghOffline, password } of [
         ghToken,
         ghOffline,
       });
-      await checkConsumers(["alpha"], dir, "unused.tgz", "registry", 1);
+      await checkConsumers(["alpha"], dir, "unused.tgz", "registry", {
+        concurrency: 1,
+      });
       assert.deepEqual(
         { ghRunsAtMostOne: ghCalls() <= 1, passwords: seen.passwords },
         { ghRunsAtMostOne: true, passwords: [password] },
@@ -195,7 +197,7 @@ test(
       dir,
       "unused.tgz",
       "registry",
-      2,
+      { concurrency: 2 },
     );
     assert.deepEqual(
       { checked: verdicts.length, maxActive: seen.maxActive },
