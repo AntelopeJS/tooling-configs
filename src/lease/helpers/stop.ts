@@ -1,10 +1,10 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import type { TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { accepting } from "../ports.ts";
 import { assertSignallable, identify } from "../procs.ts";
-import { windowsProcesses } from "../windows.ts";
+import { windowsProcesses, windowsTerminate } from "../windows.ts";
 import {
   cleanup,
   firstLine,
@@ -12,6 +12,9 @@ import {
   startCaptured,
   type Started,
 } from "./cli.ts";
+
+/** How long a kill on Windows waits for the processes to exit. */
+const KILL_WAIT_MS = 5_000;
 
 /** Prints its pid, then idles. */
 export const WAITER = "console.log(process.pid); setInterval(() => {}, 1000)";
@@ -66,35 +69,49 @@ export function running(seen: readonly Seen[]): number[] {
     .map((entry) => entry.pid);
 }
 
+/** `root` and every process it started, directly or not, in the Windows process table; nothing once `root` has ended. */
+function treeOf(root: Seen): Seen[] {
+  const table = windowsProcesses();
+  const tree: Seen[] = table.filter(
+    ({ pid, start }) => pid === root.pid && start === root.start,
+  );
+  for (const parent of tree)
+    tree.push(
+      ...table.filter(
+        ({ ppid, start }) =>
+          ppid === parent.pid && BigInt(start) > BigInt(parent.start),
+      ),
+    );
+  return tree;
+}
+
 /**
- * Kills `pid`, with its process group when it leads one, after the test, only while it is still
- * the process it was when this was called. On Windows, which has no groups and no start time to
- * check, it kills whatever process holds `pid` then, with every process it started, so none keeps
- * the test's pipes open.
+ * Kills the process `seen` names while it still runs, never one that holds its pid since. With
+ * `group` its process group goes too; on Windows, which has none, every process it started always
+ * does, so none keeps the test's pipes open.
+ */
+export function killSeen(seen: Seen, group: boolean): void {
+  assertSignallable(seen.pid);
+  if (process.platform === "win32") {
+    windowsTerminate(treeOf(seen), KILL_WAIT_MS);
+    return;
+  }
+  if (identify(seen.pid)?.start !== seen.start) return;
+  try {
+    process.kill(group ? -seen.pid : seen.pid, "SIGKILL");
+  } catch {
+    return;
+  }
+}
+
+/**
+ * Kills `pid` after the test as {@link killSeen} does, only while it is still the process it was
+ * when this was called.
  */
 export function reap(t: TestContext, pid: number, group: boolean): void {
   assertSignallable(pid);
-  if (process.platform === "win32") {
-    cleanup(t, () => {
-      try {
-        execFileSync("taskkill", ["/pid", String(pid), "/t", "/f"], {
-          stdio: "ignore",
-        });
-      } catch {
-        return;
-      }
-    });
-    return;
-  }
-  const start = identify(pid)?.start;
-  cleanup(t, () => {
-    if (start === undefined || identify(pid)?.start !== start) return;
-    try {
-      process.kill(group ? -pid : pid, "SIGKILL");
-    } catch {
-      return;
-    }
-  });
+  const [start] = startsOf([pid]);
+  if (start !== undefined) cleanup(t, () => killSeen({ pid, start }, group));
 }
 
 /** The pids a `down --stop` printed a `stopped pid` line for, in ascending order. */

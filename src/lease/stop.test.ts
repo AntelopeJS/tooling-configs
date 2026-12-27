@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { assertSignallable } from "./procs.ts";
 import {
@@ -15,6 +16,7 @@ import {
   startCaptured,
 } from "./helpers/cli.ts";
 import {
+  killSeen,
   reap,
   running,
   see,
@@ -388,3 +390,21 @@ test(
     assert.equal(existsSync(String(printed.ANTELOPEJS_LEASE_DIR)), false);
   },
 );
+
+test("the kill after a test ends only the process the test saw, with its children (fails when it trusts the pid alone, which on Windows ends whatever process was given a freed pid: a git commit of another test then exits 1 with no output)", async (t) => {
+  const [waiter] = see([startWaiter(t)]);
+  if (waiter === undefined) assert.fail("the waiter did not start");
+  killSeen({ pid: waiter.pid, start: "0" }, true);
+  await sleep(200);
+  assert.deepEqual(running([waiter]), [waiter.pid]);
+
+  const started = startCaptured(process.execPath, ["-e", TREE], {
+    detached: true,
+  });
+  const tree = see(pidsOf(await firstLine(started)));
+  const [leader] = tree;
+  if (leader === undefined) assert.fail("the tree did not start");
+  killSeen(leader, true);
+  await started.done;
+  assert.deepEqual(running(tree), []);
+});

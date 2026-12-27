@@ -164,10 +164,12 @@ export function lease(
 
 /**
  * Ends a bin invocation and the command it runs. On Windows `run` is the parent of its command, so
- * ending `run` alone would leave the command holding the output pipes; the whole tree goes.
+ * ending `run` alone would leave the command holding the output pipes; the whole tree goes. Does
+ * nothing once `run` has exited, since Windows may have given its pid to another process.
  */
 export function endRun(started: Started): void {
   const pid = started.child.pid;
+  if (started.child.exitCode !== null) return;
   if (process.platform !== "win32" || pid === undefined) {
     started.child.kill("SIGTERM");
     return;
