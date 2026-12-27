@@ -62,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'schedule' || inputs.nightly) && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     defaults:
       run:
         shell: bash
@@ -97,7 +97,7 @@ jobs:
           echo "MONGOMS_SYSTEM_BINARY=$mongod" >> "$GITHUB_ENV"
       - env:
           SHARD: ${{ matrix.shard }}
-          TOTAL: 8
+          TOTAL: 12
         run: |
           files=$(pnpm run --silent ci:shard)
           mapfile -t list <<< "$files"
