@@ -207,7 +207,8 @@ function images(doc) {
     if (token.type === "image")
       found.push({ href: token.href, marked: token.title === ILLUSTRATION });
     if (token.type !== "html") return;
-    for (const tag of token.text.matchAll(/<img\b[^>]*>/gi)) {
+    const html = token.text.replace(/<!--[\s\S]*?-->/g, "");
+    for (const tag of html.matchAll(/<img\b[^>]*>/gi)) {
       const src = tag[0].match(/\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
       if (src)
         found.push({

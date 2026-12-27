@@ -433,3 +433,11 @@ it("skips a fence nested in a list in the word count and the English check, wher
   });
   assert.deepEqual(failures, []);
 });
+
+it("passes an <img> inside an HTML comment, where a tag search over the raw HTML finds it", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE('<!-- <img src="old.png"> -->'),
+  });
+  assert.deepEqual(failures, []);
+});
