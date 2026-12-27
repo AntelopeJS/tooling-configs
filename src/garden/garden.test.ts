@@ -373,3 +373,17 @@ test("a commit's check runs are read past the first 100, where one page of check
   );
   assert.equal(read.length, 101);
 });
+
+test("a tarball HEAD answered 429 or 503 throws, and one without a size is undefined, where reading any refusal as no size calls the package clean", async (context) => {
+  const answers = [429, 503, 200];
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: answers.shift() }),
+  );
+  const api = createApi("token");
+  const url = "https://registry.npmjs.org/x/-/x-1.0.0.tgz";
+  await assert.rejects(api.contentLength(url), { status: 429 });
+  await assert.rejects(api.contentLength(url), { status: 503 });
+  assert.equal(await api.contentLength(url), undefined);
+});
