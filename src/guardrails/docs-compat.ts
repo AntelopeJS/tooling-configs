@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, matchesGlob } from "node:path";
 import {
+  isAlias,
   isMap,
   isScalar,
   isSeq,
@@ -203,21 +204,17 @@ function descendants(root: string, directory: string): string[] {
   ]);
 }
 
-function globExpression(pattern: string): RegExp {
-  const source = pattern
-    .split("/")
-    .map((segment) =>
-      segment === "**"
-        ? "(?:.*)"
-        : segment
-            .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-            .replaceAll("*", "[^/]*")
-            .replaceAll("?", "[^/]"),
-    )
-    .join("/")
-    .replaceAll("(?:.*)/", "(?:.*/)?")
-    .replace(/\/\(\?:\.\*\)$/, "(?:/.*)?");
-  return new RegExp(`^${source}$`);
+/** The patterns a brace expression stands for, innermost braces first, so a brace may span a `/`. */
+function braces(pattern: string): string[] {
+  const match = /\{([^{}]*,[^{}]*)\}/.exec(pattern);
+  if (!match) return [pattern];
+  return match[1]
+    .split(",")
+    .flatMap((option) =>
+      braces(
+        `${pattern.slice(0, match.index)}${option}${pattern.slice(match.index + match[0].length)}`,
+      ),
+    );
 }
 
 function expand(root: string, pattern: string): string[] {
@@ -228,19 +225,26 @@ function expand(root: string, pattern: string): string[] {
         directory,
         ...descendants(root, directory),
       ]);
-    else if (/[*?]/.test(segment)) {
-      const expression = globExpression(segment);
+    else if (/[*?[\]()]/.test(segment))
       directories = directories.flatMap((directory) =>
         subdirectories(root, directory).filter((child) =>
-          expression.test(child.slice(child.lastIndexOf("/") + 1)),
+          matchesGlob(child.slice(child.lastIndexOf("/") + 1), segment),
         ),
       );
-    } else
+    else
       directories = directories
         .map((directory) => relative(directory, segment))
         .filter((directory) => isDirectory(root, directory));
   }
   return directories;
+}
+
+/** Whether an exclusion pattern names `directory`; `dir/**` names `dir` too, as pnpm reads it. */
+function excludes(pattern: string, directory: string): boolean {
+  return (
+    matchesGlob(directory, pattern) ||
+    (pattern.endsWith("/**") && matchesGlob(directory, pattern.slice(0, -3)))
+  );
 }
 
 function normalizePattern(pattern: string): string {
@@ -251,9 +255,13 @@ function normalizePattern(pattern: string): string {
 }
 
 function scalarItems(document: Document, path: string[]): string[] {
-  const node = document.getIn(path, true);
+  const found = document.getIn(path, true);
+  const node = isAlias(found) ? found.resolve(document) : found;
   return isSeq(node)
-    ? node.items.flatMap((item) => (isScalar(item) ? [String(item.value)] : []))
+    ? node.items.flatMap((entry) => {
+        const item = isAlias(entry) ? entry.resolve(document) : entry;
+        return isScalar(item) ? [String(item.value)] : [];
+      })
     : [];
 }
 
@@ -276,16 +284,17 @@ export function workspacePatterns(root: string): string[] {
 /** The workspace package directories, relative to `root` and sorted, that `pnpm-workspace.yaml` or package.json `workspaces` list. */
 export function workspaceDirectories(root: string): string[] {
   const patterns = workspacePatterns(root);
-  const excluded = patterns
+  const expanded = patterns.flatMap(braces);
+  const excluded = expanded
     .filter((pattern) => pattern.startsWith("!"))
-    .map((pattern) => globExpression(normalizePattern(pattern.slice(1))));
+    .map((pattern) => normalizePattern(pattern.slice(1)));
   const found = new Set<string>();
-  for (const pattern of patterns.filter((item) => !item.startsWith("!"))) {
+  for (const pattern of expanded.filter((item) => !item.startsWith("!"))) {
     const normalized = normalizePattern(pattern);
     for (const directory of normalized ? expand(root, normalized) : [""])
       if (
         directory &&
-        !excluded.some((expression) => expression.test(directory)) &&
+        !excluded.some((exclusion) => excludes(exclusion, directory)) &&
         existsSync(join(root, directory, "package.json"))
       )
         found.add(directory);
