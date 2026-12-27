@@ -64,17 +64,16 @@ function matcher(patterns: string[]): RegExp[] {
   return patterns.map((pattern) => new RegExp(pattern));
 }
 
-/** Rejects tracked importers exempted from another module's entry-only boundary. A rule it cannot interpret yields a printed note or warning in `advisories` and never a failure. The configuration is code of the repository: it runs with `env`. */
+/** Rejects tracked importers exempted from another module's entry-only boundary. A rule it cannot interpret yields a printed note or warning in `advisories` and never a failure. With `loads` false it does not load the configuration and reports nothing. */
 export function checkEntryOnlyConfiguration(
   root: string,
-  env: NodeJS.ProcessEnv = process.env,
+  loads = true,
 ): EntryOnlyReport {
-  if (!existsSync(join(root, ".dependency-cruiser.cjs")))
+  if (!loads || !existsSync(join(root, ".dependency-cruiser.cjs")))
     return { errors: [], advisories: [] };
   const { rules, advisories }: LoadedRules = JSON.parse(
     execFileSync(process.execPath, ["-e", LOAD_RULES], {
       cwd: root,
-      env,
       encoding: "utf8",
       timeout: 10_000,
     }),

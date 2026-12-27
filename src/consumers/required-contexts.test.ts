@@ -62,6 +62,20 @@ test("a ruleset that already requires verdict / verdict, one that requires a che
     );
 });
 
+test("a consumer whose .dependency-cruiser.cjs prints a line passes when no check is lost, which planning its ci.yml with the entry-only check would not", (t) => {
+  const root = consumer(t, fixture("dms-lang-ci.yml"));
+  put(
+    root,
+    ".dependency-cruiser.cjs",
+    'console.log("loaded");\nmodule.exports = { forbidden: [] };\n',
+  );
+  commit(root);
+  assert.equal(
+    lostCheckVerdict("dms-lang", root, readRuleset(ruleset("ci / checks"))),
+    undefined,
+  );
+});
+
 test("a ruleset that cannot be read fails the consumer, which a release that passes unchecked would not", (t) => {
   const root = consumer(t, fixture("dms-lang-ci.yml"));
   const verdict = lostCheckVerdict("dms-lang", root, () => undefined);

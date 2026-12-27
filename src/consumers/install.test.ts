@@ -52,12 +52,9 @@ test(
   },
 );
 
-for (const [mode, loads] of [
-  ["lint", 1],
-  ["rollout", 0],
-] as const)
+for (const mode of ["lint", "rollout"] as const)
   test(
-    `a ${mode} run gives every program of the consumer the consumer environment, its .dependency-cruiser.cjs included`,
+    `a ${mode} run gives every program of the consumer the consumer environment and never loads its .dependency-cruiser.cjs, which planning its ci.yml with the entry-only check would`,
     POSIX,
     async (t) => {
       const { dir, calls } = consumerMachine(t);
@@ -65,10 +62,7 @@ for (const [mode, loads] of [
         concurrency: 1,
       });
       const seen = calls();
-      assert.equal(
-        seen.filter(({ tool }) => tool === "depcruise").length,
-        loads,
-      );
+      assert.equal(seen.filter(({ tool }) => tool === "depcruise").length, 0);
       assert.deepEqual(
         seen
           .filter(({ secrets }) => secrets)
