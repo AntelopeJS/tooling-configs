@@ -113,3 +113,21 @@ for (const [name, exports, files, failure] of [
     assert.equal(status, 1);
     assert.match(stderr, failure);
   });
+
+test("a directory index that a literal entry or a pattern over indexes exports under another subpath passes, where a check that wants an entry named after the directory fails it", (t) => {
+  const root = testRepo(t);
+  put(
+    root,
+    "package.json",
+    manifest({
+      ".": "./dist/src/index.js",
+      "./server": "./dist/backend/index.js",
+      "./*": "./dist/*/index.js",
+    }),
+  );
+  for (const file of ["src/index.js", "backend/index.js", "c/index.js"])
+    put(root, `dist/${file}`, "");
+  const { status, stderr } = bin(root, "check-exports");
+  assert.equal(stderr, "");
+  assert.equal(status, 0);
+});
