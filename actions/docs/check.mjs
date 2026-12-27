@@ -314,7 +314,8 @@ export function checkDocs({
       let entries = 0;
       for (const entry of readdirSync(path, { withFileTypes: true })) {
         const child = resolve(path, entry.name);
-        if (unpublished(base, child, entry)) continue;
+        if (entry.name === "node_modules" || unpublished(base, child, entry))
+          continue;
         if (entry.isDirectory() || markdown.test(entry.name)) {
           if (collect(child, base)) entries += 1;
         }

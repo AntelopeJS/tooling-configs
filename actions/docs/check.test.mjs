@@ -272,3 +272,13 @@ it("reports a missing docs-compat manifest and docs-api entry against their page
   assert.match(failures[0], /docs-api entry \.\/gone\.ts: ENOENT/);
   assert.match(failures[1], /docs-compat cannot read \.\/gone\.json: ENOENT/);
 });
+
+it("skips node_modules inside a selected folder, where a walk that enters every folder checks installed packages", (t) => {
+  const { root } = fixture(t, {
+    "docs/page.md": "# Page\n",
+    "docs/node_modules/left/README.md": "[changelog](CHANGELOG.md)\n",
+  });
+  const result = checkDocs({ root, files: ["docs"] });
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.files, 1);
+});

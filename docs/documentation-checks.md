@@ -27,7 +27,7 @@ Add these steps after the consumer checkout in `.github/workflows/ci.yml`:
 
 `files` defaults to `README.md` and `docs`. Each line is a file or directory
 relative to the checkout root, **not a glob**. Directories recursively select
-`.md` and `.mdc` files. Missing paths and selections with no Markdown fail. In a
+`.md` and `.mdc` files, outside `node_modules` folders. Missing paths and selections with no Markdown fail. In a
 monorepo, list each package's README and docs directory explicitly, for example
 `packages/interface-dms/README.md` and `packages/interface-dms/docs`. Paths with
 spaces work. Local links resolve from their containing document, including links
