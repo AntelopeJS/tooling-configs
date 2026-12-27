@@ -1,6 +1,13 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
+import {
+  isMap,
+  isScalar,
+  isSeq,
+  parseAllDocuments,
+  parseDocument,
+  type Document,
+} from "yaml";
 
 import { publishedRange } from "../../actions/docs/published-range.mjs";
 import { placeFrameworkModulesBlock } from "./docs-framework-modules.ts";
@@ -371,15 +378,16 @@ function lockPath(shared: boolean, directory: string): string {
   return shared ? LOCKFILE : relative(directory, LOCKFILE);
 }
 
+/** The project document of a lockfile, its last: pnpm 11 writes its config dependencies as a document before it. */
 function readLock(
   root: string,
   shared: boolean,
   directory: string,
-  documents: Map<string, Document>,
+  documents: Map<string, Document | undefined>,
 ): Lock | undefined {
   const path = join(root, lockPath(shared, directory));
   if (!documents.has(path) && existsSync(path))
-    documents.set(path, parseDocument(readFileSync(path, "utf8")));
+    documents.set(path, parseAllDocuments(readFileSync(path, "utf8")).at(-1));
   const document = documents.get(path);
   return (
     document && {
@@ -485,7 +493,7 @@ export function planDocs(root: string, manager: PackageManager): DocsPlan {
       `${spec} names no workspace package version, so the docs-compat block cannot show the range pnpm pack writes.`,
     );
   const shared = sharesLockfile(root);
-  const documents = new Map<string, Document>();
+  const documents = new Map<string, Document | undefined>();
   const locks = new Map(
     qualifying.map(({ directory }) => [
       directory,

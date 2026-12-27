@@ -496,3 +496,14 @@ test("an explicit shared-workspace-lockfile=true keeps reading the root lockfile
   assert.deepEqual(syncRepository(root).errors, []);
   assert.match(testedWith(root, "a"), /\| —\s+\|/);
 });
+
+test("Tested with reads the project document of a pnpm 11 lockfile, where a parser that keeps the first document reads its config dependencies", (t) => {
+  const root = perPackageRepo(t, "npmrc");
+  put(
+    root,
+    "packages/a/pnpm-lock.yaml",
+    `---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n\n---\n${PER_PACKAGE_LOCK("1.17.2")}`,
+  );
+  assert.deepEqual(syncRepository(root).errors, []);
+  assert.match(testedWith(root, "a"), /`1\.17\.2`/);
+});
