@@ -7,7 +7,7 @@ import {
   isString,
   parseJson,
 } from "../garden/json.ts";
-import { tracked } from "./dependency-ranges-sync.ts";
+import { tracked } from "./tracked-manifests.ts";
 
 /** The file at the repository root that lists the `@antelopejs/*` packages `dependency:one-range` lets manifests declare with different ranges. */
 const ONE_RANGE_FILE = "guardrails.one-range.json";

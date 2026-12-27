@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { gt, minVersion, subset, validRange } from "semver";
 
 import { parseManifest, serializeManifest } from "./package.ts";
-import { tracked } from "./dependency-ranges-sync.ts";
+import { tracked } from "./tracked-manifests.ts";
 
 /** The lowest Node.js version a `engines.node` range admits, none when it is missing or not a range. */
 function nodeFloor(range: string | undefined) {
