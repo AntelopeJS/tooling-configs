@@ -129,12 +129,13 @@ jobs:
   legacy-checks:
     name: checks
     if: always()
-    needs: [checks]
+    needs: [verify, test]
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     steps:
-      - run: test "$CHECKS" = success
+      - run: test "$VERIFY" = success && test "$TEST" = success
         env:
-          CHECKS: ${{ needs.checks.result }}
+          VERIFY: ${{ needs.verify.result }}
+          TEST: ${{ needs.test.result }}
 
   docs:
     runs-on: ${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025')) || (vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404')) }}
