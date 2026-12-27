@@ -26,7 +26,10 @@ interface CommentBlock {
 function sourceLines(source: string) {
   const [first = "", ...rest] = source.split(/\r?\n/);
   const hash = first.indexOf("#");
-  const below = rest.slice(0, -1).map((line): SourceLine => {
+  const kept = rest.at(-1)?.trimStart().startsWith("#")
+    ? rest
+    : rest.slice(0, -1);
+  const below = kept.map((line): SourceLine => {
     const trimmed = line.trimStart();
     return {
       column: line.length - trimmed.length,
