@@ -433,7 +433,7 @@ Both compilers write `any`, with no error, for the return type of an anonymous `
 
 ### Budgets
 
-`guardrails.budgets.json` at the repository root holds performance budgets: a JSON object whose leaves are numbers, nested objects allowed, such as `{ "mockup": { "coldEntryRequests": 126 } }`. Every number is a ceiling that the repository's tests read, so a higher number is a looser budget. Create the file by hand; sync does not write it.
+`guardrails.budgets.json` at the repository root holds performance budgets: a JSON object whose leaves are numbers, nested objects allowed, such as `{ "mockup": { "coldEntryRequests": 126 } }`. Every number is a ceiling that the repository's tests read, so a higher number is a looser budget. Create the file by hand; sync does not write it. The Guardrails block of `AGENTS.md` describes budgets only while the file exists, so run `antelopejs-sync` after you add or delete it.
 
 When the file exists in a git checkout, `antelopejs-checks` runs the `budgets` step. It compares the file with the one on the pull request base, resolved as `antelopejs-suppressions` resolves it (the `GITHUB_BASE_REF` branch in CI, else `origin/HEAD`; without a base the step passes). It fails when a number is higher than on the base and names each path with its two numbers. A new key, a lowered number, a removed key, and a base without the file or with one that does not parse pass. A value that is not a finite number, an array or a root that is not an object fails and names the path.
 
