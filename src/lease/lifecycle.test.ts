@@ -66,6 +66,20 @@ test("a run from a subfolder inside a git hook, where GIT_DIR is set, hands out 
   assert.equal(hooked.ANTELOPEJS_LEASE_DIR, first.ANTELOPEJS_LEASE_DIR);
 });
 
+test("a run after a down that stopped part way gives the lease its folders back (fails when a reused lease skips the mkdir its first run did)", async (t) => {
+  const root = scratch(t);
+  const worktree = gitInit(join(root, "w"));
+  const env = externalEnv(join(root, ".home"));
+  const dir = String((await leasedEnv(worktree, env)).ANTELOPEJS_LEASE_DIR);
+  for (const sub of ["mongo", "logs", "tmp"])
+    rmSync(join(dir, sub), { recursive: true });
+  await leasedEnv(worktree, env);
+  assert.deepEqual(
+    ["mongo", "logs", "tmp"].map((sub) => existsSync(join(dir, sub))),
+    [true, true, true],
+  );
+});
+
 test("status sweeps the lease of a deleted worktree and its directory (fails when status lists leases without checking their worktree)", async (t) => {
   const root = scratch(t);
   const worktree = gitInit(join(root, "w"));

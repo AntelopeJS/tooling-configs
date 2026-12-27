@@ -358,6 +358,12 @@ function orphanedOwn(observed: Observed, worktree: Worktree): Error {
   );
 }
 
+/** Creates the `mongo`, `logs` and `tmp` folders of the lease at `dir`, which a `down` that stopped part way may have removed. */
+function makeLeaseFolders(dir: string): void {
+  for (const sub of ["mongo", "logs", "tmp"])
+    mkdirSync(join(dir, sub), { recursive: true });
+}
+
 function reuse(
   observed: Observed,
   worktree: Worktree,
@@ -369,6 +375,7 @@ function reuse(
   )
     throw orphanedOwn(observed, worktree);
   const { dir } = observed.entry;
+  makeLeaseFolders(dir);
   const current = observed.entry.parsed.record;
   const record = current.mongo === mongo ? current : { ...current, mongo };
   if (record !== current) writeRecord(dir, record);
@@ -398,8 +405,7 @@ export function openLease(
     );
     const ports = await chooseBlock(worktree.id, taken, bindable);
     const dir = join(home, worktree.id);
-    for (const sub of ["mongo", "logs", "tmp"])
-      mkdirSync(join(dir, sub), { recursive: true });
+    makeLeaseFolders(dir);
     const record: LeaseRecord = {
       version: 1,
       id: worktree.id,
