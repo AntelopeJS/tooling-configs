@@ -76,11 +76,7 @@ export function pushedWorld(root: string, deletesBranchOnMerge: boolean) {
       name: "@antelopejs/tooling-configs",
       "dist-tags": { latest: toolingVersions().pack },
     })
-    .route("/search/issues", {
-      items: [
-        { repository_url: `https://api.github.com/repos/AntelopeJS/${NAME}` },
-      ],
-    })
+    .renovating(NAME)
     .org([{ name: NAME, pack: "full", tier: "N3" }])
     .repo(NAME, workingTree(root))
     .ci(NAME, [run(1, "success", 2)], [checkRun("ci / checks", "success")])
