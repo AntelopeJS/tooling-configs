@@ -87,9 +87,15 @@ export function sourceFiles(root: string, directory: string): SourceFile[] {
 
 const KEY_FORMS = [
   String.raw`(?<![\w$.-])\$(?<marked>KEY)(?<rest>\.?\$\{|\.(?![\w-]))?`,
-  String.raw`(?<![\w.])\$?t\(\s*(?<call>["'\x60])(?<called>KEY)\k<call>`,
+  String.raw`(?<![\w.])\$?t\(\s*(?<call>["'\x60])(?<called>KEY)(?:\k<call>|(?<callRest>\.?\$\{))`,
   String.raw`(?<quote>["'\x60])(?<quoted>KEY)\k<quote>`,
 ];
+
+/** The start of the messages a `t()` key completed at run time stands for, after `rest`, the `${` or `.${` that cuts it; none for a whole key. */
+function startsOfCall(key: string, rest: string | undefined): string[] {
+  if (rest === undefined) return [];
+  return [rest === "${" ? key : `${key}.`];
+}
 
 /** The starts of the messages a key in quotes may stand for: a constant that keys are built on, or a text completed with `_title`. */
 function startsOfQuoted(key: string): string[] {
@@ -116,13 +122,17 @@ export function keysNamed(
   );
   return files.flatMap(({ path, text, constants }) =>
     [...text.matchAll(reference)].flatMap(({ groups = {} }) => {
-      const { marked, rest, called, quoted } = groups;
+      const { marked, rest, called, callRest, quoted } = groups;
       if (quoted !== undefined)
         return isPlainKey(quoted)
           ? [{ key: quoted, file: path, starts: startsOfQuoted(quoted) }]
           : [];
       if (marked === undefined)
-        return { key: called ?? "", file: path, starts: [] };
+        return {
+          key: called ?? "",
+          file: path,
+          starts: startsOfCall(called ?? "", callRest),
+        };
       const isConstant = constants.has(marked) || constants.has(`$${marked}`);
       if (rest === undefined && !isConstant)
         return { key: marked, file: path, starts: [] };

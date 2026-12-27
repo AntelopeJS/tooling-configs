@@ -175,6 +175,14 @@ for (const [name, files, failure] of [
     /View\.vue names "mail\.titl"/u,
   ],
   [
+    "a key a t() call completes at run time under a missing block",
+    {
+      [VIEW]:
+        "<script setup>t('mail.title'); t(`mail.nope.${name}`)</script>\n",
+    },
+    /View\.vue names "mail\.nope"/u,
+  ],
+  [
     "a backend that names no key",
     { [PAGE]: "export {};\n" },
     /src: names no key/u,
