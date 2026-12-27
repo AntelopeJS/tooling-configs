@@ -126,7 +126,8 @@ export function programConfig(file: string): string | undefined {
 
 /**
  * Whether `specifier` imported from `file` names a module under `config`'s compiler
- * options: a file, a package, an untyped package's JavaScript, or a Node built-in
+ * options, resolved as the module format of `file` asks under `node16` and `nodenext`:
+ * a file, a package, an untyped package's JavaScript, or a Node built-in
  * when the program loads `@types/node`. Any other ambient `declare module` is not a
  * resolution; only the program sees it.
  */
@@ -147,9 +148,22 @@ export function resolves(
     );
     resolutionCaches.set(config, cache);
   }
+  const mode = ts.getImpliedNodeFormatForFile(
+    file,
+    cache.getPackageJsonInfoCache(),
+    ts.sys,
+    parsed.options,
+  );
   return (
-    ts.resolveModuleName(specifier, file, parsed.options, ts.sys, cache)
-      .resolvedModule !== undefined
+    ts.resolveModuleName(
+      specifier,
+      file,
+      parsed.options,
+      ts.sys,
+      cache,
+      undefined,
+      mode,
+    ).resolvedModule !== undefined
   );
 }
 
