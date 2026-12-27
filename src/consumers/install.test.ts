@@ -51,3 +51,32 @@ test(
     assert.equal(fetched.args, `fetch --store-dir ${installed.store}`);
   },
 );
+
+for (const [mode, loads] of [
+  ["lint", 1],
+  ["rollout", 0],
+] as const)
+  test(
+    `a ${mode} run gives every program of the consumer the consumer environment, its .dependency-cruiser.cjs included`,
+    POSIX,
+    async (t) => {
+      const { dir, calls } = consumerMachine(t);
+      await checkConsumers(["alpha"], dir, "unused.tgz", mode, {
+        concurrency: 1,
+      });
+      const seen = calls();
+      assert.equal(
+        seen.filter(({ tool }) => tool === "depcruise").length,
+        loads,
+      );
+      assert.deepEqual(
+        seen
+          .filter(({ secrets }) => secrets)
+          .map(
+            ({ tool, args, secrets }) =>
+              `${tool} ${args.split(" ")[0]}: ${secrets}`,
+          ),
+        ["pnpm fetch: NPM_ANTELOPE_TOKEN"],
+      );
+    },
+  );
