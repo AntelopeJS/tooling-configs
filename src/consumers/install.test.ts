@@ -61,7 +61,9 @@ for (const [mode, loads] of [
     POSIX,
     async (t) => {
       const { dir, calls } = consumerMachine(t);
-      await checkConsumers(["alpha"], dir, "unused.tgz", mode, 1);
+      await checkConsumers(["alpha"], dir, "unused.tgz", mode, {
+        concurrency: 1,
+      });
       const seen = calls();
       assert.equal(
         seen.filter(({ tool }) => tool === "depcruise").length,
