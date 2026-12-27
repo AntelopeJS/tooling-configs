@@ -149,6 +149,15 @@ test("the staged check fails a commit adding an inline directive, nets a suppres
   assert.equal(bin(root, "suppressions", ["--staged"]).status, 0);
 });
 
+test("a staged new file with a space in its path leaves the files after it read right, where a reader that splits git's missing line on spaces counts their kept suppressions as added", (t) => {
+  const root = budgetRepo(t);
+  put(root, "src/a b.ts", "export const spaced = 1;\n");
+  put(root, "src/routes.ts", `${ROUTES}export const kept = 1;\n`);
+  git(root, ["add", "src"]);
+  const staged = bin(root, "suppressions", ["--staged"]);
+  assert.equal(staged.status, 0, staged.stderr);
+});
+
 test("sync writes the current counts once, then only adds config ceilings a budget lacks, restores a deleted one from HEAD", (t) => {
   const root = testRepo(t);
   linkOxlint(root);
