@@ -68,6 +68,19 @@ function filesUnder(
   });
 }
 
+/** The file Node loads for a `main` of `path`: the file itself, else with `.js`, `.json` or `.node`, else the `index.js` of the folder; `path` when none exists. */
+function mainFile(path: string): string {
+  return (
+    [
+      path,
+      `${path}.js`,
+      `${path}.json`,
+      `${path}.node`,
+      join(path, "index.js"),
+    ].find((file) => existsSync(file) && statSync(file).isFile()) ?? path
+  );
+}
+
 export interface BuiltEntries {
   entries: { entry: string; file: string; subpath: string }[];
   skipped: string[];
@@ -93,12 +106,17 @@ export function builtEntries(
     })
     .flatMap(({ entry, target, subpath }) => {
       if (!target.includes("*")) {
-        const file = resolve(directory, target);
+        const file =
+          entry === "main"
+            ? mainFile(resolve(directory, target))
+            : resolve(directory, target);
         if (!existsSync(file))
           throw new Error(
             `${directory}: missing built runtime entry ${target}.`,
           );
-        return STYLESHEET.test(file) ? [] : [{ entry, file, subpath }];
+        return STYLESHEET.test(file) || file.endsWith(".json")
+          ? []
+          : [{ entry, file, subpath }];
       }
       const scanned = resolve(
         directory,

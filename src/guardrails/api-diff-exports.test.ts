@@ -251,3 +251,28 @@ test("api-diff leaves out a wildcard file that a null export key hides, in both 
     /^Runtime API: 1 packages, 1 entries unchanged/mu,
   );
 });
+
+test("api-diff loads a main without an extension the way Node resolves it, where a runtime half that takes the path as written reports a missing entry", (t) => {
+  const root = apiRepo(t);
+  put(
+    root,
+    "package.json",
+    JSON.stringify({
+      name: "public-api",
+      type: "module",
+      scripts: {
+        build: "tsc --noEmit false --composite false --declarationMap false",
+      },
+      main: "dist/index",
+      types: "dist/index.d.ts",
+    }),
+  );
+  put(root, "src/index.ts", "export const value = 1;\n");
+  commit(root);
+  const result = bin(root, "api-diff", ["HEAD"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(
+    result.stdout,
+    /^Runtime API: 1 packages, 1 entries unchanged/mu,
+  );
+});
