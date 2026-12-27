@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, posix } from "node:path";
+import { dirname, join, matchesGlob, posix } from "node:path";
 
 import { type Document, isScalar, isSeq, parseDocument } from "yaml";
 
-import { trackedManifests } from "./files.ts";
+import { FIXTURE_PATTERNS, trackedManifests } from "./files.ts";
 import { type Manifest, parseManifest } from "./package.ts";
 import type { Quote } from "./prettier-quote.ts";
 
@@ -40,7 +40,7 @@ export interface WorkspaceLink {
 
 const WORKSPACE_SPEC = "workspace:";
 
-/** Each package the `package.json` of the install root `folder` links with a `workspace:` spec and the repository tracks, by the folder its `package.json` sits in. */
+/** Each package the `package.json` of the install root `folder` links with a `workspace:` spec and the repository tracks outside its test fixtures, by the folder its `package.json` sits in. */
 export function workspaceLinks(root: string, folder: string): WorkspaceLink[] {
   const file = join(root, folder, "package.json");
   if (!existsSync(file)) return [];
@@ -64,7 +64,11 @@ export function workspaceLinks(root: string, folder: string): WorkspaceLink[] {
   const links = new Map<string, WorkspaceLink>();
   for (const path of trackedManifests(root)) {
     const sibling = dirname(path);
-    if (sibling === folder || path.split("/").includes("node_modules"))
+    if (
+      sibling === folder ||
+      path.split("/").includes("node_modules") ||
+      FIXTURE_PATTERNS.some((pattern) => matchesGlob(path, pattern))
+    )
       continue;
     let name: string | undefined;
     try {

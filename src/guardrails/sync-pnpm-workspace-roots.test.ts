@@ -357,6 +357,21 @@ test("sync lists no sibling for a nested install root that links none with works
   assert.deepEqual(parse(read(root, MAILING_WORKSPACE)), NESTED);
 });
 
+test("sync lists the workspace: sibling of a nested install root and not a test fixture that copies its name, where a sync that keeps the last manifest of a name installs the fixture", (t) => {
+  const root = mailingRepo(t);
+  put(
+    root,
+    "tests/fixtures/interface/package.json",
+    `${JSON.stringify({ name: "@antelopejs/interface-dms-mailing" })}\n`,
+  );
+  commit(root);
+  synced(root);
+  assert.deepEqual(parse(read(root, MAILING_WORKSPACE)).packages, [
+    ".",
+    "../interface-dms-mailing",
+  ]);
+});
+
 test("sync fills an empty packages key of a nested pnpm-workspace.yaml, where a sync that takes the key for a list reports the missing sibling once and then no drift", (t) => {
   const root = mailingRepo(t);
   put(root, MAILING_WORKSPACE, `packages:\n${RELEASE_AGE_YAML}`);
