@@ -7,6 +7,7 @@ import {
   isString,
   parseJson,
 } from "../garden/json.ts";
+import { CATALOG, resolvedRange, workspaceCatalogs } from "./catalogs.ts";
 import { tracked } from "./tracked-manifests.ts";
 
 /** The file at the repository root that lists the `@antelopejs/*` packages `dependency:one-range` lets manifests declare with different ranges. */
@@ -55,12 +56,13 @@ function readExceptions(
 /**
  * One line per `@antelopejs/*` package that two tracked manifests declare with different ranges in `dependencies`,
  * `devDependencies` or `optionalDependencies`, naming each range and the manifests that declare it: the lockfile then
- * holds one copy per range. `workspace:`, `file:` and `link:` specs are skipped, and so is each package
+ * holds one copy per range. A `catalog:` spec counts as the range its catalog entry gives. `workspace:`, `file:` and `link:` specs are skipped, and so is each package
  * `guardrails.one-range.json` lists under `exceptions`. Empty when every package has one range.
  */
 export function checkOneRange(root: string): string {
   const exceptions = readExceptions(root);
   if ("failure" in exceptions) return exceptions.failure;
+  const catalogs = workspaceCatalogs(root);
   const ranges = new Map<string, Map<string, Set<string>>>();
   for (const { path, manifest } of tracked(root))
     for (const field of INSTALLED_FIELDS)
@@ -71,10 +73,13 @@ export function checkOneRange(root: string): string {
           exceptions.names.has(name)
         )
           continue;
+        const range = spec.startsWith(CATALOG)
+          ? (resolvedRange(catalogs, name, spec) ?? spec)
+          : spec;
         const byRange = ranges.get(name) ?? new Map<string, Set<string>>();
         ranges.set(name, byRange);
-        const paths = byRange.get(spec) ?? new Set<string>();
-        byRange.set(spec, paths.add(path));
+        const paths = byRange.get(range) ?? new Set<string>();
+        byRange.set(range, paths.add(path));
       }
   return [...ranges]
     .filter(([, byRange]) => byRange.size > 1)
