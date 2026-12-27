@@ -7,6 +7,10 @@ import test from "node:test";
 import { apiRepo, bin, commit, put, read } from "./helpers/test-repo.ts";
 import type { Manifest } from "./package.ts";
 
+const DEFAULT_TSCONFIG = JSON.stringify({
+  compilerOptions: { skipDefaultLibCheck: true },
+});
+
 test("api-diff detects a CJS getter re-export with identical declarations", (t) => {
   const root = apiRepo(t);
   put(
@@ -184,7 +188,7 @@ test("api-diff resolves a workspace package that moved since the base to the bas
     "packages/app/build.cjs",
     'require("lib"); require("node:fs").mkdirSync("dist", { recursive: true }); require("node:fs").writeFileSync("dist/index.js", "exports.built = true;");',
   );
-  put(root, "packages/app/tsconfig.json", "{}");
+  put(root, "packages/app/tsconfig.json", DEFAULT_TSCONFIG);
   put(root, "packages/app/src/index.ts", "export {};\n");
   commit(root);
   execFileSync("git", ["tag", "base"], { cwd: root });
@@ -228,7 +232,7 @@ test("api-diff orders a devDependency cycle by its runtime edge, keeps every oth
         scripts: { build: "node build.cjs" },
       }),
     );
-    put(root, `${directory}/tsconfig.json`, "{}");
+    put(root, `${directory}/tsconfig.json`, DEFAULT_TSCONFIG);
     put(root, `${directory}/src/index.ts`, "export {};\n");
   }
   put(
@@ -290,13 +294,13 @@ test("api-diff builds a package depending on the root package against the revisi
       ...extra,
     });
   put(root, "package.json", manifest("core", { workspaces: ["packages/*"] }));
-  put(root, "tsconfig.json", "{}");
+  put(root, "tsconfig.json", DEFAULT_TSCONFIG);
   put(
     root,
     "packages/plugin/package.json",
     manifest("plugin", { dependencies: { core: "workspace:*" } }),
   );
-  put(root, "packages/plugin/tsconfig.json", "{}");
+  put(root, "packages/plugin/tsconfig.json", DEFAULT_TSCONFIG);
   put(root, "packages/plugin/src/index.ts", "export {};\n");
   const revision = (version: number) => {
     put(

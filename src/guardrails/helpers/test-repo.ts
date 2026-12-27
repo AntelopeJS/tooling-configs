@@ -233,6 +233,7 @@ export function apiRepo(t: TestContext): string {
         noEmit: true,
         declarationMap: true,
         composite: true,
+        skipDefaultLibCheck: true,
       },
       include: ["src/**/*"],
       exclude: ["src/**/*.test.ts"],

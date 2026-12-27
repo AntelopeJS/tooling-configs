@@ -15,7 +15,7 @@ interface Shard {
 /** Seconds every test file costs before its first test, process start and imports, which the measured weights leave out. */
 const FILE_OVERHEAD = 0.2;
 
-/** `node --test` reads each path as a glob, and the shard step splits its list on whitespace. */
+/** `node --test` reads each path as a glob. */
 const GLOB_OR_SPACE = /[[\]*?{}\\\s]/u;
 
 /** The test files under `src` of the repository at `cwd`, sorted, with `/` separators on every platform, as the weights key them. */
@@ -103,7 +103,7 @@ export function assignShards(
 }
 
 /**
- * The files shard `shard` of `total` runs; `node --test` sorts them by path before it starts any. Throws when a path
+ * The files shard `shard` of `total` runs, the heaviest first. Throws when a path
  * would break `node --test` or the shard is empty.
  */
 export function shardFiles(
