@@ -83,9 +83,10 @@ export const DECLARED_PACKAGES: Record<
   typescript: { build: "none" },
 };
 
+/** The object a package.json text holds, read past a leading byte order mark. */
 export function parseManifest(text: string): Manifest {
   /* SAFETY: package.json is written by package managers; every Manifest field is optional and read with a fallback. */
-  const manifest = JSON.parse(text) as Manifest | null;
+  const manifest = JSON.parse(text.replace(/^\uFEFF/, "")) as Manifest | null;
   if (manifest === null || Array.isArray(manifest))
     throw new Error("package.json must contain an object.");
   return manifest;
@@ -460,9 +461,10 @@ export function templatePackage(
   return serializeManifest(manifest, current);
 }
 
-/** `manifest` as JSON in the indentation and line endings of `current`, the text it was read from. */
+/** `manifest` as JSON in the indentation, line endings and byte order mark of `current`, the text it was read from. */
 export function serializeManifest(manifest: Manifest, current: string): string {
   const indent = /^([\t ]+)"/m.exec(current)?.[1] ?? "  ";
   const newline = current.includes("\r\n") ? "\r\n" : "\n";
-  return `${JSON.stringify(manifest, null, indent).replaceAll("\n", newline)}${newline}`;
+  const mark = current.startsWith("\uFEFF") ? "\uFEFF" : "";
+  return `${mark}${JSON.stringify(manifest, null, indent).replaceAll("\n", newline)}${newline}`;
 }

@@ -7,6 +7,9 @@ import {
   localVersions,
   readFloor,
 } from "./dependency-ranges.ts";
+import { moveDependencyRanges } from "./dependency-ranges-sync.ts";
+import { commit, put, testRepo } from "./helpers/test-repo.ts";
+import { parseManifest, serializeManifest } from "./package.ts";
 
 const expected = (
   spec: string,
@@ -228,5 +231,27 @@ describe("readFloor", () => {
     assert.deepEqual(readFloor(">=0.4.0"), [0, 4, 0]);
     assert.deepEqual(readFloor("^1.2.3 || ^2.0.0"), [1, 2, 3]);
     assert.equal(readFloor("latest"), undefined);
+  });
+});
+
+describe("a package.json saved with a byte order mark", () => {
+  const BOM = "\uFEFF";
+
+  it("has its ranges checked, where a reader that parses the raw text drops the manifest", (t) => {
+    const root = testRepo(t, false);
+    put(
+      root,
+      "packages/a/package.json",
+      `${BOM}${JSON.stringify({ name: "a", dependencies: { "@antelopejs/interface-core": "^0.4.0" } }, null, 2)}\n`,
+    );
+    commit(root);
+    assert.deepEqual(moveDependencyRanges(root, true).paths, [
+      "packages/a/package.json",
+    ]);
+  });
+
+  it("keeps the mark when sync rewrites the manifest, where a writer that serializes the object alone drops it", () => {
+    const text = `${BOM}{\n  "name": "a"\n}\n`;
+    assert.equal(serializeManifest(parseManifest(text), text), text);
   });
 });
