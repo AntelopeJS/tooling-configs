@@ -210,9 +210,15 @@ function checkCompatibility(doc, localPath, fail) {
       );
       continue;
     }
-    const manifest = JSON.parse(
-      readFileSync(localPath(resolve(dirname(doc.path), file)), "utf8"),
-    );
+    let manifest;
+    try {
+      manifest = JSON.parse(
+        readFileSync(localPath(resolve(dirname(doc.path), file)), "utf8"),
+      );
+    } catch (error) {
+      fail(`${doc.path}: docs-compat cannot read ${file}: ${error.message}`);
+      continue;
+    }
     const headings = table.header.map((cell) =>
       plain(cell.tokens).toLowerCase(),
     );
@@ -332,7 +338,15 @@ export function checkDocs({
     links += checkLinks(doc, context);
     checkCompatibility(doc, localPath, fail);
     blocks += checkCompatBlocks(doc, context);
-    for (const entry of doc.api) localPath(resolve(dirname(doc.path), entry));
+    doc.api = doc.api.filter((entry) => {
+      try {
+        localPath(resolve(dirname(doc.path), entry));
+        return true;
+      } catch (error) {
+        fail(`${doc.path}: docs-api entry ${entry}: ${error.message}`);
+        return false;
+      }
+    });
   }
   checkOwnVersions(documents, context);
   if (standard ?? readStandard(root)) {

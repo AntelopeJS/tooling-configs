@@ -252,3 +252,23 @@ it("runs the CLI through a symlinked path, where comparing argv[1] with the modu
   assert.equal(run.status, 1);
   assert.match(run.stderr, /broken local link missing.md/);
 });
+
+it("reports a missing docs-compat manifest and docs-api entry against their page and checks the other pages, where a read that throws aborts the run", (t) => {
+  const { root } = fixture(t, {
+    "docs/compat.md": `<!-- docs-compat: ./gone.json#dependencies -->
+
+| Package | Range |
+| --- | --- |
+| a | ^1.0.0 |
+`,
+    "docs/api.md": "<!-- docs-api: ./gone.ts -->\n\n## `x`\n",
+    "docs/link.md": "[broken](gone.md)\n",
+  });
+  const { failures } = checkDocs({ root, files: ["docs"] });
+  assert.deepEqual(
+    failures.map((failure) => failure.replace(root, "").split(": ")[0]),
+    ["/docs/api.md", "/docs/compat.md", "/docs/link.md"],
+  );
+  assert.match(failures[0], /docs-api entry \.\/gone\.ts: ENOENT/);
+  assert.match(failures[1], /docs-compat cannot read \.\/gone\.json: ENOENT/);
+});

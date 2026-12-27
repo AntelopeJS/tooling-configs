@@ -391,3 +391,20 @@ it("reads the frontmatter of a page saved with a byte order mark, where a frontm
   });
   assert.deepEqual(failures, []);
 });
+
+it("reports an image path with a malformed escape against its page and checks the other pages, where a decode that throws aborts the run", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/image.md": PAGE("![Chart](100%.png)"),
+    "docs/none.md": "Body text for the page.\n",
+  });
+  assert.deepEqual(
+    failures.filter((failure) => !failure.includes("broken local link")),
+    [
+      "docs/image.md: image 100%.png is not a valid path: URI malformed",
+      "docs/none.md: frontmatter needs title",
+      "docs/none.md: frontmatter needs description",
+      "docs/none.md: frontmatter needs mode",
+    ],
+  );
+});

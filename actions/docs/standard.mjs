@@ -222,12 +222,20 @@ function checkImages(doc, name, outputs, root, fail) {
   for (const image of images(doc)) {
     if (image.marked) continue;
     const local = !/^[a-z][a-z\d+.-]*:|^\/\//i.test(image.href);
-    const target = local
-      ? resolve(
-          dirname(doc.path),
-          decodeURIComponent(image.href.split(/[?#]/)[0]),
-        )
-      : undefined;
+    let target;
+    try {
+      target = local
+        ? resolve(
+            dirname(doc.path),
+            decodeURIComponent(image.href.split(/[?#]/)[0]),
+          )
+        : undefined;
+    } catch (error) {
+      fail(
+        `${name}: image ${image.href} is not a valid path: ${error.message}`,
+      );
+      continue;
+    }
     if (target && outputs.has(target)) continue;
     fail(
       `${name}: image ${image.href} is neither a ${CAPTURES} output nor marked ${ILLUSTRATION}`,
