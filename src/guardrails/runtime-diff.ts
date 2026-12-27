@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -146,17 +146,29 @@ function runBuild(directory: string, manager: PackageManager): Manifest {
   const manifest = parseManifest(
     readFileSync(join(directory, "package.json"), "utf8"),
   );
+  if (!manifest.scripts?.build) return manifest;
   const build = shimInvocation(manager, ["run", "build"]);
-  if (manifest.scripts?.build)
-    execFileSync(build.command, build.args, {
-      cwd: directory,
-      encoding: "utf8",
-      shell: build.shell,
-      env: { ...process.env, pnpm_config_verify_deps_before_run: "false" },
-      timeout: 120_000,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-  return manifest;
+  const result = spawnSync(build.command, build.args, {
+    cwd: directory,
+    encoding: "utf8",
+    shell: build.shell,
+    env: { ...process.env, pnpm_config_verify_deps_before_run: "false" },
+    timeout: 120_000,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.error === undefined && result.status === 0) return manifest;
+  const cause =
+    result.error?.message ?? `exit ${result.status ?? result.signal}`;
+  throw new Error(
+    [
+      `Command failed: ${manager} run build (${cause})`,
+      result.stdout?.trim(),
+      result.stderr?.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
 }
 
 /** Builds `directory`, a workspace package a published one depends on, and returns the execution error a failed build reports. */
