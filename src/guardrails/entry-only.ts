@@ -64,13 +64,17 @@ function matcher(patterns: string[]): RegExp[] {
   return patterns.map((pattern) => new RegExp(pattern));
 }
 
-/** Rejects tracked importers exempted from another module's entry-only boundary. A rule it cannot interpret yields a printed note or warning in `advisories` and never a failure. */
-export function checkEntryOnlyConfiguration(root: string): EntryOnlyReport {
+/** Rejects tracked importers exempted from another module's entry-only boundary. A rule it cannot interpret yields a printed note or warning in `advisories` and never a failure. The configuration is code of the repository: it runs with `env`. */
+export function checkEntryOnlyConfiguration(
+  root: string,
+  env: NodeJS.ProcessEnv = process.env,
+): EntryOnlyReport {
   if (!existsSync(join(root, ".dependency-cruiser.cjs")))
     return { errors: [], advisories: [] };
   const { rules, advisories }: LoadedRules = JSON.parse(
     execFileSync(process.execPath, ["-e", LOAD_RULES], {
       cwd: root,
+      env,
       encoding: "utf8",
       timeout: 10_000,
     }),

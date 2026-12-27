@@ -29,6 +29,11 @@ export function consumerMachine(t: TestContext) {
   );
   put(source, "pnpm-lock.yaml", "'@antelopejs-private/kit@1.0.0': {}\n");
   put(source, "postinstall.js", "");
+  put(
+    source,
+    ".dependency-cruiser.cjs",
+    `${recorder(log)}\nrecord("depcruise");\nmodule.exports = { forbidden: [] };\n`,
+  );
   commit(source);
   const { bin, dir } = orbMachine(t, 0, {
     ghToken: "made-up-github",
@@ -42,6 +47,13 @@ export function consumerMachine(t: TestContext) {
     GIT_CONFIG_KEY_0: `url.${pathToFileURL(source).href}.insteadOf`,
     GIT_CONFIG_VALUE_0: "https://github.com/AntelopeJS/alpha.git",
   });
+  writeTool(
+    bin,
+    "gh",
+    `const asked = process.argv.slice(2).join(" ");
+if (asked === "auth token") console.log(process.env.GH_TOKEN);
+else console.log(asked.startsWith("repo view") ? "main" : "[]");`,
+  );
   writeTool(bin, "started-by-git", `${recorder(log)}\nrecord("git");`);
   writeTool(
     bin,

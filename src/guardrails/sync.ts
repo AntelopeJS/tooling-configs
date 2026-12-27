@@ -438,6 +438,8 @@ export function syncRepository(
   options: {
     check?: boolean;
     profile?: AgentsBlockContext["profile"];
+    /** The environment the repository's own code runs in, this process's by default. */
+    env?: NodeJS.ProcessEnv;
   } = {},
 ) {
   const profile = options.profile ?? "full";
@@ -471,7 +473,7 @@ export function syncRepository(
   const errors = plan
     .filter((artifact) => artifact.kind === "error")
     .map(({ message }) => message);
-  const entryOnly = checkEntryOnlyConfiguration(root);
+  const entryOnly = checkEntryOnlyConfiguration(root, options.env);
   const coverage = checkTypecheckCoverage(root, Boolean(options.check));
   errors.push(
     ...entryOnly.errors,
