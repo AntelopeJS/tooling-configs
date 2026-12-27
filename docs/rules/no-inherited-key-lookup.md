@@ -12,7 +12,7 @@ A plain object also answers the keys it inherits from `Object.prototype`, so a l
 These pass:
 
 - Literal keys, `typeof x` keys, and keys held in a `const` of the same file.
-- Keys from `Object.keys(table)`, `Object.entries(table)`, `for...in` over the same table, or an array of string literals, through `filter`, `sort` and `map` too.
+- Keys from `Object.keys(table)`, `Object.entries(table)`, `for...in` over the same table, or an array of string literals (`as const` and `satisfies` included), through `filter`, `sort`, `map` and the element of `reduce` too.
 - A read guarded by `Object.hasOwn(table, key)` or `hasOwnProperty.call(table, key)`.
 - A read in the branch a call on the key decides, such as `isLevelName(level) ? levels[level] : fallback`.
 - A read of, or an `in` test on, a local `const` or class field built with a null prototype: `Object.create(null)` or `{ __proto__: null, ... }`, behind any number of `as` and `satisfies`.

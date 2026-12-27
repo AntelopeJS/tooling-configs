@@ -27,8 +27,12 @@ const ITERATING_METHODS = new Set([
   "flatMap",
   "forEach",
   "map",
+  "reduce",
+  "reduceRight",
   "some",
 ]);
+/** Methods whose callback takes the accumulator first and the element second. */
+const ACCUMULATING_METHODS = new Set(["reduce", "reduceRight"]);
 
 /** A literal, a template without substitutions, or a `typeof` result: never an `Object.prototype` key. */
 export function isStaticKey(key: ESTree.Node): boolean {
@@ -131,6 +135,12 @@ function keyList(
   depth = 0,
 ): KeyList | null {
   if (depth > 8) return null;
+  if (
+    node.type === "TSAsExpression" ||
+    node.type === "TSSatisfiesExpression" ||
+    node.type === "ParenthesizedExpression"
+  )
+    return keyList(node.expression, source, depth + 1);
   if (node.type === "Identifier") {
     const init = constInitializer(node, source);
     return init === null ? null : keyList(init, source, depth + 1);
@@ -186,11 +196,14 @@ function keySource(
       !ITERATING_METHODS.has(call.callee.property.name)
     )
       return null;
-    const [first] = argumentParameters(fn);
-    if (first === undefined) return null;
+    const element =
+      argumentParameters(fn)[
+        ACCUMULATING_METHODS.has(call.callee.property.name) ? 1 : 0
+      ];
+    if (element === undefined) return null;
     return {
       list: call.callee.object,
-      binding: keyBinding(first, definition.name),
+      binding: keyBinding(element, definition.name),
     };
   }
   const loop = definition.parent?.parent;
