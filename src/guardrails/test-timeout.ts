@@ -4,6 +4,7 @@ import { lt, minVersion, valid, validRange } from "semver";
 
 import { TEST_TIMEOUT_MS } from "../test-timeout.ts";
 import { workspaceDirectories } from "./docs-compat.ts";
+import { emptyQuotedOperators } from "./test-script.ts";
 import { lockedVersions } from "./module-peers.ts";
 import { type Manifest, parseManifest, serializeManifest } from "./package.ts";
 import {
@@ -146,7 +147,7 @@ function manifestFindings(root: string, directory: string): string[] {
 }
 
 function testFindings(source: string, text: string): string[] {
-  return stepsOf(text).flatMap((step) => {
+  return stepsOf(emptyQuotedOperators(text)).flatMap((step) => {
     if (step.kind !== "test") return [];
     const found = finding(source, step);
     return found === undefined ? [] : [found];

@@ -49,6 +49,16 @@ test("every spelling of the shared timeout passes, through pnpm exec, npx and a 
   );
 });
 
+test("an operator inside quotes splits no run, so a quoted --grep pattern before the shared timeout passes; a check that splits the script on every | reports these", (t) => {
+  assert.deepEqual(
+    errorsFor(t, {
+      a: 'mocha --grep "a|b" --timeout 30000',
+      b: "ajs module test . --grep 'x && y' --timeout 30000",
+    }),
+    [],
+  );
+});
+
 test("runs through a manager bin, a coverage wrapper or node running mocha by path are read; a check that knows only the bare command words passes them", (t) => {
   const scripts = {
     a: "pnpm mocha 'dist/**/*.test.js'",
