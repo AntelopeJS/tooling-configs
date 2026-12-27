@@ -89,12 +89,17 @@ function fenceInfo(info) {
 }
 
 /**
- * Finds the 1-based line of each code block's opening fence, scanning forward so
- * fences quoted inside an outer fence or repeated verbatim stay in order.
+ * Finds the 1-based line where each code block or block of HTML opens, scanning forward so
+ * fences quoted inside an outer fence or an HTML comment, or repeated verbatim, stay in order.
+ * Quote markers, and list markers before a fence, are not part of the line.
  */
 function fenceLocator(text, firstLine) {
   const lines = text.split(/\r?\n/);
-  const strip = (line) => line.replace(/^[\s>]*/, "");
+  const strip = (line) =>
+    line.replace(
+      /^(?:[\s>]|(?:[-*+]|\d{1,9}[.)])\s+(?=[`~]{3}|[-*+\d>]))*/,
+      "",
+    );
   let cursor = 0;
   return (token) => {
     const raw = token.raw.replace(/\s+$/, "").split(/\r?\n/);
@@ -163,6 +168,7 @@ function document(path) {
       ]);
     }
     if (token.type !== "html") return;
+    if (token.block) locate(token);
     const html = token.text.replace(HTML_COMMENT, "");
     for (const tag of html.matchAll(/<[a-z][^>]*>/gi)) {
       for (const id of attributes(tag[0], "id")) doc.anchors.add(id);

@@ -371,3 +371,15 @@ it(
     }
   },
 );
+
+it("checks the prose above a fence that opens on a list-marker line and exempts the fence, where a locator that matches whole lines blanks the page top instead", (t) => {
+  const { failures } = run(t, {
+    "README.md": README,
+    "docs/page.md": PAGE(
+      "We use Vue 3.5 here.\n\n- ```sh\n  echo Vue 3.6\n  ```",
+    ),
+  });
+  assert.deepEqual(failures, [
+    'docs/page.md:7: "Vue 3.5" states a version in prose, point at the pin in package.json or .nvmrc',
+  ]);
+});
