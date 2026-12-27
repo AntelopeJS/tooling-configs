@@ -162,7 +162,7 @@ const CONSUMER_RUNS: Record<ConsumerMode, ConsumerRun> = {
     checksRequiredContexts: false,
     failure: "registry drift",
     summary: (names, total) =>
-      `${names.length} of ${total} repos drift from the registry: ${names.join(", ")}. Run antelopejs-sync in each.`,
+      `${names.length} of ${total} repos drift from the registry: ${names.join(", ")}. In each, antelopejs-sync moves the dependency ranges it can, and each other step prints its own fix above.`,
   },
   rollout: {
     args: [],

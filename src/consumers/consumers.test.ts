@@ -109,7 +109,7 @@ test("reportLines of a registry run names each drifting repo with its indented o
       "  range",
       "c: registry drift",
       "  peer",
-      "2 of 3 repos drift from the registry: b, c. Run antelopejs-sync in each.",
+      "2 of 3 repos drift from the registry: b, c. In each, antelopejs-sync moves the dependency ranges it can, and each other step prints its own fix above.",
     ],
   );
 });
