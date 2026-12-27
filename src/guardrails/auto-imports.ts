@@ -151,7 +151,15 @@ function memberList(
           compiler.ModifierFlags.Readonly) !==
           0;
       const optional = (property.flags & compiler.SymbolFlags.Optional) !== 0;
-      return `${readonly ? "readonly " : ""}${JSON.stringify(property.name)}${optional ? "?" : ""}: ${print(checker.getTypeOfSymbolAtLocation(property, location))}`;
+      const constant =
+        declaration !== undefined && compiler.isEnumMember(declaration)
+          ? checker.getConstantValue(declaration)
+          : undefined;
+      const type =
+        constant === undefined
+          ? print(checker.getTypeOfSymbolAtLocation(property, location))
+          : JSON.stringify(constant);
+      return `${readonly ? "readonly " : ""}${JSON.stringify(property.name)}${optional ? "?" : ""}: ${type}`;
     }),
   ];
   return `{ ${members.join("; ")} }`;
@@ -271,7 +279,7 @@ function isReference(type: ts.Type): type is ts.TypeReference {
   );
 }
 
-/** The type arguments of `type`, the only part of a type declared outside the module that can name a type declared inside it. */
+/** The type arguments of `type`: all that is left to follow in a type declared outside the module, or in another instance of a type already followed. */
 function typeArguments(checker: ts.TypeChecker, type: ts.Type): ts.Type[] {
   return [
     ...(type.aliasTypeArguments ?? []),
@@ -307,7 +315,7 @@ function reachedTypes(
       (symbol !== undefined && (symbol.flags & NAMED(compiler)) !== 0
         ? symbol
         : undefined);
-    if (named !== undefined && !declaredHere(named)) {
+    if (named !== undefined && (found.has(named) || !declaredHere(named))) {
       pending.push(...typeArguments(checker, type));
       continue;
     }

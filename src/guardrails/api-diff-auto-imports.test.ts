@@ -325,3 +325,31 @@ test("api-diff fails when an unexported interface that an auto-import's paramete
     /^\+unexported Filter \(type\): \{ "field": number; "next"\?: Filter \| undefined; \}$/mu,
   );
 });
+
+test("api-diff fails when an auto-imported enum member changes its value, where a surface that prints only the member's type passes", (t) => {
+  const root = frontendRepo(t);
+  const color = `${FRONTEND}/layers/dms-core/app/types/color.ts`;
+  put(root, color, 'export enum Color {\n  Red = "red",\n}\n');
+  commit(root);
+  execFileSync("git", ["tag", "-f", "base"], { cwd: root });
+  put(root, color, 'export enum Color {\n  Red = "crimson",\n}\n');
+  commit(root);
+  const result = apiDiff(root);
+  assert.equal(result.status, 1, result.text);
+  assert.match(result.text, /^\+Color \(value\): .*"crimson"/mu);
+});
+
+test("api-diff reads a class whose method returns a wider instance of itself, where a walk of every instance never ends", (t) => {
+  const root = frontendRepo(t);
+  const list = `${FRONTEND}/layers/dms-ui/app/composables/useBatch.ts`;
+  const source = (field: string) =>
+    `interface Row {\n  field: ${field};\n}\nclass Batch<T> {\n  constructor(readonly items: T[]) {}\n  chunk(): Batch<T[]> {\n    return new Batch([this.items]);\n  }\n}\nexport function useBatch(rows: Row[]): Batch<Row> {\n  return new Batch(rows);\n}\n`;
+  put(root, list, source("string"));
+  commit(root);
+  execFileSync("git", ["tag", "-f", "base"], { cwd: root });
+  put(root, list, source("number"));
+  commit(root);
+  const result = apiDiff(root);
+  assert.equal(result.status, 1, result.text);
+  assert.match(result.text, /^\+unexported Row \(type\): .*number/mu);
+});
