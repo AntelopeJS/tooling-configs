@@ -119,6 +119,20 @@ function startDemo(demo: string, env: NodeJS.ProcessEnv): StartedDemo {
   return { process: started, ready };
 }
 
+/** Settles as `work` does, or rejects with the abort reason as soon as `signal` aborts, leaving `work` to settle unobserved. */
+function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = (): void => {
+      reject(new Error(`interrupted by ${String(signal.reason)}`));
+    };
+    if (signal.aborted) abort();
+    signal.addEventListener("abort", abort, { once: true });
+    work.then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", abort);
+    });
+  });
+}
+
 interface Session {
   root: string;
   browser: Browser;
@@ -144,25 +158,39 @@ function captureAll(
   );
 }
 
-/** Checks the demo out into `checkout`, starts it with `env` and captures the scenes, then stops it. */
+/** Where a run checks the demo out, the environment it starts it with, and the signal that interrupts it. */
+interface DemoRun {
+  checkout: string;
+  env: NodeJS.ProcessEnv;
+  signal: AbortSignal;
+}
+
+/** Checks the demo out into `checkout`, starts it with `env` and captures the scenes, then stops it, also when `signal` aborts. */
 async function captureFromDemo(
   root: string,
   args: CaptureArgs,
   scenes: CaptureScene[],
-  checkout: string,
-  env: NodeJS.ProcessEnv,
+  { checkout, env, signal }: DemoRun,
 ): Promise<string[]> {
   let demo: ChildProcess | undefined;
   try {
     checkoutDemo(root, args.demoRef, checkout);
+    signal.throwIfAborted();
     const started = startDemo(checkout, env);
     demo = started.process;
-    const url = await started.ready;
-    const browser = await chromium.launch();
+    const url = await untilAborted(signal, started.ready);
+    const browser = await untilAborted(
+      signal,
+      chromium.launch({
+        handleSIGINT: false,
+        handleSIGTERM: false,
+        handleSIGHUP: false,
+      }),
+    );
     try {
-      return await captureAll(
-        { root, browser, url, check: args.check },
-        scenes,
+      return await untilAborted(
+        signal,
+        captureAll({ root, browser, url, check: args.check }, scenes),
       );
     } finally {
       await browser.close();
@@ -172,14 +200,17 @@ async function captureFromDemo(
   }
 }
 
-/** Runs `use` with the demo environment over an empty PostgreSQL and an empty MongoDB, then stops both. */
+/** Runs `use` with the demo environment over an empty PostgreSQL and an empty MongoDB, then stops both. Once `signal` aborts, starts nothing more. */
 async function withDatabases<T>(
+  signal: AbortSignal,
   use: (env: NodeJS.ProcessEnv) => Promise<T>,
 ): Promise<T> {
   const postgres = await startPostgres();
   try {
+    signal.throwIfAborted();
     const mongo = await MongoMemoryServer.create();
     try {
+      signal.throwIfAborted();
       return await use(
         demoEnvironment({
           databaseUrl: postgres.url,
@@ -199,19 +230,21 @@ async function withDatabases<T>(
 /**
  * Runs the scenes against the demo and writes, or with `check` compares, their WebP files. Answers the failures,
  * one line per scene. Refuses a module whose build output is missing before it starts anything. On a failure the
- * demo's logs outlive the deleted checkout, and the failures or the error name where they are.
+ * demo's logs outlive the deleted checkout, and the failures or the error name where they are. When `signal`
+ * aborts, stops the demo, PostgreSQL and MongoDB, removes its scratch directory and rejects.
  */
 export async function capture(
   root: string,
   args: CaptureArgs,
+  signal: AbortSignal,
 ): Promise<string[]> {
   const scenes = selectScenes(loadScenes(root), args.scene);
   assertBuilt(root);
   const scratch = mkdtempSync(join(tmpdir(), "antelopejs-capture-"));
   const checkout = join(scratch, "demo");
   try {
-    const failures = await withDatabases((env) =>
-      captureFromDemo(root, args, scenes, checkout, env),
+    const failures = await withDatabases(signal, (env) =>
+      captureFromDemo(root, args, scenes, { checkout, env, signal }),
     );
     return failures.length ? [...failures, ...keepDemoLogs(checkout)] : [];
   } catch (error) {

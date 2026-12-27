@@ -19,9 +19,10 @@ import { capture } from "./run.ts";
 const SCENES = `export default [{ id: "home", route: "/", output: "docs/images/home.webp" }];\n`;
 const DEADLINE_MS = 20_000;
 const BIN = resolve(import.meta.dirname, "..", "bin", "capture.ts");
-const GIT = execFileSync("sh", ["-c", "command -v git"], {
-  encoding: "utf8",
-}).trim();
+/** The stubs of docker and pnpm are shell scripts, and the tests send POSIX signals. */
+const POSIX = {
+  skip: process.platform === "win32" && "docker and pnpm are shell stubs",
+};
 
 const STUBS = `import { registerHooks } from "node:module";
 const stubs = {
@@ -96,7 +97,10 @@ function fixture(t: TestContext): Fixture {
   writeFileSync(join(bin, "pnpm"), PNPM);
   chmodSync(join(bin, "docker"), 0o755);
   chmodSync(join(bin, "pnpm"), 0o755);
-  symlinkSync(GIT, join(bin, "git"));
+  const git = execFileSync("sh", ["-c", "command -v git"], {
+    encoding: "utf8",
+  }).trim();
+  symlinkSync(git, join(bin, "git"));
   return { root, repo, state, scratch, bin };
 }
 
@@ -171,7 +175,11 @@ test("capture refuses an unbuilt module before it starts the demo, and names wha
   mkdirSync(join(root, "docs"));
   writeFileSync(join(root, "docs", "captures.ts"), SCENES);
   await assert.rejects(
-    capture(root, { check: true, scene: undefined, demoRef: "main" }),
+    capture(
+      root,
+      { check: true, scene: undefined, demoRef: "main" },
+      new AbortController().signal,
+    ),
     {
       message:
         "the module is not built, so the demo would load it without its build output:\n" +
@@ -181,29 +189,58 @@ test("capture refuses an unbuilt module before it starts the demo, and names wha
   );
 });
 
-test("a demo that is never ready is stopped and the capture exits 1, where a demo started inside the rejected promise is never stopped and its pipes hang the command", async (t) => {
-  const setup = fixture(t);
-  const outcome = await runCapture(setup, { NEVER_READY: "1" });
-  assert.equal(outcome.code, 1, outcome.output);
-  assert.match(outcome.output, /the demo was not ready/);
-  assert.equal(demoAlive(setup.state), false);
-  assert.deepEqual(entriesOf(setup.state), ["demo.pid"]);
-});
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+] as const)
+  test(
+    `${signal} during the capture stops the demo and PostgreSQL, removes the scratch checkout and exits ${code}, where a capture without a handler dies and leaves all three`,
+    POSIX,
+    async (t) => {
+      const setup = fixture(t);
+      const outcome = await runCapture(setup, {}, signal);
+      assert.equal(outcome.code, code, outcome.output);
+      assert.deepEqual(entriesOf(setup.state), ["demo.pid"]);
+      assert.deepEqual(entriesOf(setup.scratch), []);
+      assert.equal(demoAlive(setup.state), false);
+    },
+  );
 
-test("a failed install with over 1 MiB of output reports its last line, where the default buffer cuts the output and loses it", async (t) => {
-  const setup = fixture(t);
-  const outcome = await runCapture(setup, { INSTALL_BYTES: "2000000" });
-  assert.equal(outcome.code, 1);
-  assert.match(outcome.output, /pnpm install --no-frozen-lockfile failed/);
-  assert.match(outcome.output, /install broke/);
-});
+test(
+  "a demo that is never ready is stopped and the capture exits 1, where a demo started inside the rejected promise is never stopped and its pipes hang the command",
+  POSIX,
+  async (t) => {
+    const setup = fixture(t);
+    const outcome = await runCapture(setup, { NEVER_READY: "1" });
+    assert.equal(outcome.code, 1, outcome.output);
+    assert.match(outcome.output, /the demo was not ready/);
+    assert.equal(demoAlive(setup.state), false);
+    assert.deepEqual(entriesOf(setup.state), ["demo.pid"]);
+  },
+);
 
-test("a command that cannot start is named with the reason, where the message prints undefined for its missing output", async (t) => {
-  const setup = fixture(t);
-  rmSync(join(setup.bin, "pnpm"));
-  const outcome = await runCapture(setup, {});
-  assert.equal(outcome.code, 1);
-  assert.match(outcome.output, /spawnSync pnpm ENOENT/);
-  assert.doesNotMatch(outcome.output, /undefined/);
-  assert.equal(existsSync(join(setup.state, "demo.pid")), false);
-});
+test(
+  "a failed install with over 1 MiB of output reports its last line, where the default buffer cuts the output and loses it",
+  POSIX,
+  async (t) => {
+    const setup = fixture(t);
+    const outcome = await runCapture(setup, { INSTALL_BYTES: "2000000" });
+    assert.equal(outcome.code, 1);
+    assert.match(outcome.output, /pnpm install --no-frozen-lockfile failed/);
+    assert.match(outcome.output, /install broke/);
+  },
+);
+
+test(
+  "a command that cannot start is named with the reason, where the message prints undefined for its missing output",
+  POSIX,
+  async (t) => {
+    const setup = fixture(t);
+    rmSync(join(setup.bin, "pnpm"));
+    const outcome = await runCapture(setup, {});
+    assert.equal(outcome.code, 1);
+    assert.match(outcome.output, /spawnSync pnpm ENOENT/);
+    assert.doesNotMatch(outcome.output, /undefined/);
+    assert.equal(existsSync(join(setup.state, "demo.pid")), false);
+  },
+);
