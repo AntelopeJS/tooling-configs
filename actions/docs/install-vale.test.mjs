@@ -57,7 +57,7 @@ async function serve(t, statuses, body) {
   return { url: `http://127.0.0.1:${server.address().port}/vale.tar.gz`, seen };
 }
 
-async function install(root, url, sha256) {
+async function install(root, url, sha256, env = {}) {
   const target = join(root, "bin");
   try {
     const { stdout } = await promisify(execFile)("bash", [SCRIPT, target], {
@@ -66,6 +66,7 @@ async function install(root, url, sha256) {
         VALE_DOWNLOAD_URL: url,
         VALE_DOWNLOAD_SHA256: sha256,
         VALE_RETRY_DELAY: "1",
+        ...env,
       },
     });
     return { code: 0, stdout, target };
@@ -122,5 +123,35 @@ it(
     });
     assert.equal(stdout, `${target}/${BINARY}\n`);
     assert.ok(existsSync(join(target, BINARY)));
+  },
+);
+
+it(
+  "refuses macOS and Linux arm64 before any download, where a fallback to the Linux x64 build installs a binary that cannot run",
+  { skip: WINDOWS && "uname is stubbed with a shell script" },
+  async (t) => {
+    const root = mkdtempSync(join(tmpdir(), "install-vale-platform-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    for (const [system, machine] of [
+      ["Darwin", "arm64"],
+      ["Darwin", "x86_64"],
+      ["Linux", "aarch64"],
+    ]) {
+      writeFileSync(
+        join(root, "uname"),
+        `#!/bin/sh\n[ "$1" = -m ] && echo ${machine} || echo ${system}\n`,
+        { mode: 0o755 },
+      );
+      const run = await install(root, "http://127.0.0.1:9/vale.tar.gz", "0", {
+        PATH: [root, process.env.PATH ?? ""].join(delimiter),
+      });
+      assert.equal(run.code, 1, `${system} ${machine}`);
+      assert.match(
+        run.stderr,
+        new RegExp(
+          `unsupported platform ${system} ${machine}, install Vale and set VALE_BIN`,
+        ),
+      );
+    }
   },
 );

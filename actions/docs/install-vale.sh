@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 version=3.26.0
-case "$(uname -s)" in
+system=$(uname -s)
+machine=$(uname -m)
+case "$system/$machine" in
   MINGW* | MSYS* | CYGWIN*)
     asset=Windows_64-bit.zip
     default_sha256=c42f4b413aa29b6b36fa4e3ac0c18322588a54ac860db4c84b8255997f7d1ec2
     binary=vale.exe
     ;;
-  *)
+  Linux/x86_64)
     asset=Linux_64-bit.tar.gz
     default_sha256=22aa69a556558e4a9dfc63c17030777383d8d3c48dcdfad655fa98e839d666ed
     binary=vale
+    ;;
+  *)
+    echo "::error title=Vale install failed::unsupported platform $system $machine, install Vale and set VALE_BIN" >&2
+    exit 1
     ;;
 esac
 url=${VALE_DOWNLOAD_URL:-https://github.com/errata-ai/vale/releases/download/v${version}/vale_${version}_${asset}}
