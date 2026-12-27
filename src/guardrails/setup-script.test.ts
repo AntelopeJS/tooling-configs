@@ -40,8 +40,24 @@ const WINDOWS = process.platform === "win32";
 /** Where the script finds `tr`, `mkdir`, `ln` and `env`: on Windows, Git Bash's own `usr/bin`, which also holds its `bash.exe`. */
 const SYSTEM_BIN = WINDOWS ? [dirname(onPath("tr"))] : ["/usr/bin", "/bin"];
 
-/** Runs `.agents/setup` in a repository whose `.agents/setup.local` is `local` with `mode`, with only {@link TOOLS} and the system tools on `PATH`, by path where its shebang runs, else with Git Bash. */
-function runSetup(t: test.TestContext, local: string, mode: number) {
+/** The Node bin directory of a Node that ships no corepack, as Node 25 and later: its `npm` installs one under `~/.local`. */
+const TOOLS_WITHOUT_COREPACK = {
+  node: NODE,
+  npm: `#!/usr/bin/env bash
+echo "$*" >> "$HOME/npm.log"
+cp "$HOME/corepack-package" "$HOME/.local/bin/corepack"
+chmod +x "$HOME/.local/bin/corepack"
+`,
+  npx: "#!/usr/bin/env bash\necho npx\n",
+};
+
+/** Runs `.agents/setup` in a repository whose `.agents/setup.local` is `local` with `mode`, with only `tools` and the system tools on `PATH`, by path where its shebang runs, else with Git Bash. */
+function runSetup(
+  t: test.TestContext,
+  local: string,
+  mode: number,
+  tools: Readonly<Record<string, string>> = TOOLS,
+) {
   const root = mkdtempSync(join(tmpdir(), "antelope-setup-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const repo = join(root, "repo");
@@ -53,11 +69,11 @@ function runSetup(t: test.TestContext, local: string, mode: number) {
   chmodSync(join(repo, ".agents/setup.local"), mode);
   put(repo, ".nvmrc", "24\n");
   put(repo, "package.json", '{ "packageManager": "pnpm@10.0.0" }\n');
-  for (const [name, body] of Object.entries(TOOLS)) {
+  for (const [name, body] of Object.entries(tools)) {
     put(nodeBin, name, body);
     chmodSync(join(nodeBin, name), 0o755);
   }
-  put(home, ".keep", "");
+  put(home, "corepack-package", COREPACK);
   const env = { HOME: home, PATH: [nodeBin, ...SYSTEM_BIN].join(delimiter) };
   const result = WINDOWS
     ? spawnSync(join(dirname(onPath("tr")), "bash.exe"), [".agents/setup"], {
@@ -103,4 +119,20 @@ test("a .agents/setup.local that is not executable is not run, so a setup that r
 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "shim pnpm install --frozen-lockfile\n");
+});
+
+test("setup on a Node that ships no corepack installs it with npm into ~/.local and then the dependencies, where a setup that links and calls a corepack the Node lacks exits 127", (t) => {
+  const { result, home } = runSetup(
+    t,
+    "echo local setup\n",
+    0o644,
+    TOOLS_WITHOUT_COREPACK,
+  );
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "shim pnpm install --frozen-lockfile\n");
+  assert.match(
+    read(home, "npm.log"),
+    /^install --global --prefix \S*home[/\\]\.local .*corepack@/m,
+  );
 });
