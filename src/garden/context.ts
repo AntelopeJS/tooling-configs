@@ -34,6 +34,7 @@ import {
   branchHistories,
   deletesBranchOnMerge,
   lastChange,
+  renovatingRepos,
   type BranchHistory,
   type RepoRef,
 } from "./graph.ts";
@@ -536,20 +537,15 @@ export class GardenContext {
     return this.packuments.get(name, () => this.api.npm(name));
   }
 
-  /** Names of repositories holding an issue or pull request authored by the Renovate app. */
+  /** Names of repositories holding an issue or pull request authored by the Renovate app, searched one repository at a time. */
   renovateRepos(): Promise<Set<string>> {
-    return this.searches.get("renovate", async () => {
-      const hits = await this.api.pages(
-        `/search/issues?q=${encodeURIComponent(`org:${ORG} author:app/renovate`)}`,
-        "items",
-      );
-      return new Set(
-        hits.map(
-          (hit) =>
-            str(object(hit, "issue"), "repository_url").split("/").pop() ?? "",
-        ),
-      );
-    });
+    return this.searches.get("renovate", async () =>
+      renovatingRepos(
+        this.graphql,
+        ORG,
+        (await this.repos()).map(({ name }) => name),
+      ),
+    );
   }
 
   organizationOwners(): Promise<string[]> {

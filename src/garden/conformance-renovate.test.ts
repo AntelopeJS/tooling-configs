@@ -26,11 +26,7 @@ async function subjects(
     "@antelopejs/tooling-configs",
     fixture("npm-tooling-configs.json"),
   );
-  api.route("/search/issues", {
-    items: [
-      { repository_url: `https://api.github.com/repos/AntelopeJS/${name}` },
-    ],
-  });
+  api.renovating(name);
   api
     .org([{ name }])
     .repo(name, { ...FILES, "pnpm-lock.yaml": LOCK(locked) })
@@ -68,5 +64,22 @@ test("a fresh grouped Renovate PR whose body names @antelopejs/tooling-configs e
   );
   assert.ok(
     (await subjects("mongodb", grouped(null))).includes("tooling-configs"),
+  );
+});
+
+test("each repository is searched for Renovate activity on its own, so one past the 1,000 results of an org-wide search counts, which one org-wide search would miss", async () => {
+  const api = new FakeApi()
+    .org([{ name: "mongodb" }, { name: "redis" }])
+    .renovating("redis")
+    .route("/search/issues", {
+      items: [
+        { repository_url: "https://api.github.com/repos/AntelopeJS/mongodb" },
+      ],
+    });
+  assert.deepEqual([...(await api.context().renovateRepos())], ["redis"]);
+  assert.equal(
+    api.queries.filter(({ operation }) => operation === "GardenRenovate")
+      .length,
+    1,
   );
 });

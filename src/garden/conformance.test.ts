@@ -32,11 +32,7 @@ function world(): FakeApi {
     "@antelopejs/tooling-configs",
     fixture("npm-tooling-configs.json"),
   );
-  api.route("/search/issues", {
-    items: [
-      { repository_url: "https://api.github.com/repos/AntelopeJS/mongodb" },
-    ],
-  });
+  api.renovating("mongodb");
   return api.org([{ name: "mongodb" }]);
 }
 
@@ -130,14 +126,7 @@ test("tooling-configs runs its own CI jobs without a ci-caller finding", async (
     "@antelopejs/tooling-configs",
     fixture("npm-tooling-configs.json"),
   );
-  api.route("/search/issues", {
-    items: [
-      {
-        repository_url:
-          "https://api.github.com/repos/AntelopeJS/tooling-configs",
-      },
-    ],
-  });
+  api.renovating("tooling-configs");
   const inline = conformant(
     api.org([{ name: "tooling-configs" }]),
     "tooling-configs",

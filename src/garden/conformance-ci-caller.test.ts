@@ -14,11 +14,7 @@ async function subjects(name: string): Promise<string[]> {
     "@antelopejs/tooling-configs",
     fixture("npm-tooling-configs.json"),
   );
-  api.route("/search/issues", {
-    items: [
-      { repository_url: `https://api.github.com/repos/AntelopeJS/${name}` },
-    ],
-  });
+  api.renovating(name);
   api
     .org([{ name }])
     .repo(name, {
