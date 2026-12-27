@@ -25,6 +25,11 @@ const JVM_OPTIONS = ["-XX:+UseParallelGC"];
 const TLC_FLAGS = ["-deadlock"];
 const JVM_ENV = ["JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"];
 const CACHE_ENV = "ANTELOPEJS_FORMAL_CACHE";
+/** A comment of a TLC configuration, to the end of its line or between `(*` and `*)`. */
+const COMMENT = /\\\*.*|\(\*[\s\S]*?\*\)/g;
+/** An `INVARIANT` or `INVARIANTS` section with its names, on one line or several, up to the next section. */
+const INVARIANTS =
+  /\bINVARIANTS?\b((?:\s+(?!(?:ACTION_CONSTRAINTS?|ALIAS|CHECK_DEADLOCK|CONSTANTS?|CONSTRAINTS?|INIT|INVARIANTS?|NEXT|POSTCONDITION|SPECIFICATION|SYMMETRY|VIEW)\b)\w+)+)/g;
 const COUNT_MODULE = "AntelopeJSCount";
 const COUNT_MARK = "antelopejs-violating";
 
@@ -129,16 +134,26 @@ function cacheDir(): string {
   return path.join(cacheRoot, "antelopejs-formal");
 }
 
+async function downloadJar(): Promise<Buffer> {
+  try {
+    const response = await fetch(TLC_URL);
+    if (response.ok) return Buffer.from(await response.arrayBuffer());
+    return fail(`download failed: HTTP ${response.status}`);
+  } catch (error) {
+    return fail(
+      `download failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
 async function ensureJar(): Promise<string> {
   const dir = cacheDir();
   const jar = path.join(dir, `tla2tools-${TLC_VERSION}.jar`);
   if (existsSync(jar) && sha256(readFileSync(jar)) === TLC_SHA256) return jar;
   mkdirSync(dir, { recursive: true });
   console.log(`Downloading ${TLC_URL}`);
-  const response = await fetch(TLC_URL);
-  if (!response.ok) fail(`download failed: HTTP ${response.status}`);
   const partial = `${jar}.${process.pid}.part`;
-  writeFileSync(partial, Buffer.from(await response.arrayBuffer()));
+  writeFileSync(partial, await downloadJar());
   const actual = sha256(readFileSync(partial));
   if (actual !== TLC_SHA256) {
     rmSync(partial, { force: true });
@@ -182,16 +197,31 @@ function javaInvocation(jar: string, work: string) {
   };
 }
 
+function readText(file: string): string {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    return fail(
+      `cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
 function readConfig(dir: string, config: string, findings: Findings): Config {
-  const text = readFileSync(path.join(dir, `${config}.cfg`), "utf8");
+  const text = readText(path.join(dir, `${config}.cfg`));
+  const code = text.replaceAll(COMMENT, " ");
+  const property = /\bPROPERT(?:Y|IES)\b/.exec(code)?.[0];
+  if (property)
+    fail(
+      `${config}.cfg names a ${property}; checkSpec checks invariants only, so run TLC on it by hand`,
+    );
   const constants = Array.from(
     text.matchAll(/^\s+(\w+)\s*=\s*(.+?)\s*$/gm),
     ([, name, value]) => `  ${name} = ${value}`,
   );
-  const invariants = Array.from(
-    text.matchAll(/^INVARIANT\s+(\w+)/gm),
-    ([, name]) => name,
-  );
+  const invariants = Array.from(code.matchAll(INVARIANTS), ([, names]) =>
+    names.trim().split(/\s+/),
+  ).flat();
   const bounds = Array.from(
     text.matchAll(/^\s*(?:(?:ACTION_)?CONSTRAINTS?|SYMMETRY|VIEW)\b.*$/gm),
     ([line]) => line.trim(),
@@ -289,6 +319,7 @@ function runTlc(workspace: Workspace, run: TlcRun) {
     output.matchAll(/^State \d+: <(\w+)/gm),
     ([, action]) => action,
   );
+  if (violated && !steps.length) steps.push("Initial");
   const marks = output.match(new RegExp(`^"${COUNT_MARK}"$`, "gm"));
   return { violated, distinct, steps, violating: marks?.length ?? 0 };
 }

@@ -22,4 +22,6 @@ Bounded == n <= Limit
 BelowThree == n < 3
 
 NotTwo == n # 2
+
+Started == n > 0
 ====
