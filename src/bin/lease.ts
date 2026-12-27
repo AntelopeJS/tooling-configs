@@ -14,8 +14,19 @@ function usage(problem: string): Error {
   return new Error(`antelopejs-lease: ${problem}\n${USAGE}`);
 }
 
+/** The result of `parse`, a `parseArgs` call, with its error turned into a {@link usage} error. */
+function parsed<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    throw usage(error instanceof Error ? error.message : String(error));
+  }
+}
+
 async function runVerb(args: string[], command: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { as: { type: "string" } } });
+  const { values } = parsed(() =>
+    parseArgs({ args, options: { as: { type: "string" } } }),
+  );
   if (values.as !== undefined && !isServerRole(values.as))
     throw usage(`--as takes api or web, not ${values.as}`);
   if (command.length === 0) throw usage("run needs a command after --");
@@ -23,10 +34,9 @@ async function runVerb(args: string[], command: string[]): Promise<number> {
 }
 
 async function statusVerb(args: string[]): Promise<number> {
-  const { values } = parseArgs({
-    args,
-    options: { json: { type: "boolean" } },
-  });
+  const { values } = parsed(() =>
+    parseArgs({ args, options: { json: { type: "boolean" } } }),
+  );
   const rows = await status(process.env);
   process.stdout.write(
     values.json ? `${JSON.stringify(rows, null, 2)}\n` : statusTable(rows),
@@ -40,10 +50,12 @@ function ignoreBrokenPipe(error: NodeJS.ErrnoException): void {
 }
 
 async function downVerb(args: string[]): Promise<number> {
-  const { values } = parseArgs({
-    args,
-    options: { force: { type: "boolean" }, stop: { type: "boolean" } },
-  });
+  const { values } = parsed(() =>
+    parseArgs({
+      args,
+      options: { force: { type: "boolean" }, stop: { type: "boolean" } },
+    }),
+  );
   if (values.stop === true) process.stdout.on("error", ignoreBrokenPipe);
   await down(process.env, {
     force: values.force === true,
@@ -56,7 +68,9 @@ async function downVerb(args: string[]): Promise<number> {
 }
 
 async function gcVerb(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { idle: { type: "string" } } });
+  const { values } = parsed(() =>
+    parseArgs({ args, options: { idle: { type: "string" } } }),
+  );
   const days =
     values.idle === undefined ? DEFAULT_IDLE_DAYS : Number(values.idle);
   if (!Number.isFinite(days) || days < MIN_IDLE_DAYS)
