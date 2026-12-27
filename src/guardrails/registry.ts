@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+
 import {
   isObject,
   isString,
@@ -9,6 +11,7 @@ import {
   stringValues,
 } from "../garden/json.ts";
 import { tagVersion } from "../garden/npm.ts";
+import { shimInvocation } from "./run-command.ts";
 
 const DEFAULT_REGISTRY = "https://registry.npmjs.org/";
 
@@ -25,10 +28,28 @@ const RELEASE_FIELDS = [
   "optionalDependencies",
 ] as const;
 
-/** The registry npm is configured with, ending in `/`. */
+/** What `pnpm config get registry` printed, read once; empty when pnpm is absent or fails. */
+let pnpmRegistry: string | undefined;
+
+function readPnpmRegistry(): string {
+  const pnpm = shimInvocation("pnpm", ["config", "get", "registry"]);
+  const result = spawnSync(pnpm.command, pnpm.args, {
+    encoding: "utf8",
+    shell: pnpm.shell,
+  });
+  const printed = result.status === 0 ? result.stdout.trim() : "";
+  return /^https?:\/\//.test(printed) ? printed : "";
+}
+
+/**
+ * The registry npm is configured with, ending in `/`: `npm_config_registry` from the environment, else the one
+ * `pnpm config get registry` reads from `.npmrc`, since `pnpm exec` sets no variable, else npmjs.
+ */
 export function registry(): string {
   const configured =
-    process.env.npm_config_registry || process.env.NPM_CONFIG_REGISTRY;
+    process.env.npm_config_registry ||
+    process.env.NPM_CONFIG_REGISTRY ||
+    (pnpmRegistry ??= readPnpmRegistry());
   if (!configured) return DEFAULT_REGISTRY;
   return configured.endsWith("/") ? configured : `${configured}/`;
 }
