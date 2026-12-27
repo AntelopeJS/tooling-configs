@@ -17,3 +17,10 @@ test("a tilde, an exact pin, alternatives and wildcards each follow their npm me
   assert.equal(admits("*", "9.9.9"), true);
   assert.equal(admits("workspace:*", "9.9.9"), true);
 });
+
+test("a prerelease, a partial version and a hyphen range follow npm, where a parser that drops the prerelease and reads a partial version as a wildcard admits 0.5.2-next, 2.0.0 for ^1 and 0.9.0 for ~0.4, and refuses 0.4.5 for 0.4.0 - 0.5.0", () => {
+  assert.equal(admits("^0.5.0", "0.5.2-next.926.g1a2b3c4"), false);
+  assert.equal(admits("^1", "2.0.0"), false);
+  assert.equal(admits("~0.4", "0.9.0"), false);
+  assert.equal(admits("0.4.0 - 0.5.0", "0.4.5"), true);
+});
