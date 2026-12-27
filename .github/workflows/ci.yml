@@ -100,13 +100,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
           TOTAL: 8
         run: |
-          files=$(pnpm run --silent ci:shard)
-          mapfile -t list <<< "$files"
-          node --test \
-            --test-reporter=spec --test-reporter-destination=stdout \
-            --test-reporter=./src/ci/file-reporter.ts \
-            --test-reporter-destination="$RUNNER_TEMP/durations.json" \
-            "${list[@]}"
+          pnpm run --silent ci:shard
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
