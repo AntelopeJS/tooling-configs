@@ -55,11 +55,15 @@ const SIZE_EXCLUSIONS = [
   },
 ];
 
+/** The output a git file listing may print: the 1 MiB default fails with ENOBUFS on about 10,000 long paths. */
+const LISTING_BUFFER = 64 * 1024 * 1024;
+
 /** The tracked files named `name`, at the root or in any folder. */
 export function trackedNamed(root: string, name: string): string[] {
   return execFileSync("git", ["ls-files", "-z"], {
     cwd: root,
     encoding: "utf8",
+    maxBuffer: LISTING_BUFFER,
   })
     .split("\0")
     .filter((file) => file === name || file.endsWith(`/${name}`));
@@ -80,7 +84,7 @@ export function gitFiles(root: string): string[] {
       execFileSync(
         "git",
         ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        { cwd: root, encoding: "utf8" },
+        { cwd: root, encoding: "utf8", maxBuffer: LISTING_BUFFER },
       )
         .split("\0")
         .filter((file) => file !== "" && !inDmsTypes(file)),
@@ -100,11 +104,12 @@ export function changedFiles(root: string): Set<string> {
   const tracked = execFileSync("git", ["diff", "HEAD", "--name-only", "-z"], {
     cwd: root,
     encoding: "utf8",
+    maxBuffer: LISTING_BUFFER,
   });
   const untracked = execFileSync(
     "git",
     ["ls-files", "--others", "--exclude-standard", "-z"],
-    { cwd: root, encoding: "utf8" },
+    { cwd: root, encoding: "utf8", maxBuffer: LISTING_BUFFER },
   );
   return new Set(`${tracked}${untracked}`.split("\0").filter(Boolean));
 }
