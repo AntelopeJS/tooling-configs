@@ -400,7 +400,7 @@ ${packages.map((release) => releaseJob(release, several ? (siblings.get(release.
  * dispatches release.yml only, reaches each package, and npm trusted publishing sees one calling workflow file. Each
  * other workflow file that held a release caller is removed. Inputs the shared workflows no longer take (`channel`,
  * `services-compose-file`) and jobs besides the callers, such as a metadata `validate` job, are dropped and named in
- * a note. A repository with no release caller publishes nothing, and nothing is written.
+ * a note. A release.yml of the repository's own, with no release caller, is an error. A repository with no release caller publishes nothing, and nothing is written.
  */
 export function releaseArtifacts(root: string): PlannedArtifact[] {
   const found = releaseCallers(root);
@@ -411,6 +411,14 @@ export function releaseArtifacts(root: string): PlannedArtifact[] {
       message,
     }));
   if (!found.packages.length) return [];
+  if (!found.files.has(RELEASE_PATH) && existsSync(join(root, RELEASE_PATH)))
+    return [
+      {
+        kind: "error",
+        path: RELEASE_PATH,
+        message: `${RELEASE_PATH} holds no release caller, and sync moves the release caller of ${[...found.files.keys()].join(" and ")} into that file, the only workflow the release train dispatches. Rename ${RELEASE_PATH}, then rerun antelopejs-sync.`,
+      },
+    ];
   const siblings = siblingsOf(root, found.packages);
   const cycle = siblingCycle(siblings);
   if (cycle)
