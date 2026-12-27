@@ -117,10 +117,11 @@ function messageFailures(
       .map(({ pattern, use }) => `matches ${pattern}; write ${use}`);
     const error = messageDefect(message);
     if (error !== undefined) failures.push(error);
+    const shown = message.replaceAll(LITERAL, "");
     if (
       forms !== undefined &&
-      message.includes("|") &&
-      message.split("|").length !== forms
+      shown.includes("|") &&
+      shown.split("|").length !== forms
     )
       failures.push(`is a plural without ${forms} forms`);
     return failures.map((failure) => `${locale}: "${key}" ${failure}`);

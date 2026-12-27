@@ -233,6 +233,17 @@ test("notKeys leaves out a string of the front end that is no key", (t) => {
   assert.equal(check(t, files, "{ notKeys: /^mail\\.read$/ }"), "");
 });
 
+test("a pipe shown as a literal is no plural, where a check that splits the message on every pipe counts two forms", (t) => {
+  assert.equal(
+    check(
+      t,
+      titles("A {'|'} B", "A {'|'} B"),
+      '{ pluralForms: { "fr-FR": 3 } }',
+    ),
+    "",
+  );
+});
+
 test("required keys given as an iterator are checked in every locale, where a check that iterates them once per locale reads them for the first locale only", (t) => {
   const failures = check(
     t,
