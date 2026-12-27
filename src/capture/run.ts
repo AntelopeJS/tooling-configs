@@ -27,6 +27,7 @@ import { type CaptureScene, parseScenes, selectScenes } from "./scenes.ts";
 const DEMO_URL = "https://github.com/AntelopeJS/template-dms-demo.git";
 const DEMO_PORT = 3101;
 const READY_TIMEOUT_MS = 15 * 60 * 1000;
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 const STOP = { graceMs: 30_000, killWaitMs: 10_000 };
 const READ_SCENES =
   "import(process.argv[1]).then((module) => process.stdout.write(JSON.stringify(module.default ?? module.scenes)))";
@@ -44,9 +45,17 @@ function loadScenes(root: string): CaptureScene[] {
 }
 
 function run(command: string, args: string[], cwd: string): void {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8" });
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: MAX_OUTPUT_BYTES,
+  });
   if (result.status === 0) return;
-  const output = `${result.stdout}${result.stderr}`.trim().split("\n");
+  const output = [result.error?.message, result.stdout, result.stderr]
+    .filter(Boolean)
+    .join("")
+    .trim()
+    .split("\n");
   throw new Error(
     `${command} ${args.join(" ")} failed in ${cwd}\n${output.slice(-20).join("\n")}`,
   );
