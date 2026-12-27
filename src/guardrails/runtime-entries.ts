@@ -2,6 +2,7 @@ import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 
 import { fillStars } from "./added-entries.ts";
+import { hiddenSubpath } from "./published-entries.ts";
 import {
   isExportPath,
   isTestSource,
@@ -115,15 +116,19 @@ export function builtEntries(
       const modules = found.filter((file) => JS_MODULE.test(file));
       const matches = modules.filter((file) => !isTestSource(output, file));
       if (matches.length < modules.length) skipped.push(target);
-      return matches.sort().map((file) => {
+      return matches.sort().flatMap((file) => {
         const capture = (pattern.exec(file)?.[1] ?? relative(directory, file))
           .split(sep)
           .join("/");
-        return {
-          entry: entry.replaceAll("*", capture),
-          file,
-          subpath: fillStars(subpath, [capture]),
-        };
+        const published = fillStars(subpath, [capture]);
+        if (
+          entry.startsWith("exports/") &&
+          hiddenSubpath(manifest.exports, published)
+        )
+          return [];
+        return [
+          { entry: entry.replaceAll("*", capture), file, subpath: published },
+        ];
       });
     });
   return { entries, skipped };

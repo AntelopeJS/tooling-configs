@@ -59,6 +59,38 @@ function subpaths(exports: ExportTarget): [string, ExportTarget][] {
     : [[".", exports]];
 }
 
+/** The `*` key Node prefers of two that match a subpath: the longer prefix, then the longer key. */
+function preferred(a: string, b: string): string {
+  const [baseA, baseB] = [a.indexOf("*"), b.indexOf("*")];
+  if (baseA !== baseB) return baseA > baseB ? a : b;
+  return a.length >= b.length ? a : b;
+}
+
+/** Whether Node resolves the `./<subpath>` of a package (`.` for its root) to `null`: the exact key of `exports` for it, else the `*` key with the longest prefix that matches it, maps to `null`. */
+export function hiddenSubpath(
+  exports: ExportTarget | undefined,
+  subpath: string,
+): boolean {
+  if (exports === undefined) return false;
+  const wanted = subpath === "." ? "." : `./${subpath}`;
+  const keys = new Map(subpaths(exports));
+  if (keys.has(wanted) && !wanted.includes("*"))
+    return keys.get(wanted) === null;
+  let selected: string | undefined;
+  for (const key of keys.keys()) {
+    const [base = "", trailer, ...more] = key.split("*");
+    if (trailer === undefined || more.length > 0) continue;
+    if (
+      wanted !== base &&
+      wanted.startsWith(base) &&
+      wanted.endsWith(trailer) &&
+      wanted.length >= key.length
+    )
+      selected = selected === undefined ? key : preferred(selected, key);
+  }
+  return selected !== undefined && keys.get(selected) === null;
+}
+
 function patternMatcher(pattern: string): RegExp {
   const [before = "", after = ""] = pattern.split("*");
   const escape = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
