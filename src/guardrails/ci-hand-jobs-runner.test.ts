@@ -390,3 +390,11 @@ test("a chain of variables with no literal maps by its variables only when every
   ])
     assert.equal(runsOnFor(value), undefined, value);
 });
+
+test("a Windows Arm label maps to no runner, so an osOf that checks Windows before Arm moves it to an x64 Windows runner", () => {
+  for (const label of [
+    "windows-11-arm",
+    "${{ vars.RUNNER_X || 'windows-11-arm' }}",
+  ])
+    assert.equal(runsOnFor(label), undefined, label);
+});

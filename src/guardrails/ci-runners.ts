@@ -54,8 +54,8 @@ export const SIMPLE_TERNARY = new RegExp(
 );
 
 function osOf(label: string): Os | undefined {
-  if (/windows/i.test(label)) return "windows";
-  return /macos|arm/i.test(label) ? undefined : "linux";
+  if (/macos|arm/i.test(label)) return undefined;
+  return /windows/i.test(label) ? "windows" : "linux";
 }
 
 /** The OS of a matrix label, read only from a name that says it: a Windows, or an Ubuntu or Linux one that is not Arm. */
