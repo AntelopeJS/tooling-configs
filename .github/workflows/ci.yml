@@ -172,7 +172,7 @@ jobs:
       - uses: ./actions/docs
 
   verdict:
-    needs: [verify, test, docs]
+    needs: [verify, test, checks, legacy-checks, docs]
     if: ${{ !cancelled() }}
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     timeout-minutes: 5
