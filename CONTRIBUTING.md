@@ -6,8 +6,8 @@ Thank you for helping improve AntelopeJS.
 
 - Search existing issues and discussions before opening a new one.
 - Use an issue to discuss substantial features or behavior changes first.
-- Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
-- Follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+- Report vulnerabilities privately as described in [SECURITY.md](https://github.com/AntelopeJS/.github/blob/main/SECURITY.md).
+- Follow our [Code of Conduct](https://github.com/AntelopeJS/.github/blob/main/CODE_OF_CONDUCT.md).
 
 ## Development
 
@@ -47,9 +47,12 @@ the default branch.
 
 ## Releases
 
-Maintainers publish from GitHub Actions. Stable releases (`latest`) come from
-the default branch, and so do prereleases (`next` dist-tag), which publish on
-each push to it after the merge queue passes.
+Maintainers publish from GitHub Actions with `.github/workflows/release.yml`.
+The release train dispatches it to publish a stable release (`latest`) from the
+default branch. A maintainer dispatches it with `preview: true` to publish a
+prerelease under the `next` dist-tag from the default branch or a `work/*`
+branch. A pull request with the `preview` label publishes a `pr-<n>` preview
+each time it is labeled, pushed to or reopened.
 See the organization-wide
 [release channels](https://github.com/AntelopeJS/.github/blob/main/CONTRIBUTING.md#release-channels)
 guide for the full workflow.

@@ -42,7 +42,8 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 ## Services
 
 - MongoDB, only for `src/lease/mongo.test.ts` and the tests that start a lease. The test finds `mongod` on `PATH`, in `MONGOMS_SYSTEM_BINARY` or in `~/.cache/mongodb-binaries`, and skips with that message when none is there. To get one: `node --input-type=module -e 'import { MongoBinary } from "mongodb-memory-server"; console.log(await MongoBinary.getPath())'`, then `MONGOMS_SYSTEM_BINARY=<that path>`. Each test starts and stops its own `mongod`.
-- Vale, only for `actions/docs/vale.test.mjs` and `standard.test.mjs`: `VALE_BIN=$(actions/docs/install-vale.sh "$TMPDIR/vale")`.
+- Vale, only for `actions/docs/vale.test.mjs` and `standard.test.mjs`: `VALE_BIN=$(actions/docs/install-vale.sh "${TMPDIR:-/tmp}/vale")`.
+- Java, only for `src/formal/tlc.test.ts`: a JRE on `PATH` (or `JAVA` set to one), or else a running Docker, which runs the `eclipse-temurin:21-jre` image. `.agents/setup.local` installs a JRE.
 - No other test needs a service.
 
 ## Left to CI

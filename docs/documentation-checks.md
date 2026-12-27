@@ -358,7 +358,7 @@ website route mounts, redirects, component navigation, renderer-specific anchors
 and unresolved reference-like text still need website checks and author review.
 Keep a blank line around Markdown inside HTML containers, as in CommonMark.
 
-All content checks run locally. The action downloads four locked public npm
+All content checks run locally. The action downloads its locked public npm
 dependencies with lifecycle scripts and auditing disabled; it sends no consumer
 documents, source, or diagnostics to an external checking service. It works with
 public or private checkouts and needs no extra token. Use ordinary `pull_request`
