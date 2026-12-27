@@ -167,3 +167,18 @@ test("the antelope-web scheduled build is a Finding only after 24 hours red, and
     "skipped",
   );
 });
+
+test("every scheduled antelope-web workflow is judged, so a red one sorted after a green one is a Finding, which a check that stops at the first scheduled workflow misses", async () => {
+  const scheduled = "on:\n  schedule:\n    - cron: '0 3 * * *'\n";
+  const api = web(scheduled, [run(2, "failure", 30)])
+    .repo("antelope-web", {
+      ".github/workflows/audit.yml": scheduled,
+      ".github/workflows/build.yml": scheduled,
+    })
+    .route("/repos/AntelopeJS/antelope-web/actions/workflows/audit.yml/runs", {
+      workflow_runs: [{ ...run(3, "success", 1), event: "schedule" }],
+    });
+  assert.deepEqual(keys(await webBuild.run(api.context())), [
+    "antelope-web|antelope-web-build|.github/workflows/build.yml",
+  ]);
+});
