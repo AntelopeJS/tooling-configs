@@ -73,6 +73,7 @@ test("api-diff leaves compiled test files out of wildcard exports in both halves
         rootDir: "src",
         outDir: "dist",
         types: [],
+        skipDefaultLibCheck: true,
         strict: true,
         noEmit: true,
         declarationMap: true,
