@@ -253,12 +253,16 @@ export function checkLocales(root: string, checks: LocaleChecks): string[] {
         checks.untranslated ?? false,
       ),
     );
+  const required = (checks.required ?? []).map(({ keys, reason }) => ({
+    keys: [...keys],
+    reason,
+  }));
   for (const [locale, catalog] of catalogs) {
     failures.push(...messageFailures(locale, catalog, checks));
     for (const namespace of checks.namespaces ?? [])
       if (!hasStart(catalog, [`${namespace}.`]))
         failures.push(`${locale}: no message under "${namespace}"`);
-    for (const { keys, reason } of checks.required ?? [])
+    for (const { keys, reason } of required)
       for (const key of keys)
         if (!catalog.get(key))
           failures.push(`${locale}: "${key}" has no message: ${reason}`);

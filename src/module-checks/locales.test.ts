@@ -232,3 +232,13 @@ test("notKeys leaves out a string of the front end that is no key", (t) => {
   assert.match(check(t, files), /names "mail\.read"/u);
   assert.equal(check(t, files, "{ notKeys: /^mail\\.read$/ }"), "");
 });
+
+test("required keys given as an iterator are checked in every locale, where a check that iterates them once per locale reads them for the first locale only", (t) => {
+  const failures = check(
+    t,
+    {},
+    '{ required: [{ keys: new Map([["mail.title", 1], ["mail.errors.lost", 1]]).keys(), reason: "the API answers it" }] }',
+  );
+  assert.match(failures, /en-GB: "mail\.errors\.lost" has no message/u);
+  assert.match(failures, /fr-FR: "mail\.errors\.lost" has no message/u);
+});
