@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmdirSync,
   symlinkSync,
   unlinkSync,
@@ -103,6 +104,18 @@ interface DocsSkillsPlan {
   errors: string[];
 }
 
+/** Whether `.claude/skills` is `.agents/skills` under another name, so Claude Code already reads every skill synced there. */
+function sharesSkills(root: string): boolean {
+  const [agents, claude] = SKILL_DIRECTORIES;
+  const [own, linked] = [join(root, agents), join(root, claude)];
+  if (existsSync(own) && existsSync(linked))
+    return realpathSync(own) === realpathSync(linked);
+  return (
+    lstatSync(linked, { throwIfNoEntry: false })?.isSymbolicLink() === true &&
+    linkPointsAt(root, claude, `../${agents}`)
+  );
+}
+
 /** The synced `verify-changes` files to remove once the repository has a `verify-*` skill of its own. */
 function retiredVerifySkill(root: string): DocsSkillAction[] {
   const file = docsSkillPath(VERIFY_SKILL.name);
@@ -116,7 +129,8 @@ function retiredVerifySkill(root: string): DocsSkillAction[] {
 }
 
 /**
- * The changes that bring the synced skills and their Claude links in line with this pack. The full profile also gets
+ * The changes that bring the synced skills and their Claude links in line with this pack. A `.claude/skills` that links to
+ * `.agents/skills` as a whole needs no link per skill. The full profile also gets
  * `verify-changes`, unless the repository has a `verify-*` skill of its own, which retires a synced `verify-changes`.
  */
 export function planDocsSkills(
@@ -130,6 +144,7 @@ export function planDocsSkills(
     if (ownVerifySkills(root).length) actions.push(...retiredVerifySkill(root));
     else skills.push(VERIFY_SKILL);
   }
+  const shared = sharesSkills(root);
   for (const { name, text } of skills) {
     const path = docsSkillPath(name);
     const file = join(root, path);
@@ -139,6 +154,7 @@ export function planDocsSkills(
       );
     else if (!existsSync(file) || readFileSync(file, "utf8") !== text)
       actions.push({ kind: "write", path, content: text });
+    if (shared) continue;
     const link = docsSkillLink(name);
     const target = `../../.agents/skills/${name}`;
     const stat = lstatSync(join(root, link), { throwIfNoEntry: false });

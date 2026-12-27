@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { lstatSync, readlinkSync, realpathSync, rmSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { isAbsolute, join } from "node:path";
 import test from "node:test";
 
@@ -200,3 +207,22 @@ test("a verify-* skill added after sync retires verify-changes: --check names it
   assert.equal(read(root, ".agents/skills/verify-api/SKILL.md"), "own\n");
   assert.equal(bin(root, "sync", ["--check"]).status, 0);
 });
+
+for (const own of [true, false])
+  test(`a .claude/skills that links to ${own ? "an existing" : "a missing"} .agents/skills shares every synced skill, where a sync that also links each one unlinks the skill it just wrote`, (t) => {
+    const root = fullRepo(t);
+    if (own) put(root, ".agents/skills/own/SKILL.md", "own\n");
+    mkdirSync(join(root, ".claude"), { recursive: true });
+    symlinkSync("../.agents/skills", join(root, ".claude/skills"));
+    const sync = bin(root, "sync");
+    assert.equal(sync.status, 0, sync.stderr);
+    for (const name of SKILLS) {
+      assert.equal(lstatSync(join(root, skillPath(name))).isFile(), true, name);
+      assert.equal(
+        read(root, `${linkPath(name)}/SKILL.md`),
+        read(root, skillPath(name)),
+      );
+    }
+    const check = bin(root, "sync", ["--check"]);
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+  });
