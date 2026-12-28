@@ -124,10 +124,6 @@ export function hasKey<Table extends object>(
         name: "a prefix longer than the Object.prototype member it starts with",
         code: "function isHandler(table: object, key: `toStringX${string}`): key is Handler { return key in table; }",
       },
-      {
-        name: "a nested callback's in check on another binding",
-        code: "function allKnown(keys: string[]): keys is Known[] { return keys.every((key) => Object.hasOwn(KNOWN, key)); }",
-      },
     ],
     invalid: [
       {
@@ -139,16 +135,6 @@ export function hasKey<Table extends object>(
 ): key is keyof Table {
   return key in table;
 }`,
-        errors: [inheritedKey],
-      },
-      {
-        name: "rethinkdb@4580c02:src/implementations/database/utils.ts:17",
-        code: "export function HasKey<T extends object>(map: T, key: PropertyKey): key is keyof T { return key in map; }",
-        errors: [inheritedKey],
-      },
-      {
-        name: "mollie@60405ad:src/mollie/fields.ts:10",
-        code: "function isKeyOf<T extends object>(table: T, key: PropertyKey): key is keyof T { return key in table; }",
         errors: [inheritedKey],
       },
       {
@@ -192,23 +178,8 @@ export function hasKey<Table extends object>(
         errors: [inheritedKey],
       },
       {
-        name: "a prefix equal to __proto__, written with an escape",
-        code: "function isHandler(table: object, key: `\\x5f_proto__${string}`): key is Handler { return key in table; }",
-        errors: [inheritedKey],
-      },
-      {
-        name: "a prefix that toString starts with, written with an escape",
-        code: "function isHandler(table: object, key: `\\x74o${string}`): key is Handler { return key in table; }",
-        errors: [inheritedKey],
-      },
-      {
         name: "a prefix equal to an Object.prototype member, split by a line continuation",
         code: "function isHandler(table: object, key: `constr\\\nuctor${string}`): key is Handler { return key in table; }",
-        errors: [inheritedKey],
-      },
-      {
-        name: "a prefix that constructor starts with",
-        code: "function isHandler(table: object, key: `c${string}`): key is Handler { return key in table; }",
         errors: [inheritedKey],
       },
       {

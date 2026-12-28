@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bin, linkOxlint, put, read, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, read, testRepo } from "./helpers/test-repo.ts";
 import { type Manifest, parseManifest } from "./package.ts";
 
 function write(root: string, path: string, manifest: Manifest): void {
@@ -14,7 +14,6 @@ function nodeOf(root: string, path: string): string | undefined {
 
 test("sync writes engines.node >=24 in the root and each published member that declares none, >=20, >=22.12.0 or a union reaching below 24, and --check names each until it does; a sync that reads only the root, compares the end of the range, lowers a higher floor or writes a private member fails", (t) => {
   const root = testRepo(t);
-  linkOxlint(root);
   write(root, "package.json", {
     name: "workspace",
     private: true,
@@ -71,7 +70,6 @@ test("sync writes engines.node >=24 in the root and each published member that d
 
 test("one sync raises engines.node, keeps the other engines and states the raised range in the README; a sync that plans the README from the old manifest needs a second run", (t) => {
   const root = testRepo(t);
-  linkOxlint(root);
   put(
     root,
     "package.json",
@@ -92,7 +90,6 @@ test("one sync raises engines.node, keeps the other engines and states the raise
 
 test("the template profile writes engines.node and leaves the template's own .nvmrc, where a sync that skips the profile leaves the floor out and one that manages .nvmrc overwrites 26", (t) => {
   const root = testRepo(t);
-  linkOxlint(root);
   put(root, ".nvmrc", "26\n");
   assert.equal(bin(root, "sync", ["--profile", "template"]).status, 0);
   assert.equal(nodeOf(root, "package.json"), ">=24");

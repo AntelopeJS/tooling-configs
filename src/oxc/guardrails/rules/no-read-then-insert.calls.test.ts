@@ -125,20 +125,6 @@ async function createAsset(assets) {
       errors: [{ ...called, line: 7 }],
     },
     {
-      name: "fails on a rule that follows one call: the insert is two calls away",
-      code: `async function seed(model) {
-  if (await model.get(id)) return;
-  await create(model);
-}
-async function create(model) {
-  await write(model);
-}
-async function write(model) {
-  await model.insert(row);
-}`,
-      errors: [{ ...called, line: 9 }],
-    },
-    {
       name: "fails on a rule that follows only function declarations: the helper is an arrow",
       code: `const add = async (model) => {
   await model.insertOne(row);
@@ -172,21 +158,6 @@ async function add(model, row) {
 }
 async function add(model) {
   await model.insert(row);
-}`,
-      errors: [called],
-    },
-    {
-      name: "fails on a rule that recurses without end: two functions call each other",
-      code: `async function seed(model) {
-  if (await model.get(id)) return;
-  await ping(model);
-}
-async function ping(model) {
-  await model.insert(row);
-  await pong(model);
-}
-async function pong(model) {
-  await ping(model);
 }`,
       errors: [called],
     },

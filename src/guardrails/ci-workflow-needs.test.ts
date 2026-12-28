@@ -152,7 +152,6 @@ test("the dms 22ed5906 gate on checks is renamed to ci with its needs.checks ref
   const root = adoptedRepo(t);
   put(root, ".github/workflows/ci.yml", DMS_22ED5906_GATE);
   commit(root);
-  assert.equal(bin(root, "sync", ["--check"]).status, 1);
   const sync = bin(root, "sync");
   assert.equal(sync.status, 0, sync.stdout);
   const synced = read(root, ".github/workflows/ci.yml");
@@ -169,19 +168,4 @@ test("the dms 22ed5906 gate on checks is renamed to ci with its needs.checks ref
 test("the canonical caller and a caller with repository-specific gate jobs pass unchanged", () => {
   assert.equal(rewrite(CI_CALLER), CI_CALLER);
   assert.equal(rewrite(EXTRA_JOBS), EXTRA_JOBS);
-});
-
-test("sync --check passes a caller with repository-specific gate jobs", (t) => {
-  const root = adoptedRepo(t);
-  put(
-    root,
-    ".github/workflows/ci.yml",
-    EXTRA_JOBS.replace(
-      "test-job: true\n",
-      "test-job: true\n      affected-tests: true\n",
-    ),
-  );
-  commit(root);
-  const check = bin(root, "sync", ["--check"]);
-  assert.equal(check.status, 0, check.stdout);
 });

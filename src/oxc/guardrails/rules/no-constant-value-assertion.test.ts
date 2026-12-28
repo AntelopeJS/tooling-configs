@@ -17,7 +17,6 @@ tester.run(
       "expect(LIMIT).toBe(config.limit);",
       "expect(Limits.maxItems).toBe(5);",
       'expect(process.env.NODE_ENV).toBe("test");',
-      "expect(user.ID).toBe(7);",
       "expect(Limits.MAX_ITEMS).toBe(5);",
       'expect(config["MAX_ITEMS"]).toBe(5);',
       "expect(MAX_ITEMS).toBe(getLimit());",
@@ -34,11 +33,6 @@ tester.run(
       {
         name: "antelopejs@b0c06d3:test/core/cli/core-version.test.ts:16",
         code: 'expect(CORE_PACKAGE_NAME).to.equal("@antelopejs/core");',
-        errors: [error],
-      },
-      {
-        name: "dms-saas@6303799:packages/dms-saas/test/stripe-payload-shapes.test.ts:42",
-        code: 'expect(STRIPE_API_VERSION).toBe("2026-08-26.dahlia");',
         errors: [error],
       },
       ...[

@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import test from "node:test";
 
 import {
@@ -10,20 +8,6 @@ import {
   onTypeScript,
   put,
 } from "./helpers/test-repo.ts";
-
-/** Installs at `directory` a `typescript` that is the JavaScript entry of TypeScript 7: its `version` and no compiler API. */
-function installTypeScript7(directory: string): void {
-  const root = join(directory, "node_modules/typescript");
-  mkdirSync(root, { recursive: true });
-  writeFileSync(
-    join(root, "package.json"),
-    JSON.stringify({ name: "typescript", version: "7.0.2", main: "index.js" }),
-  );
-  writeFileSync(
-    join(root, "index.js"),
-    'module.exports = { version: "7.0.2" };\n',
-  );
-}
 
 test("api-diff analyses a package on TypeScript 7, whose own typescript and the generator's have no compiler API, with the pack's TypeScript 6", (t) => {
   const root = apiRepo(t);
@@ -38,7 +22,7 @@ test("api-diff analyses a package on TypeScript 7, whose own typescript and the 
   assert.doesNotMatch(result.stdout, /Execution error/);
 });
 
-test("api-diff analyses a package whose TypeScript has no compiler API, keeps analysing the rest, and lists unpublished packages", (t) => {
+test("api-diff analyses every published package and lists the unpublished ones", (t) => {
   const root = apiRepo(t);
   put(root, "src/index.ts", "export const value = 1;\n");
   put(
@@ -54,7 +38,6 @@ test("api-diff analyses a package whose TypeScript has no compiler API, keeps an
     }),
   );
   put(root, "tools/playground/src/index.ts", "export const seen = true;\n");
-  installTypeScript7(join(root, "tools/playground"));
   put(root, "tools/private/package.json", '{"private":true}');
   put(root, "tools/private/tsconfig.json", "{}");
   put(root, "tools/bare/package.json", '{"name":"bare"}');

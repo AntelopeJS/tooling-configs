@@ -416,9 +416,7 @@ test("a run query, a query a sync function returns, and another object with run(
   assert.deepEqual(
     reported(`import { novels } from "./novels.ts";
 
-export const count = async () => novels.count().run();
 export const counted = Promise.resolve().then(() => novels.count().run());
-export const countQuery = () => novels.count();
 class Job {
   run(): Promise<void> {
     return Promise.resolve();

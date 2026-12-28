@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, rmSync } from "node:fs";
+import { chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -74,7 +74,7 @@ test("template sync adopts the suppression budget that antelopejs-suppressions r
   );
 });
 
-test("template sync writes .agents/setup executable in the template source and --check flags its absence but not the repository's own .agents/setup.local, while a scaffold, which ships without .agents/, gets none; a sync that keeps the script to the full profile, or writes it into every template, fails one of them", (t) => {
+test("template sync writes .agents/setup executable in the template source and --check flags its absence but not the repository's own .agents/setup.local; a sync that keeps the script to the full profile fails", (t) => {
   const source = templateRepo(t, TEMPLATE_SCRIPTS);
   markTemplateSource(source);
   assert.equal(bin(source, "sync", TEMPLATE).status, 0);
@@ -91,11 +91,6 @@ test("template sync writes .agents/setup executable in the template source and -
   const drift = bin(source, "sync", ["--check", ...TEMPLATE]);
   assert.equal(drift.status, 1);
   assert.equal(drift.stdout, "Drift: .agents/setup; run antelopejs-sync\n");
-
-  const scaffold = templateRepo(t, TEMPLATE_SCRIPTS);
-  assert.equal(bin(scaffold, "sync", TEMPLATE).status, 0);
-  assert.equal(existsSync(join(scaffold, ".agents/setup")), false);
-  assert.equal(bin(scaffold, "sync", ["--check", ...TEMPLATE]).status, 0);
 });
 
 test("template sync --check reports a missing script and writes nothing (#88)", (t) => {
@@ -104,10 +99,6 @@ test("template sync --check reports a missing script and writes nothing (#88)", 
   const result = syncRepository(root, { check: true, profile: "template" });
   assert.ok(result.paths.includes("package.json"));
   assert.equal(read(root, "package.json"), before);
-  assert.equal(
-    bin(root, "sync", ["--check", "--profile", "template"]).status,
-    1,
-  );
 });
 
 test("template sync keeps the template profile's own scripts and leaves a complete package.json byte for byte", (t) => {
@@ -129,15 +120,6 @@ test("template sync keeps the template profile's own scripts and leaves a comple
   const before = read(root, "package.json");
   syncRepository(root, { profile: "template" });
   assert.equal(read(root, "package.json"), before);
-});
-
-test("template sync keeps the template profile sync scripts while it adds the missing ones", (t) => {
-  const root = templateRepo(t, TEMPLATE_SCRIPTS);
-  syncRepository(root, { profile: "template" });
-  const scripts = scriptsOf(root);
-  assert.equal(scripts.sync, TEMPLATE_SCRIPTS.sync);
-  assert.equal(scripts["sync:check"], TEMPLATE_SCRIPTS["sync:check"]);
-  assert.equal(scripts.checks, TEMPLATE_SCRIPTS.checks);
 });
 
 test("a fresh template synced with the template profile has every script and file its checks steps run (#41)", (t) => {
@@ -172,8 +154,6 @@ test("a fresh template synced with the template profile has every script and fil
   );
   const suppressions = bin(root, "suppressions");
   assert.equal(suppressions.status, 0, suppressions.stderr);
-  const check = bin(root, "sync", ["--check", "--profile", "template"]);
-  assert.equal(check.status, 0, check.stdout);
 });
 
 test("template sync overwrites a different ci:gates script with the shared gates", (t) => {

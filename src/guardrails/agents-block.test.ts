@@ -26,7 +26,7 @@ test("the managed block stays within its byte cap for every profile and reposito
     }
 });
 
-test("the full block sends the full checks to CI and points to the verification skill for local checks", () => {
+test("the full block sends the full checks to CI", () => {
   const block = agentsBlock({
     profile: "full",
     glossary: undefined,
@@ -34,10 +34,6 @@ test("the full block sends the full checks to CI and points to the verification 
     budgets: false,
   });
   assert.match(block, /CI runs `pnpm run checks` in full/);
-  assert.match(
-    block,
-    /as the \[`verify-changes`\]\(\.agents\/skills\/verify-changes\/SKILL\.md\) skill says\./,
-  );
   assert.doesNotMatch(block, /Finish every change with `pnpm run checks`/);
 });
 

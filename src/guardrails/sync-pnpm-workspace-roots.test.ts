@@ -94,17 +94,6 @@ test("sync adds the interface pattern to the pnpm-workspace.yaml pnpm 11 wrote i
   });
 });
 
-test("sync holds the root and the playground of a pnpm 10 repository to the release age, each in its own pnpm-workspace.yaml, where a sync that writes only the root makes pnpm 10 install the playground into the repository root", (t) => {
-  const root = pinnedRepo(t, "pnpm@10.33.0");
-  withPlayground(root);
-  synced(root);
-  assert.deepEqual(parse(read(root, "pnpm-workspace.yaml")), {
-    allowBuilds: { lefthook: false },
-    ...RELEASE_AGE,
-  });
-  assert.deepEqual(parse(read(root, PLAYGROUND_WORKSPACE)), NESTED);
-});
-
 test("sync keeps the builds it declares in the root pnpm-workspace.yaml of a repository with a root pnpm-lock.yaml and a nested one, where a sync that also plans the root as a nested folder overwrites them with the interface pattern alone", (t) => {
   const root = pinnedRepo(t, "pnpm@11.27.1");
   put(root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n");

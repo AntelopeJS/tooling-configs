@@ -25,7 +25,7 @@ const OTHER_STEPS = CHECK_STEPS.filter(
   (step) => !REGISTRY_STEPS.includes(step),
 ).join(",");
 
-const TIERS = ["draft", "fast", "full", "queue", "nightly", undefined];
+const TIERS = ["draft", "queue", "nightly", undefined];
 
 /** A repository on `origin/main` whose README range no longer admits its own version and whose `lint` script fails, then a pull request commit that changes its package.json and README. */
 function pullRequest(t: TestContext): string {

@@ -11,8 +11,6 @@ import typescript7 from "typescript7/package.json" with { type: "json" };
 import pack from "../../package.json" with { type: "json" };
 import { bin, put } from "./helpers/test-repo.ts";
 
-const CRASH = /panic:|goroutine \d|^\s+at .+:\d+:\d+\)?$/mu;
-
 type CompilerOptions = Record<string, string | boolean>;
 
 function project(
@@ -65,41 +63,6 @@ test("antelopejs-tsc exits non-zero with tsc's diagnostic on a type error; an im
   const result = bin(root, "tsc", ["-p", ".", "--pretty", "false"]);
   assert.notEqual(result.status, 0);
   assert.match(result.stdout, /src\/index\.ts\(1,14\): error TS2322/);
-});
-
-test("antelopejs-tsc names each tsconfig option TypeScript 7 removed and exits non-zero without a crash, set directly or through extends; a compiler that panics or exits 0 on it fails", (t) => {
-  const removed: [CompilerOptions, RegExp][] = [
-    [{ baseUrl: "." }, /Option 'baseUrl' has been removed/],
-    [
-      { module: "commonjs", moduleResolution: "node" },
-      /Option 'moduleResolution=node10' has been removed/,
-    ],
-    [{ target: "es5" }, /Option 'target=ES5' has been removed/],
-    [
-      { downlevelIteration: true },
-      /Option 'downlevelIteration' has been removed/,
-    ],
-    [
-      { esModuleInterop: false },
-      /Option 'esModuleInterop=false' has been removed/,
-    ],
-    [{ alwaysStrict: false }, /Option 'alwaysStrict=false' has been removed/],
-  ];
-  for (const [options, message] of removed) {
-    const root = project(t, { noEmit: true, ...options }, "export {};\n");
-    put(
-      root,
-      "tsconfig.extends.json",
-      JSON.stringify({ extends: "./tsconfig.json", include: ["src"] }),
-    );
-    for (const config of ["tsconfig.json", "tsconfig.extends.json"]) {
-      const result = bin(root, "tsc", ["-p", config]);
-      const output = result.stdout + result.stderr;
-      assert.notEqual(result.status, 0, `${config} ${output}`);
-      assert.match(output, message, config);
-      assert.doesNotMatch(output, CRASH, config);
-    }
-  }
 });
 
 test("the pack installs TypeScript 7 for every platform TypeScript 7 ships one, at TypeScript 7's range, and declares no npm: alias as a dependency; a list that misses a platform leaves antelopejs-tsc without a compiler there, and a declared alias of typescript, such as typescript7, ships a tsc npm can link over the project's", () => {

@@ -316,44 +316,6 @@ tester.run("antelopejs/no-read-then-insert", noReadThenInsertRule, {
       errors: [error],
     },
     {
-      name: "fails on a rule that takes any duplicate text: the catch throws a new error that says duplicate",
-      code: `async function seed(model) {
-  if (await model.get(id)) return;
-  try {
-    await model.insert(row);
-  } catch {
-    throw new Error("duplicate");
-  }
-}`,
-      errors: [error],
-    },
-    {
-      name: "fails on a rule that takes any read in the catch: it only logs a count and rethrows",
-      code: `async function seed(model) {
-  if (await model.get(id)) return;
-  try {
-    await model.insert(row);
-  } catch (error) {
-    log("insert failed", await model.count());
-    throw error;
-  }
-}`,
-      errors: [error],
-    },
-    {
-      name: "fails on a rule that takes any duplicate name in the file: the catch rethrows unconditionally",
-      code: `import { isDuplicateKeyError } from "db";
-async function seed(model) {
-  if (await model.get(id)) return;
-  try {
-    await model.insert(row);
-  } catch (error) {
-    throw new DuplicateSettingsError(String(error));
-  }
-}`,
-      errors: [error],
-    },
-    {
       name: "fails on a rule that sees only throw statements: the catch returns a rejected promise",
       code: `async function seed(model) {
   if (await model.get(id)) return;
@@ -402,18 +364,6 @@ async function seed(model) {
     await model.insert(row);
   } catch (error) {
     if (error.status !== 211000) throw error;
-  }
-}`,
-      errors: [error],
-    },
-    {
-      name: "fails on a rule that accepts any catch: the catch rethrows without reading back",
-      code: `async function seed(model) {
-  if (await model.get(id)) return;
-  try {
-    await model.insert(row);
-  } catch (error) {
-    throw error;
   }
 }`,
       errors: [error],

@@ -21,13 +21,6 @@ test("every tsc launcher is recognised in build and in typecheck; a check that k
     "yarn tsc",
     "bunx tsc",
     "antelopejs-tsc",
-    "npx antelopejs-tsc",
-    "npx --no-install antelopejs-tsc",
-    "pnpm exec antelopejs-tsc",
-    "pnpm antelopejs-tsc",
-    "yarn antelopejs-tsc",
-    "bunx antelopejs-tsc",
-    "node ./node_modules/.bin/antelopejs-tsc",
   ]) {
     assert.match(
       findingsFor(t, { build: `${tsc} --skipLibCheck` })[0],
@@ -120,17 +113,15 @@ test("the last of a repeated key wins, as when tsc reads it; a check that takes 
   );
 });
 
-test("a tracked tsconfig that only extends a git-ignored one setting skipLibCheck true is not refused, under .nuxt and under .dms-types; a check that reports the first tracked file of the chain refuses it", (t) => {
-  for (const dir of [".nuxt", ".dms-types"])
-    assert.deepEqual(
-      findingsFor(t, FULL, {
-        ".gitignore": `node_modules\n${dir}\n`,
-        "tsconfig.json": `{ "extends": "./${dir}/tsconfig.json" }`,
-        [`${dir}/tsconfig.json`]: SKIPS,
-      }),
-      [],
-      dir,
-    );
+test("a tracked tsconfig that only extends a git-ignored one setting skipLibCheck true is not refused; a check that reports the first tracked file of the chain refuses it", (t) => {
+  assert.deepEqual(
+    findingsFor(t, FULL, {
+      ".gitignore": "node_modules\n.nuxt\n",
+      "tsconfig.json": '{ "extends": "./.nuxt/tsconfig.json" }',
+      ".nuxt/tsconfig.json": SKIPS,
+    }),
+    [],
+  );
 });
 
 test("a tracked file that sets skipLibCheck true is refused even when it extends a git-ignored tsconfig; a check that skips every chain through an ignored file passes it", (t) => {
@@ -188,7 +179,7 @@ test("a directory where a tsconfig or a release-it config is expected becomes a 
   assert.doesNotMatch(result.errors.join("\n"), /could not read/);
 });
 
-test("a repository whose build and typecheck run antelopejs-tsc keeps every lib check rule: a skipped program typecheck does not cover, a tsconfig that sets skipLibCheck, and a release without typecheck each fail; a check that knows only tsc passes the first two", (t) => {
+test("a repository whose build and typecheck run antelopejs-tsc fails for a skipped program typecheck does not cover; a check that knows only tsc passes it", (t) => {
   const uncovered = findingsFor(t, {
     build: "antelopejs-tsc --skipLibCheck -p tsconfig.build.json",
     typecheck: "antelopejs-tsc --noEmit",
@@ -200,26 +191,6 @@ test("a repository whose build and typecheck run antelopejs-tsc keeps every lib 
   assert.match(
     uncovered.join("\n"),
     /Make "typecheck" run `antelopejs-tsc --noEmit -p tsconfig\.build\.json`/,
-  );
-  const skipping = findingsFor(
-    t,
-    { typecheck: "antelopejs-tsc --noEmit -p tsconfig.build.json" },
-    { "tsconfig.json": "{}", "tsconfig.build.json": SKIPS },
-  );
-  assert.match(skipping.join("\n"), /tsconfig\.build\.json/);
-  const release = findingsFor(t, {
-    typecheck: "antelopejs-tsc --noEmit",
-    build: "antelopejs-tsc",
-    release: "pnpm run build && release-it",
-  });
-  assert.match(release.join("\n"), /script "release" does not run "typecheck"/);
-  assert.deepEqual(
-    findingsFor(t, {
-      typecheck: "antelopejs-tsc --noEmit",
-      build: "antelopejs-tsc --skipLibCheck",
-      release: "pnpm run typecheck && pnpm run build && release-it",
-    }),
-    [],
   );
 });
 

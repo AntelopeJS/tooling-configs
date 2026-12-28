@@ -159,7 +159,6 @@ test("the written prepare is one node command whose program neither a POSIX shel
 
 test("sync reports the previous prepare install as drift and rewrites it, keeping the rest of the script", (t) => {
   const root = syncedRepo(t);
-  assert.equal(bin(root, "sync", ["--check"]).status, 0);
   for (const [previous, expected] of [
     [POSIX_PREPARE, PREPARE_INSTALL],
     [

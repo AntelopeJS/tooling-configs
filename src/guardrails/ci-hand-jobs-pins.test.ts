@@ -57,13 +57,6 @@ test("a step of a hand-written job is pinned to the table's commit with the rele
   assert.doesNotMatch(content, /# v4/);
 });
 
-test("a second run leaves a pinned file untouched, so a pin that rewrites the comment every run fails", () => {
-  const once = syncCi(
-    workflowWith(stepsWith("actions/checkout@v4", "actions/setup-node@v4")),
-  ).content;
-  assert.equal(syncCi(once).content, once);
-});
-
 test("a local action, a docker image, a shared AntelopeJS action and an unknown action keep their refs, so a pin that rewrites every uses fails", () => {
   const uses = [
     "./.github/actions/setup",

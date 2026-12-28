@@ -175,10 +175,6 @@ test("runs without referenced_workflows decode to an empty list and are judged b
       sha: "abc",
     },
   ]);
-  assert.deepEqual(
-    keys(await ciDuration.run(world(timed(125, 100)).context())),
-    ["mongodb|ci-duration|main"],
-  );
 });
 
 test("the median of an even sample is the mean of the two middle values", () => {

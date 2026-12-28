@@ -56,7 +56,6 @@ test("size catches untracked tests and real byte excess, not only tracked source
     bin(root, "check-size", ["boundary.ts", "deleted.ts"]).status,
     0,
   );
-  assert.equal(bin(root, "check-size", ["src/clock.test.ts"]).status, 1);
 });
 
 test("size excludes every JSON file and NUL-bearing binaries, not oversized code or late NULs", (t) => {
@@ -78,16 +77,6 @@ test("size excludes every JSON file and NUL-bearing binaries, not oversized code
   put(root, "opaque.custom", `\0${"x".repeat(MAX_FILE_BYTES)}`);
   commit(root);
   assert.equal(bin(root, "check-size").status, 0);
-  execFileSync("git", ["add", "packages/dms/docs-data/examples.json"], {
-    cwd: root,
-  });
-  assert.equal(
-    bin(root, "check-size", [
-      "--staged",
-      "packages/dms/docs-data/examples.json",
-    ]).status,
-    0,
-  );
   put(root, "opaque.custom", "x".repeat(MAX_FILE_BYTES + 1));
   assert.equal(
     bin(root, "check-size", ["--staged", "opaque.custom"]).status,

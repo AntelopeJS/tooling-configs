@@ -121,6 +121,12 @@ function binEnv(env: Record<string, string | undefined>) {
   };
 }
 
+/** Skips the checks that run a script of the fixture's `package.json`, for a test of a check that reads its files. */
+export const SKIP_SCRIPTS = {
+  [CHECKS_SKIP_ENV]:
+    "typecheck,lint,format:check,knip,test,size,suppressions,sync:check",
+};
+
 /** Runs a bin from source as CI would, without the caller's pull request base and head, checks skip or checks concurrency, plus `env`, where an `undefined` value unsets the inherited variable. The pnpm the bin spawns runs as itself whatever version a fixture's `packageManager` pins, so it never fetches that version from the registry a test points it at. */
 export function bin(
   root: string,

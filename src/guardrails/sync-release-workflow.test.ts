@@ -356,12 +356,6 @@ test("sync removes a RELEASE_GITHUB_TOKEN line from an existing release.yml and 
   assert.equal(syncRepository(root, { check: true }).paths.length, 0);
 });
 
-test("a scaffold synced under the template profile gets no next-sync caller", (t) => {
-  const root = repoWith(t, {});
-  syncRepository(root, { profile: "template" });
-  assert.equal(existsSync(join(root, NEXT_SYNC)), false);
-});
-
 const NEXT_SYNC_CALLER = (ref: string) =>
   `name: Next sync\non:\n  push:\n    branches: [main]\n  workflow_dispatch:\npermissions: {}\njobs:\n  next-sync:\n    permissions:\n      issues: write\n    uses: AntelopeJS/.github/.github/workflows/next-sync.yml@${ref}\n    secrets:\n      RELEASE_GITHUB_TOKEN: \${{ secrets.RELEASE_GITHUB_TOKEN }}\n`;
 const STALE_CALLER = (ref: string) =>

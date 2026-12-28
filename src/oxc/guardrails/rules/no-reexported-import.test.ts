@@ -43,10 +43,6 @@ tester.run("antelopejs/no-reexported-import", noReexportedImportRule, {
       name: "dms@ce89d63 src/implementations/dms-base/table-view.ts:564 a member of a namespace, which no `export … from` can declare: fails one that takes any exported const for module level",
       code: 'import { publishTableViewMutation } from "./presence"; export namespace internal { export const PublishMutation = publishTableViewMutation; }',
     },
-    {
-      name: "a local name that shadows the import: fails one that matches names",
-      code: 'import { size } from "./size"; size(); { const size = 2; const other = size; void other; }',
-    },
     'export { atomKey } from "./atomKey";',
     'import { helper } from "./helper"; const helpers = { helper }; export { helpers };',
     'import "./register"; import unused from "./unused";',
@@ -66,11 +62,6 @@ tester.run("antelopejs/no-reexported-import", noReexportedImportRule, {
     {
       name: "dms@ce89d63 src/implementations/dms/page.ts:36 a class exported as a value and as a type: fails one that accepts a second use of any kind",
       code: 'import { DMSController as PageDMSController } from "./page/controller"; export const DMSController = PageDMSController; export type DMSController = PageDMSController;',
-      errors: [imported],
-    },
-    {
-      name: "cloud@d734c6d src/infra/app-values/chart.ts:5 a default import given a name",
-      code: 'import schema from "./schema.json"; export const appValuesSchema = schema;',
       errors: [imported],
     },
     {

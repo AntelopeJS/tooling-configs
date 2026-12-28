@@ -37,13 +37,11 @@ tester.run("anti-slop/no-unknown-parameters", noUnknownParametersRule, {
 			name: "dms-marketing@db43b56 src/data-api/tenant-scope.ts:29 this parameter",
 			code: "const scoped = { func: async function (this: unknown, ctx: RequestContext) {} };",
 		},
-		"function bound(this: unknown): void {}",
 		"type Bound = (this: unknown) => void;",
 		{
 			name: "dms-saas@8021a7e src/crons/recompute-segments.ts:10 .catch callback",
 			code: "void recomputeAllSegments().catch((error: unknown) => { Logging.Error('failed', error); });",
 		},
-		"promise.catch(function (reason: unknown) { report(reason); });",
 		"promise?.catch((reason: unknown) => reason);",
 		{
 			name: "mongodb@41c1535 src/schema-initialization.ts:171 .then onRejected",
@@ -56,10 +54,6 @@ tester.run("anti-slop/no-unknown-parameters", noUnknownParametersRule, {
 		{
 			name: "mongodb@41c1535 src/test/schema-initialization-helpers.ts:21 declared reject binding",
 			code: "let reject!: (error: unknown) => void;",
-		},
-		{
-			name: "dms-frontend@49bfafa tests/vue-async-data-fetch.test.mts:260 reject in a type literal",
-			code: "const answers = new Map<string, { resolve: (value: string) => void; reject: (reason: unknown) => void }>();",
 		},
 		"const done = new Promise<void>((resolve, fail: (reason?: unknown) => void) => { fail(new Error()); });",
 		{

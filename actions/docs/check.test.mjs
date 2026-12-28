@@ -235,6 +235,7 @@ it("exposes actionable CLI exit codes for newline-separated action inputs", (t) 
   const failure = run();
   assert.equal(failure.status, 1);
   assert.match(failure.stderr, /broken local link missing.md/);
+  assert.match(failure.stdout, /0 checked examples, 0 API pages; 1 failures\./);
 });
 
 it("runs the CLI through a symlinked path, where comparing argv[1] with the module URL does nothing and exits 0", (t) => {

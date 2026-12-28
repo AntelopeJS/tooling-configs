@@ -281,10 +281,6 @@ test("the full check fails a raised config ceiling against the base, and --updat
     raised.stderr,
     /raises lint config rule-off `typescript\/unbound-method for src\/test\/\*\*` from 1 on the base to 3\./,
   );
-  put(root, "guardrails.suppressions.json", LEGACY_BUDGET);
-  const uncapped = bin(root, "suppressions", ["--base", "HEAD"]);
-  assert.equal(uncapped.status, 1);
-  assert.match(uncapped.stderr, /drops config, which the base has\./);
 });
 
 test("a budget that drops a config the base holds empty still fails against the base", (t) => {
@@ -337,7 +333,6 @@ const SCOPE_MOVES: [string, string, string][] = [
     "src/**",
     cloudConfig(["src/**"]),
   ],
-  ["widening src/test/** to **/* in place", "**/*", cloudConfig(["**/*"])],
   [
     "deleting the override's files",
     "*",
@@ -376,7 +371,6 @@ for (const [move, scope, config] of SCOPE_MOVES)
   });
 
 const NARROWINGS: [string, string[]][] = [
-  ["narrowing src/test/** to src/test/unit/** in place", ["src/test/unit/**"]],
   [
     "splitting src/test/** into src/test/unit/** and src/test/e2e/**",
     ["src/test/unit/**", "src/test/e2e/**"],

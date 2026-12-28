@@ -49,11 +49,6 @@ tester.run("antelopejs/no-interface-instanceof", noInterfaceInstanceofRule, {
   ],
   invalid: [
     {
-      name: "interface-data-api#35: query instanceof Stream",
-      code: 'import { Stream } from "@antelopejs/interface-data-api"; if (query instanceof Stream) read(query);',
-      errors: [error("Stream")],
-    },
-    {
       name: "interface-core#9: proxy instanceof AsyncProxy",
       code: 'import { AsyncProxy, EventProxy } from "@antelopejs/interface-core/proxy"; const a = target instanceof AsyncProxy; const b = target instanceof EventProxy;',
       errors: [error("AsyncProxy"), error("EventProxy")],

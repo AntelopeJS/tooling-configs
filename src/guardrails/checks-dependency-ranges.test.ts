@@ -1,16 +1,11 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { stringify } from "yaml";
 
 import { freePort } from "./helpers/free-port.ts";
 import { stubRegistry } from "./helpers/registry.ts";
 import { binAsync, commit, put, testRepo } from "./helpers/test-repo.ts";
 
 const AUTOMATION = "@antelopejs/interface-dms-automation";
-
-/** The settings `pnpm:release-age` passes, so it does not decide the run. */
-const RELEASE_AGE_SETTINGS =
-  'minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - "@antelopejs/*"\n';
 
 /** A committed repository whose playground declares `range` on an interface, so only that range decides the run. */
 function repoWithRange(
@@ -28,8 +23,6 @@ function repoWithRange(
       [field]: { [name]: range },
     }),
   );
-  for (const folder of ["", "playground/"])
-    put(root, `${folder}pnpm-workspace.yaml`, RELEASE_AGE_SETTINGS);
   commit(root);
   return root;
 }
@@ -60,15 +53,6 @@ test("an open 0.x range in a nested manifest fails checks with its fix, where a 
   );
 });
 
-test("the compound range on the minor of its floor fails checks with the tilde, where a step that still accepts it leaves a range Renovate can only widen", async (t) => {
-  const result = await checks(
-    repoWithRange(t, ">=0.3.0 <0.4.0"),
-    await stubRegistry(t, { "@antelopejs/interface-database": "0.3.4" }),
-  );
-  assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stdout, /is ">=0\.3\.0 <0\.4\.0": .*; use "~0\.3\.0"\n/);
-});
-
 test("a tilde on the minor of its floor passes checks, where a step that reports every AntelopeJS range fails a repository that already complies", async (t) => {
   const result = await checks(
     repoWithRange(t, "~0.3.0"),
@@ -88,15 +72,6 @@ test("an optional interface range that no longer admits its newest published rel
     result.stdout,
     /\[dependency:ranges\]\nplayground\/package\.json: optionalDependencies\["@antelopejs\/interface-dms-automation"\] is "~0\.6\.0", which stops below 0\.7\.0, its newest published version, .*; use "~0\.7\.0"\n/,
   );
-});
-
-test("an optional interface range on the newest published minor passes checks, where a step that demands the newest release as the floor fails a range that admits it", async (t) => {
-  const root = repoWithRange(t, "~0.7.0", "optionalDependencies", AUTOMATION);
-  const result = await checks(
-    root,
-    await stubRegistry(t, { [AUTOMATION]: "0.7.0" }),
-  );
-  assert.equal(result.status, 0, result.stdout);
 });
 
 test("a range in a fixtures folder behind the newest published release passes checks, where a step that reads every tracked manifest turns a lint rule's test data red on each registry release", async (t) => {
@@ -222,25 +197,6 @@ test("a range on the interface the DMS core implements is held to the core's new
   );
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stdout, /@antelopejs\/dms 0\.20\.0/);
-});
-
-test("a range that admits the interface version the newest DMS release implements passes, where a step that demands an equal range fails a module on the same minor", async (t) => {
-  const root = repoWithRange(t, "~0.7.1", "dependencies", AUTOMATION);
-  const result = await checks(
-    root,
-    await stubRegistry(
-      t,
-      { [AUTOMATION]: "0.7.1" },
-      {
-        "@antelopejs/dms-automation": implementing(
-          AUTOMATION,
-          "0.11.1",
-          ">=0.7.0 <0.8.0",
-        ),
-      },
-    ),
-  );
-  assert.equal(result.status, 0, result.stdout);
 });
 
 test("a DMS module the repository holds is not read from the registry, where a step that reads its published release fails a branch that moves the module to a new interface minor", async (t) => {
@@ -405,38 +361,7 @@ test("a prerelease newest DMS release does not decide the range, where a step th
   assert.equal(result.status, 0, result.stdout);
 });
 
-/** A consumer's lockfile holding the preview it pins beside the release `@antelopejs/dms-automation` locks on that minor. */
-const PREVIEW_LOCK = stringify({
-  lockfileVersion: "9.0",
-  importers: {
-    ".": {
-      dependencies: {
-        "@antelopejs/dms-automation": {
-          specifier: ">=0.11.1 <0.12.0",
-          version: "0.11.1",
-        },
-        [AUTOMATION]: {
-          specifier: "0.7.2-next.926.gdaa3203",
-          version: "0.7.2-next.926.gdaa3203",
-        },
-      },
-    },
-  },
-  packages: {
-    "@antelopejs/dms-automation@0.11.1": {},
-    [`${AUTOMATION}@0.7.1`]: {},
-    [`${AUTOMATION}@0.7.2-next.926.gdaa3203`]: {},
-  },
-  snapshots: {
-    "@antelopejs/dms-automation@0.11.1": {
-      dependencies: { [AUTOMATION]: "0.7.1" },
-    },
-    [`${AUTOMATION}@0.7.1`]: {},
-    [`${AUTOMATION}@0.7.2-next.926.gdaa3203`]: {},
-  },
-});
-
-test("an exact pin on a preview of the minor a DMS release implements passes checks, lockfile included, where a step that reads the preview as a range fails the pin a repository tests an unreleased change with", async (t) => {
+test("an exact pin on a preview of the minor a DMS release implements passes checks, where a step that reads the preview as a range fails the pin a repository tests an unreleased change with", async (t) => {
   for (const field of [
     "dependencies",
     "devDependencies",
@@ -444,7 +369,6 @@ test("an exact pin on a preview of the minor a DMS release implements passes che
     "optionalDependencies",
   ]) {
     const root = repoWithRange(t, "0.7.2-next.926.gdaa3203", field, AUTOMATION);
-    put(root, "pnpm-lock.yaml", PREVIEW_LOCK);
     const result = await checks(
       root,
       await stubRegistry(

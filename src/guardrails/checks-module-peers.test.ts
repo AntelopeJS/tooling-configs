@@ -142,52 +142,7 @@ const corePeer = (range: string): StubModuleRelease => ({
   peerDependencies: { "@antelopejs/core": range },
 });
 
-test("a -next core inside a stable module's peer range passes, and one past it fails, caught by an implementation where no prerelease satisfies a range", async (t) => {
-  const inside = template(t, literalSource(ASSISTANT, "0.2.6"), {
-    "@antelopejs/core": "1.24.10-next.572.gf974e0f",
-  });
-  const passed = await checks(t, inside, {
-    [ASSISTANT]: { "0.2.6": corePeer("~1.24.x") },
-  });
-  assert.equal(passed.status, 0, passed.stdout);
-
-  const past = template(t, literalSource(ASSISTANT, "0.2.6"), {
-    "@antelopejs/core": "1.25.0-next.1",
-  });
-  const failed = await checks(t, past, {
-    [ASSISTANT]: { "0.2.6": corePeer("~1.24.x") },
-  });
-  assert.equal(failed.status, 1, failed.stdout);
-  assert.match(
-    failed.stdout,
-    /locks "@antelopejs\/core" at 1\.25\.0-next\.1, outside "~1\.24\.x"/,
-  );
-});
-
-test("a prerelease of the release a hand-written '<' bound excludes fails, and one below it passes, caught by an implementation that orders 1.25.0-next.1 below '<1.25.0' as semver does", async (t) => {
-  const range = ">=1.24.0 <1.25.0";
-  const inside = template(t, literalSource(ASSISTANT, "0.2.6"), {
-    "@antelopejs/core": "1.24.10-next.572.gf974e0f",
-  });
-  const passed = await checks(t, inside, {
-    [ASSISTANT]: { "0.2.6": corePeer(range) },
-  });
-  assert.equal(passed.status, 0, passed.stdout);
-
-  const past = template(t, literalSource(ASSISTANT, "0.2.6"), {
-    "@antelopejs/core": "1.25.0-next.1",
-  });
-  const failed = await checks(t, past, {
-    [ASSISTANT]: { "0.2.6": corePeer(range) },
-  });
-  assert.equal(failed.status, 1, failed.stdout);
-  assert.match(
-    failed.stdout,
-    /locks "@antelopejs\/core" at 1\.25\.0-next\.1, outside ">=1\.24\.0 <1\.25\.0"/,
-  );
-});
-
-test("a prerelease past a bare '<X.Y.Z' passes exactly when its comparator set admits it under semver's default prerelease rule, as pnpm judges it, caught by an implementation that vetoes an exact pin of that prerelease or lists the comparators that may name it", async (t) => {
+test("a prerelease past a bare '<X.Y.Z' passes exactly when its comparator set admits it under semver's default prerelease rule, as pnpm judges it, caught by an implementation that vetoes an exact pin of that prerelease lists the comparators that may name it, or satisfies no range with a prerelease", async (t) => {
   const next = "1.25.0-next.1";
   const cases: readonly (readonly [string, string, 0 | 1])[] = [
     ["<1.25.0 1.25.0-next.1", next, 0],
@@ -206,6 +161,8 @@ test("a prerelease past a bare '<X.Y.Z' passes exactly when its comparator set a
     ["^1.24.0", next, 0],
     ["<=1.25.0", next, 0],
     ["~1.24.x", next, 1],
+    ["~1.24.x", "1.24.10-next.572.gf974e0f", 0],
+    [">=1.24.0 <1.25.0", "1.24.10-next.572.gf974e0f", 0],
     ["<1.25", next, 1],
     ["<1.25.0-0", next, 1],
   ];

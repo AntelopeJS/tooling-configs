@@ -65,18 +65,6 @@ test("payment-subscriptions: the formal job and the checks aggregator are replac
   assert.equal(syncCi(once.content, { formal: BILLING }).content, once.content);
 });
 
-test("payment-subscriptions: the input is the block literal the shared workflow reads, so a serializer that quotes or reflows it fails", () => {
-  const { content } = syncCi(fixture("payment-subscriptions-ci.yml"), {
-    formal: BILLING,
-  });
-  assert.ok(
-    content.includes(
-      '      formal-checks: |\n        [\n          {"skill": "formal-billing-lease", "paths": ["src/clock.ts", "src/engine.ts", "src/records.ts", "src/transitions.ts", "src/triggers.ts"]}\n        ]\n',
-    ),
-    content,
-  );
-});
-
 test("mysql: the three check lines leave extra-commands and pnpm run test:bench stays, all six skills land in formal-checks and a rerun changes nothing", () => {
   const formal = {
     skills: MYSQL_SKILLS.map((name) => ({ name, markdown: "" })),

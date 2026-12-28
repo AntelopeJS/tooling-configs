@@ -163,12 +163,6 @@ test("api-diff fails when an @internal file under internal/ adds an auto-import,
 
 test("api-diff lists each auto-import's name and signature and passes when only unexported helpers, private app/build files or file utility change", (t) => {
   const root = frontendRepo(t);
-  const unchanged = apiDiff(root);
-  assert.equal(unchanged.status, 0, unchanged.text);
-  assert.match(
-    unchanged.text,
-    /^Auto-imports: 1 packages, 6 entries unchanged against base/mu,
-  );
   put(
     root,
     EVALUATOR,

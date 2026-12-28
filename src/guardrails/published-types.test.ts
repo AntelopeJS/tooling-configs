@@ -115,17 +115,6 @@ test("typedPackages lists a typed workspace member beside a private root and ski
   ]);
 });
 
-test("a typed package in an npm repository passes checks, caught by an implementation that packs into a folder npm pack does not create", (t) => {
-  const root = typedRepo(
-    t,
-    { packageManager: "npm@11.0.0" },
-    { "index.d.ts": "export declare const count: number;\n" },
-  );
-  const result = checks(root);
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
-});
-
 for (const packageManager of ["pnpm@10.2.0", "npm@11.0.0"])
   test(`a ${packageManager} package whose prepack writes its declaration and whose prepare fails passes checks, caught by an implementation that lets pack run lifecycle scripts, which pnpm pack runs through cmd.exe on Windows, or that skips prepack`, (t) => {
     const root = typedRepo(

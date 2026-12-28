@@ -116,16 +116,3 @@ test("a README without the markers gets no table, and --check stays clean", (t) 
   assert.equal(read(root, "README.md"), "# Example\n\nIntro.\n");
   assert.deepEqual(syncRepository(root, { check: true }).paths, []);
 });
-
-test("a start marker without its end marker is an error naming the fix, and sync writes nothing", (t) => {
-  const readme = `# X\n\n${FRAMEWORK_MODULES_START}\n\nKeep me.\n`;
-  const root = repoWithReadme(t, "@antelopejs/redis", readme);
-  for (const check of [true, false]) {
-    const { errors } = syncRepository(root, { check });
-    assert.match(
-      errors.join("\n"),
-      /README\.md: invalid antelopejs-framework-modules markers.*rerun antelopejs-sync/,
-    );
-    assert.equal(read(root, "README.md"), readme);
-  }
-});

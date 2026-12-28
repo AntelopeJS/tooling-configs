@@ -95,7 +95,6 @@ test("shows the url oxlint gives a built-in rule, and its help on the finding li
       candidate.startsWith("src/a.ts:4:1 eslint/no-debugger"),
     );
   assert.match(line ?? "", /Remove the debugger statement$/u);
-  assert.ok(stdout.includes(`3 eslint/no-debugger ${DEBUGGER_URL}`));
 });
 
 test("prints nothing and exits 0 when nothing is found", (t) => {

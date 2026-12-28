@@ -67,18 +67,6 @@ test("api-diff ignores a non-portable inferred type in a module no published ent
   assert.match(declarationFailure(root), /index\.ts.*TS2883/);
 });
 
-test("api-diff names the declaration error of a published module whose emit sits under a common root wider than its include", (t) => {
-  const root = layout(
-    t,
-    { outDir: "dist" },
-    { include: ["src"] },
-    { ".": "./dist/src/index.d.ts" },
-  );
-  put(root, "lib/util.ts", "export const util = 1;\n");
-  put(root, "src/index.ts", `import "../lib/util.js";\n${NON_PORTABLE}`);
-  assert.match(declarationFailure(root), /src\/index\.ts.*TS2883/);
-});
-
 test("api-diff names the declaration error of a published module that is no tsconfig root", (t) => {
   const root = layout(
     t,

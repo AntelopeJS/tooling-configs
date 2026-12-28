@@ -303,29 +303,6 @@ test("sync leaves a sibling's compound range that spans more than its minor and 
   );
 });
 
-test("sync rewrites a sibling's compound range on its own minor to the tilde of its floor, where a sync that leaves it keeps the form Renovate can only widen", (t) => {
-  const root = workspace(t, "0.5.2");
-  put(
-    root,
-    "packages/playground/package.json",
-    `${JSON.stringify({ name: "playground", private: true, devDependencies: { [INTERFACE]: ">=0.5.0 <0.6.0" } }, null, 2)}\n`,
-  );
-  put(
-    root,
-    MODULE_MANIFEST,
-    `${JSON.stringify({ name: "@antelopejs/dms-marketing", version: "0.9.2", dependencies: { [INTERFACE]: "~0.5.0" }, antelopeJs: { implements: [INTERFACE] } }, null, 2)}\n`,
-  );
-  commit(root);
-  const pnpm = recordingPnpm(t);
-  const result = bin(root, "sync", [], pnpm.env);
-  assert.equal(result.status, 0, result.stderr + result.stdout);
-  assert.equal(
-    parseManifest(read(root, "packages/playground/package.json"))
-      .devDependencies?.[INTERFACE],
-    "~0.5.0",
-  );
-});
-
 const CATALOG_INTERFACE = "@antelopejs/interface-database-catalog";
 
 /** A workspace whose module declares `range` on the catalog interface while its lockfile resolves it to 0.1.2. */

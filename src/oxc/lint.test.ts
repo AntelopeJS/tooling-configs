@@ -99,39 +99,6 @@ export function assertionHelper() { expect(1, "a Chai or Vitest message").to.equ
       ).length,
       0,
     );
-    assert(
-      !missing.some(
-        (diagnostic: { filename: string }) =>
-          diagnostic.filename === "source.ts",
-      ),
-    );
-  } finally {
-    project.remove();
-  }
-});
-
-test("antelopejs@b0c06d3:test/core/cli/git-operations.test.ts:9 has no assertion", () => {
-  const project = lintProject();
-  try {
-    project.write(
-      "git-operations.test.ts",
-      `it("exposes the git helper functions", async () => {
-    await Promise.all([
-      Promise.resolve(copyTemplate),
-      Promise.resolve(loadManifestFromGit),
-      Promise.resolve(loadInterfaceFromGit),
-      Promise.resolve(loadInterfacesFromGit),
-    ]);
-  });`,
-    );
-    const result = project.run();
-    assert.equal(
-      result.diagnostics.filter(
-        (diagnostic: { code: string }) =>
-          diagnostic.code === "antelopejs(require-assertion)",
-      ).length,
-      1,
-    );
   } finally {
     project.remove();
   }

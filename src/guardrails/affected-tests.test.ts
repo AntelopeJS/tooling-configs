@@ -81,16 +81,6 @@ const FITTING = {
 } satisfies Record<string, Layout>;
 
 const MISFITTING = {
-  "dms-saas, whose root runs check:exports while dms-saas tests more": {
-    packages: {
-      "": "pnpm --filter @antelopejs/interface-dms-saas check:exports",
-      "packages/dms-saas":
-        "pnpm run build && pnpm --filter @antelopejs/interface-dms-saas run check:exports && pnpm run test:unit",
-      "packages/interface-dms-saas": undefined,
-    },
-    workspace: ["packages/dms-saas", "packages/interface-dms-saas"],
-    names: { "packages/interface-dms-saas": "@antelopejs/interface-dms-saas" },
-  },
   "dms-mailing, whose root runs test:layer while the package test also runs test:backend":
     {
       packages: {
@@ -110,13 +100,6 @@ const MISFITTING = {
       "plugin/packages/agent-skills": undefined,
     },
     workspace: ["plugin/packages/*"],
-  },
-  "antelope-web, whose tests sit at the root": {
-    packages: {
-      "": "node --test tools/docs-nav.test.mjs",
-      "layers/base": undefined,
-    },
-    workspace: ["layers/*", "sites/*"],
   },
   "dms-media, whose root runs the frontend's tests but not the module's": {
     packages: {

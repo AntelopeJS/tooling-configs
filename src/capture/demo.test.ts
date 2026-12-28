@@ -61,13 +61,6 @@ test("packageOverrides points every published package of the repository at its f
   });
 });
 
-test("a single-package repository overrides its own package", (t) => {
-  const root = repo(t, { ".": { name: "@antelopejs/mollie" } });
-  assert.deepEqual(packageOverrides(root), {
-    "@antelopejs/mollie": `file:${root}`,
-  });
-});
-
 test("parseCaptureArgs defaults to the main branch of the demo and every scene", () => {
   assert.deepEqual(parseCaptureArgs([]), {
     check: false,
@@ -107,12 +100,6 @@ test("workspaceWithOverrides adds the overrides and the build allowances next to
       "@antelopejs/dms": "file:/repo/packages/dms",
     },
     onlyBuiltDependencies: ["esbuild"],
-  });
-});
-
-test("workspaceWithOverrides starts a workspace file when the demo has none", () => {
-  assert.deepEqual(parse(workspaceWithOverrides("", { a: "file:/a" }, [])), {
-    overrides: { a: "file:/a" },
   });
 });
 

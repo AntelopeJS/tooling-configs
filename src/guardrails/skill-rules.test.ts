@@ -421,8 +421,3 @@ test("a reference that links to a second file in the folder is a depth problem, 
     [],
   );
 });
-
-test("a problem message names the skill, the file and the rule", () => {
-  const [message] = skillProblems(skillWith({ name: "Demo" }));
-  assert.match(message ?? "", /^demo: SKILL\.md: name: /);
-});

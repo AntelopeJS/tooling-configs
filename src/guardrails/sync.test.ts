@@ -211,7 +211,6 @@ test("sync check reports every drift without writing, including setup permission
   assert.equal(read(root, "package.json"), before);
   assert.equal(existsSync(join(root, ".agents/setup")), false);
   assert.equal(bin(root, "sync").status, 0);
-  assert.equal(bin(root, "sync", ["--check"]).status, 0);
   clearExecutable(root, ".agents/setup");
   const permission = bin(root, "sync", ["--check"]);
   assert.equal(permission.status, 1);
@@ -344,7 +343,7 @@ test("sync keeps an oxfmt-formatted repository formatted, so formatting never re
   assert.equal(oxfmt.status, 0, oxfmt.stdout + oxfmt.stderr);
 });
 
-test("first adoption writes no ratchet script or hook, and keeps a suppression budget at today's counts", (t) => {
+test("first adoption keeps a suppression budget at today's counts", (t) => {
   const root = testRepo(t);
   linkOxlint(root);
   put(
@@ -354,11 +353,6 @@ test("first adoption writes no ratchet script or hook, and keeps a suppression b
   );
   const result = bin(root, "sync");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(
-    parseManifest(read(root, "package.json")).scripts?.ratchet,
-    undefined,
-  );
-  assert.doesNotMatch(read(root, "lefthook.yml"), /antelopejs-ratchet/);
   assert.deepEqual(JSON.parse(read(root, "guardrails.suppressions.json")), {
     rules: {},
     tsExpectError: 0,

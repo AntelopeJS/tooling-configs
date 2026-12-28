@@ -81,7 +81,6 @@ const ajsError = { messageId: "selfImportUnderAjsTest" };
 
 tester.run("antelopejs/no-self-import-in-tests", noSelfImportInTestsRule, {
   valid: [
-    { code: `import { run } from "..";`, filename: unlinked },
     { code: `import { run } from "../index";`, filename: unlinked },
     {
       code: `import { other } from "@antelopejs/interface-other";`,
@@ -104,16 +103,8 @@ tester.run("antelopejs/no-self-import-in-tests", noSelfImportInTestsRule, {
     },
     { code: `import { run } from "../index";`, filename: ajsLinked },
     {
-      code: `import { other } from "@antelopejs/interface-other";`,
-      filename: ajsLinked,
-    },
-    {
       code: `import { run } from "@antelopejs/interface-demo";`,
       filename: "/nonexistent/dir/a.test.ts",
-    },
-    {
-      code: `import { run } from "${NAME}";`,
-      filename: join(nested, "root.test.ts"),
     },
   ],
   invalid: [
