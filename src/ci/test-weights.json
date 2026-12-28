@@ -23,7 +23,7 @@
   "src/eslint-formatter.test.ts": 1.6,
   "src/eslint-nuxt-layer.test.ts": 3.9,
   "src/eslint.test.ts": 2.4,
-  "src/formal/tlc.test.ts": 62.2,
+  "src/formal/tlc.test.ts": 27.0,
   "src/garden/apps.test.ts": 0,
   "src/garden/branches.test.ts": 0,
   "src/garden/ci-health.test.ts": 0,
@@ -145,7 +145,6 @@
   "src/guardrails/sync-init-catalog.test.ts": 3.3,
   "src/guardrails/sync-init.test.ts": 19.7,
   "src/guardrails/sync-interface-consumers.test.ts": 1.5,
-  "src/guardrails/sync-no-files.test.ts": 1,
   "src/guardrails/sync-packed.test.ts": 5.1,
   "src/guardrails/sync-pnpm-workspace-roots.test.ts": 16,
   "src/guardrails/sync-pnpm-workspace.test.ts": 12.6,
@@ -170,7 +169,7 @@
   "src/guardrails/sync.test.ts": 10,
   "src/guardrails/test-script.test.ts": 4.2,
   "src/guardrails/typecheck-writes.test.ts": 0.2,
-  "src/guardrails/typescript7-install.test.ts": 50.3,
+  "src/guardrails/typescript7-install.test.ts": 26.0,
   "src/guardrails/typescript7.test.ts": 2.7,
   "src/guardrails/workspace-members.test.ts": 0,
   "src/knip.test.ts": 6.4,
@@ -251,5 +250,8 @@
   "src/oxc/lint.test.ts": 2.4,
   "src/oxc/rollout.test.ts": 0,
   "src/oxc/rule-docs.test.ts": 0,
-  "src/triage/triage.test.ts": 0
+  "src/triage/triage.test.ts": 0,
+  "src/formal/tlc-cache.test.ts": 22.0,
+  "src/formal/tlc-config.test.ts": 13.0,
+  "src/guardrails/typescript7-install-yarn.test.ts": 26.0
 }
