@@ -13,10 +13,10 @@ import { orbMachine, useEnv } from "./orb.ts";
 function recorder(log: string): string {
   return `const fs = require("node:fs");
 const secrets = Object.entries(process.env).filter(([, value]) => value.startsWith("made-up-")).map(([name]) => name).sort().join(" ");
-const record = (tool) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ tool, args: process.argv.slice(2).join(" "), secrets, home: process.env.HOME, store: (process.env.PNPM_HOME ?? "") + "/store", heap: process.env.NODE_OPTIONS ?? "", files: fs.readdirSync(".").sort().join(" ") }) + "\\n");`;
+const record = (tool) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ tool, args: process.argv.slice(2).join(" "), secrets, home: process.env.HOME, store: (process.env.PNPM_HOME ?? "") + "/store", heap: process.env.NODE_OPTIONS ?? "", skip: process.env.ANTELOPEJS_CHECKS_SKIP ?? "", files: fs.readdirSync(".").sort().join(" ") }) + "\\n");`;
 }
 
-/** A consumer `alpha` with a private package, on a machine that holds made-up secrets, and a pnpm whose install changes the git config of the checkout so that git starts a program. */
+/** A consumer `alpha` with a private package and a `knip` script that reads the nested project `sidecar`, on a machine that holds made-up secrets, and a pnpm whose install changes the git config of the checkout so that git starts a program. */
 export function consumerMachine(t: TestContext) {
   const origins = mkdtempSync(join(tmpdir(), "consumers-origins-"));
   t.after(() => rmSync(origins, { recursive: true, force: true }));
@@ -25,9 +25,14 @@ export function consumerMachine(t: TestContext) {
   put(
     source,
     "package.json",
-    JSON.stringify({ name: "alpha", packageManager: "pnpm@10.34.10" }),
+    JSON.stringify({
+      name: "alpha",
+      packageManager: "pnpm@10.34.10",
+      scripts: { knip: "knip && pnpm --dir sidecar knip" },
+    }),
   );
   put(source, "pnpm-lock.yaml", "'@antelopejs-private/kit@1.0.0': {}\n");
+  put(source, "sidecar/pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
   put(source, "postinstall.js", "");
   put(
     source,
@@ -79,6 +84,7 @@ if (process.argv[2] === "install") require("node:child_process").execFileSync("g
           home: str(call, "home"),
           store: str(call, "store"),
           heap: str(call, "heap"),
+          skip: str(call, "skip"),
           files: str(call, "files"),
         };
       }),

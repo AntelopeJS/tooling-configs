@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { CHECK_STEPS } from "../guardrails/checks.ts";
 import { checkConsumers } from "./consumers.ts";
 import { consumerMachine } from "./helpers/consumer-machine.ts";
 
@@ -74,3 +75,43 @@ for (const mode of ["lint", "rollout"] as const)
       );
     },
   );
+
+for (const { mode, steps } of [
+  { mode: "lint", steps: ["typecheck", "lint", "knip"] },
+  { mode: "rollout", steps: ["typecheck", "lint"] },
+] as const)
+  test(
+    `a ${mode} run checks ${steps.join(", ")} in the consumer, ${mode === "lint" ? "which a run that skips knip, and so misses a preset change that breaks a consumer, would not" : "which a run that also counts a knip finding as a rule it could not lint would not"}`,
+    POSIX,
+    async (t) => {
+      const { dir, calls } = consumerMachine(t);
+      await checkConsumers(["alpha"], dir, "unused.tgz", mode, {
+        concurrency: 1,
+      });
+      const [checked] = calls().filter(({ args }) =>
+        args.startsWith("exec antelopejs-checks"),
+      );
+      const skipped = checked.skip.split(",");
+      assert.deepEqual(
+        CHECK_STEPS.filter((step) => !skipped.includes(step)),
+        steps,
+      );
+    },
+  );
+
+test(
+  "a run installs the nested project the consumer's knip script reads, without which knip reports every package of it as unresolved",
+  POSIX,
+  async (t) => {
+    const { dir, calls } = consumerMachine(t);
+    await checkConsumers(["alpha"], dir, "unused.tgz", "lint", {
+      concurrency: 1,
+    });
+    assert.deepEqual(
+      calls()
+        .filter(({ args }) => args.startsWith("install"))
+        .map(({ files }) => files.split(" ").at(-1)),
+      ["sidecar", "pnpm-lock.yaml"],
+    );
+  },
+);

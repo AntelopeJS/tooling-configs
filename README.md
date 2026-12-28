@@ -670,7 +670,7 @@ A new rule gets `added` and no `promoted`, and stays a warning for `WARNING_DAYS
 
 `ANTELOPEJS_ROLLOUT_SEVERITY` (`ROLLOUT_ENV`) set to `error` makes every rule still in warning report as an error. Only the nightly run sets it.
 
-`pnpm run rules:rollout` runs `antelopejs-checks` limited to `typecheck` and `lint` over every consumer, as `consumers:lint` does, with that variable set. It returns 0 at once when no rule is in warning. It does not lint this repository, because the CI of a promotion pull request does. `--registry` cannot be combined with it. The Gardener runs it nightly and files one Garden task per repository family for each rule in warning that a repository breaks.
+`pnpm run rules:rollout` runs `antelopejs-checks` limited to `typecheck` and `lint` over every consumer, with that variable set. `consumers:lint` runs the same two steps and `knip`. It returns 0 at once when no rule is in warning. It does not lint this repository, because the CI of a promotion pull request does. `--registry` cannot be combined with it. The Gardener runs it nightly and files one Garden task per repository family for each rule in warning that a repository breaks.
 
 It prints a line for each repository it could not lint, then one line per rule still in warning, oldest first:
 
