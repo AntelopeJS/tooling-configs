@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ciDuration, median, redBranch } from "./checks/ci-health.ts";
+import { conformance } from "./checks/conformance.ts";
 import { workflowRun } from "./decode.ts";
-import { ago, run } from "./helpers/builders.ts";
+import { ago, checkRun, run } from "./helpers/builders.ts";
 import { FakeApi, fixture } from "./helpers/fake-api.ts";
 import { object, children, isObject } from "./json.ts";
 import type { CheckResult } from "./types.ts";
@@ -238,5 +239,40 @@ test("a null referenced_workflows or an entry without sha decodes instead of thr
       referenced_workflows: [{ path: "AntelopeJS/.github/x.yml@v1" }],
     }).referencedWorkflows,
     [{ path: "AntelopeJS/.github/x.yml@v1", sha: "" }],
+  );
+});
+
+test("the checks that judge the ci.yml runs of a branch share one listing, and a run in progress is neither red nor green, so a check that lists the completed runs apart fails", async () => {
+  const api = new FakeApi()
+    .npmPackage(
+      "@antelopejs/tooling-configs",
+      fixture("npm-tooling-configs.json"),
+    )
+    .renovating("mongodb")
+    .org([{ name: "mongodb" }])
+    .repo("mongodb", {})
+    .ci(
+      "mongodb",
+      [
+        { ...run(3, "", 0), status: "in_progress", conclusion: null },
+        run(2, "failure", 30),
+        run(1, "success", 50),
+      ],
+      [checkRun("ci / checks", "failure")],
+    );
+  const context = api.context();
+  assert.ok(
+    !keys(await conformance.run(context)).some((key) =>
+      key.includes("|checks-"),
+    ),
+  );
+  assert.deepEqual(keys(await redBranch.run(context)), [
+    "mongodb|red-branch|main",
+  ]);
+  assert.deepEqual(keys(await ciDuration.run(context)), []);
+  assert.equal(
+    api.requests.filter((path) => path.includes("/workflows/ci.yml/runs"))
+      .length,
+    1,
   );
 });

@@ -227,9 +227,7 @@ async function checksStatus(
   repo: GardenRepo,
 ): Promise<Finding[]> {
   const branch = repo.defaultBranch;
-  const live = (await context.workflowRuns(repo, "ci.yml", branch, "", ""))
-    ?.filter(({ event }) => event === "push" || event === "schedule")
-    .at(0);
+  const live = (await context.judgingRuns(repo, "ci.yml", branch))?.at(0);
   if (live && live.status !== "completed") return [];
   const [latest] = (await context.branchRuns(repo, "ci.yml", branch)) ?? [];
   const runs = (
