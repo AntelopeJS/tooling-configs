@@ -90,5 +90,5 @@ export function modulesBlock(): string {
 
 /** The README with the block between its markers rewritten. A README without markers comes back as it is. */
 export function placeModulesBlock(current: string): string {
-  return placeMarkedBlock(current, DMS_MODULES, modulesBlock());
+  return placeMarkedBlock(current, DMS_MODULES, modulesBlock()) ?? current;
 }

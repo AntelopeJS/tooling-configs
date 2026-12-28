@@ -106,9 +106,11 @@ export function placeFrameworkModulesBlock(
   current: string,
   packageName: string | undefined,
 ): string {
-  return placeMarkedBlock(
-    current,
-    FRAMEWORK_MODULES,
-    frameworkModulesBlock(frameworkRepo(packageName)),
+  return (
+    placeMarkedBlock(
+      current,
+      FRAMEWORK_MODULES,
+      frameworkModulesBlock(frameworkRepo(packageName)),
+    ) ?? current
   );
 }

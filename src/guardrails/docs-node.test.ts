@@ -136,3 +136,35 @@ test("the unformatted block of earlier packs is rewritten to the formatted shape
   assert.equal(bin(root, "sync").status, 0);
   assert.equal(formatCheck(root, ["README.md"]).status, 0);
 });
+
+test("an orphan Node start marker above a valid pair fails sync and the README stays, where a placement that pairs the first start with the first end deletes the prose between them", (t) => {
+  const root = repo(t);
+  const readme = `# Fixture\n\n${START}\n\nKeep me.\n\n${BLOCK}\n`;
+  put(root, "README.md", readme);
+  const result = bin(root, "sync");
+  assert.equal(result.status, 1);
+  assert.match(
+    result.stdout + result.stderr,
+    /README\.md: invalid antelopejs-docs-node markers/u,
+  );
+  assert.equal(read(root, "README.md"), readme);
+});
+
+test("one sync settles a package with an @antelopejs dependency and no README, where a plan that skips the Node block of the README it creates leaves drift", (t) => {
+  const root = repo(t);
+  put(
+    root,
+    "package.json",
+    JSON.stringify({
+      ...JSON.parse(read(root, "package.json")),
+      peerDependencies: { "@antelopejs/interface-core": ">=0.2.4 <1.0.0" },
+    }),
+  );
+  bin(root, "sync");
+  assert.ok(
+    read(root, "README.md").startsWith(
+      `## Requirements\n\n${BLOCK}\n\n## Compatibility\n`,
+    ),
+  );
+  assert.doesNotMatch(bin(root, "sync", ["--check"]).stdout, /README\.md/u);
+});
