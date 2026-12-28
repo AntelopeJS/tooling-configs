@@ -113,6 +113,7 @@ export const RULE_ROLLOUT = {
     added: "2026-11-09",
     promoted: "2026-11-09",
   },
+  "antelopejs/no-wall-clock-test-bound": { added: "2026-12-28" },
   "antelopejs/property-test-timeout": {
     added: "2026-11-28",
     promoted: "2026-11-28",
