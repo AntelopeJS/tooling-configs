@@ -207,6 +207,103 @@ test("a repository without the budgets file runs no budgets step, caught by an i
   );
 });
 
+/** Runs the checks as CI does for a pull request with this title and body. */
+function pullRequestChecks(root: string, title: string, body: string | null) {
+  put(
+    root,
+    ".git/event.json",
+    JSON.stringify({ pull_request: { title, body } }),
+  );
+  return checks(root, { GITHUB_EVENT_PATH: `${root}/.git/event.json` });
+}
+
+/** A repository without a budgets file on `main`, whose branch adds one commit with `message`. */
+function unbudgetedRepo(t: TestContext, message: string): string {
+  const root = testRepo(t);
+  execFileSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], {
+    cwd: root,
+  });
+  put(root, "a.txt", "a");
+  commitAs(root, message);
+  return root;
+}
+
+const NO_NUMBER =
+  /neither adds nor lowers a number in guardrails\.budgets\.json/;
+
+test("a perf pull request in a repository without the budgets file fails, caught by an implementation that runs the step only where the file exists", (t) => {
+  const root = unbudgetedRepo(t, "perf: read once");
+  for (const title of ["perf: read once", "perf(api)!: read once"]) {
+    const result = pullRequestChecks(root, title, null);
+    assert.equal(result.status, 1, title + result.stdout);
+    assert.match(result.stdout, NO_NUMBER);
+  }
+});
+
+test("a perf pull request that leaves, raises or drops the numbers fails, caught by an implementation that accepts any change to the file", (t) => {
+  for (const current of [
+    `${BASE}\n`,
+    RAISED,
+    budgets({ mockup: { coldEntryRequests: 125 } }),
+  ]) {
+    const root = branchRepo(
+      t,
+      BASE,
+      current,
+      "perf: read once\n\nBudget-Raise: a longer entry",
+    );
+    const result = pullRequestChecks(root, "perf: read once", "Why");
+    assert.equal(result.status, 1, current + result.stdout);
+    assert.match(result.stdout, NO_NUMBER);
+  }
+});
+
+test("a perf pull request that lowers a number or adds one, in a new file too, passes, caught by an implementation that asks for a lowered number or for the file on the base", (t) => {
+  const roots = [
+    branchRepo(
+      t,
+      BASE,
+      budgets({ mockup: { coldEntryRequests: 124 }, warm: 10 }),
+    ),
+    branchRepo(
+      t,
+      BASE,
+      budgets({ mockup: { coldEntryRequests: 125, reads: 3 }, warm: 10 }),
+    ),
+    unbudgetedRepo(t, "perf: read once"),
+  ];
+  put(roots[2], BUDGETS_FILE, BASE);
+  commitAs(roots[2], "test: hold the reads");
+  for (const root of roots) {
+    const result = pullRequestChecks(root, "perf: read once", null);
+    assert.equal(result.status, 0, result.stdout);
+  }
+});
+
+test("a Budget: none line excuses a perf pull request only with a reason, caught by an implementation that matches the key alone", (t) => {
+  const root = unbudgetedRepo(t, "perf: read once");
+  const run = (line: string) =>
+    pullRequestChecks(root, "perf: read once", `Why\r\n\r\n${line}\r\nMore`);
+  assert.equal(run("Budget: none, only the CI run is faster").status, 0);
+  for (const line of ["Budget: none", "Budget: none, ", "No Budget: none, x"])
+    assert.equal(run(line).status, 1, line);
+});
+
+test("a perf commit fails no pull request of another type and no merge queue run, caught by an implementation that reads the type from the commits", (t) => {
+  const root = unbudgetedRepo(t, "perf: read once");
+  for (const title of ["fix: read once", "performance: read once"]) {
+    const result = pullRequestChecks(root, title, null);
+    assert.equal(result.status, 0, title + result.stdout);
+  }
+  put(
+    root,
+    ".git/event.json",
+    JSON.stringify({ merge_group: { head_commit: { message: "perf: x" } } }),
+  );
+  const queued = checks(root, { GITHUB_EVENT_PATH: `${root}/.git/event.json` });
+  assert.equal(queued.status, 0, queued.stdout);
+});
+
 /** A clone two commits deep of a `feature` branch off `main` whose first commit raises the budget with `message`, then two more commits, as the shared CI checks out a pull request. */
 function shallowClone(t: TestContext, message: string): string {
   const upstream = testRepo(t);

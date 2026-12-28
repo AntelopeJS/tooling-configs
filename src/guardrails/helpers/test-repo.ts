@@ -110,7 +110,8 @@ export function usePreset(root: string, typeAware = false): void {
   );
 }
 
-function binEnv(env: Record<string, string | undefined>) {
+/** The environment {@link bin} gives a bin: the caller's, without its pull request and checks settings, plus `env`. */
+export function binEnv(env: Record<string, string | undefined>) {
   const {
     GITHUB_BASE_REF: _base,
     GITHUB_EVENT_PATH: _event,
