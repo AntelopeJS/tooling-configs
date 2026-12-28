@@ -205,6 +205,7 @@ export function guardrailsRules() {
             "antelopejs/no-constant-value-assertion",
             "antelopejs/no-self-import-in-tests",
             "antelopejs/no-typeof-function-only-test",
+            "antelopejs/no-wall-clock-test-bound",
             "antelopejs/property-test-timeout",
             "antelopejs/require-assertion",
           ),
