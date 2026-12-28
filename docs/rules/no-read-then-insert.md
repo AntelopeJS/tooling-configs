@@ -19,7 +19,7 @@ These pass:
 - An insert inside a `try` that awaits it and whose `catch` tolerates the lost race: it rethrows nothing, rethrows only when a condition does not recognise a duplicate-key error, or reads the row back and rethrows only when the row is still missing. A `.catch(...)` handler that does the same also passes.
 - An insert handed to a helper that also receives the table, such as `insertRowOnce(model, id, () => model.insert(row))`.
 - A read and an insert on different tables, an insert before the read, and route handlers that one function registers side by side.
-- A read and an insert that one call never runs both: a read inside a `return` the insert is outside of (`if (id !== null) return t.get(id); return t.insert(row);`), unless a `try` around that `return` holds the insert, and a read and an insert in opposite arms of an `if` or `?:`, or in `switch` cases where the read's case exits first, unless a loop of the function holds them.
+- A read and an insert that one call never runs both: a read inside a `return` the insert is outside of (`if (id !== null) return t.get(id); return t.insert(row);`), unless a `try` around that `return` holds the insert in its `catch` or `finally`, and a read and an insert in opposite arms of an `if` or `?:`, or in `switch` cases where the read's case exits first, unless a loop of the function holds them.
 
 ## Fix
 

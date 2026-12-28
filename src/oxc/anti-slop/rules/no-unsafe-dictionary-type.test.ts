@@ -19,6 +19,10 @@ tester.run("anti-slop/no-unsafe-dictionary-type", noUnsafeDictionaryTypeRule, {
 		"type AlsoAllowed = Record<string, Result<Data, unknown>>;",
 		"type Index<T> = Record<string, T>; type EntityIndex<T extends Entity> = Record<string, T>;",
 		"type Safe = Index<Command>; type Index<T> = Record<string, T>;",
+		{
+			name: "an argument that names the parameter it is passed to: overflows the stack of a rule that resolves it in the alias it is passed to",
+			code: "type Index<T> = Record<string, T>; export type Sparse<T> = Index<T | undefined>; type Frozen<T> = Index<Readonly<T>>; type A = Sparse<Command>;",
+		},
 		"type A = Map<string, unknown>; type B = ReadonlyMap<string, unknown>; type C = WeakMap<object, unknown>;",
 		"import { Record } from './local'; type A = Record<string, unknown>;",
 		"type Record<K, V> = { key: K; value: V }; type A = Record<string, unknown>;",
@@ -101,6 +105,11 @@ tester.run("anti-slop/no-unsafe-dictionary-type", noUnsafeDictionaryTypeRule, {
 			errors: 2,
 		},
 		{ code: "type Index<T = unknown> = Record<string, T>; type A = Index;", errors: 1 },
+		{
+			name: "`unknown` passed through two aliases that share a parameter name, where a rule that drops the shadowed argument passes it",
+			code: "type Index<T> = Record<string, T>; type Sparse<T> = Index<T | undefined>; type A = Sparse<unknown>;",
+			errors: 1,
+		},
 		{
 			code: "type Index<T, U = T> = Record<string, U>; type A = Index<string, unknown>;",
 			errors: 1,

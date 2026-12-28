@@ -121,6 +121,10 @@ tester.run(
         code: "// SAFETY: The parser returned a boolean.\nif (flag as boolean) run();",
       },
       {
+        name: "a rule that stops at the declaration in the head rejects a SAFETY line above the for",
+        code: "// SAFETY: The list holds nodes.\nfor (let node = head as Node; node; ) node = next(node);",
+      },
+      {
         name: "a rule that stops before the loop rejects a SAFETY line above a for-of whose iterable asserts",
         code: "// SAFETY: The parser returned an array.\nfor (const item of items as Item[]) use(item);",
       },

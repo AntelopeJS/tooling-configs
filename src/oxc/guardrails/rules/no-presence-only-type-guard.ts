@@ -274,11 +274,15 @@ const SCHEMA_METHODS = new Set([
   "is",
 ]);
 
+/** The built-in methods with a schema method's name, which check no shape. */
+const BUILT_IN_METHODS = new Set(["JSON.parse", "Date.parse", "Object.is"]);
+
 /** The bare names a schema call such as `schema.safeParse(value)` or `ajv.validate(schema, value)` checks whole. */
 function schemaInputs(node: ESTree.CallExpression): string[] {
   if (
     node.callee.type !== "MemberExpression" ||
-    !SCHEMA_METHODS.has(memberName(node.callee) ?? "")
+    !SCHEMA_METHODS.has(memberName(node.callee) ?? "") ||
+    BUILT_IN_METHODS.has(callName(node.callee) ?? "")
   )
     return [];
   return node.arguments.flatMap((argument) =>

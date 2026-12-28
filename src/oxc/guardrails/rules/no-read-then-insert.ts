@@ -37,7 +37,7 @@ import {
 import {
   conflictParameter,
   isFreshValue,
-  naturalKey,
+  naturalKeys,
 } from "../insert-arguments.ts";
 import { memberName } from "../shared.ts";
 import { isStoredFresh } from "../stored-ids.ts";
@@ -505,19 +505,18 @@ export const noReadThenInsertRule = defineRule({
         }
         for (const insert of facts.inserts) {
           if (reported.has(insert)) continue;
-          const key = naturalKey(facts.source, insert.call);
-          if (
-            key === null ||
-            isGuarded(facts, insert, insert.call, insert.scope, null) ||
-            !isExposed(
+          if (isGuarded(facts, insert, insert.call, insert.scope, null))
+            continue;
+          const key = naturalKeys(facts.source, insert.call).find((candidate) =>
+            isExposed(
               facts,
               insert,
               insert.scope,
-              { key, target: insert },
+              { key: candidate, target: insert },
               new Map(),
-            )
-          )
-            continue;
+            ),
+          );
+          if (key === undefined) continue;
           context.report({
             node: insert.callee,
             messageId: "keyedInsert",

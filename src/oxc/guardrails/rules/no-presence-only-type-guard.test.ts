@@ -282,6 +282,11 @@ function isDevHandshake(value: unknown): value is DevHandshake {
         errors: [uncheckedMember],
       },
       {
+        name: "JSON.parse and Object.is, which check no shape, where any method named parse or is counts as a schema",
+        code: "interface Config { name: string } function isConfig(value: unknown): value is Config { return typeof value === 'string' && JSON.parse(value) !== undefined; } function isOther(value: unknown): value is Config { return isObjectLike(value) && !Object.is(value, null); }",
+        errors: [uncheckedMember, uncheckedMember],
+      },
+      {
         name: "an assertion function",
         code: "interface Point { x: number; y: number } function assertPoint(value: unknown): asserts value is Point { if (!isObjectLike(value) || typeof value.x !== 'number') throw new TypeError('not a point'); }",
         errors: [uncheckedMember],

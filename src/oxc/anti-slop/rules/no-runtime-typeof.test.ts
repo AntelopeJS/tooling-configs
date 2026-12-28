@@ -55,6 +55,12 @@ tester.run("anti-slop/no-runtime-typeof", noRuntimeTypeofRule, {
 			options: allowInTypeGuards,
 		},
 		{
+			name: "a JSDoc predicate on a class field, where a rule that knows object properties and methods alone reports",
+			filename: "guards.js",
+			code: 'class Guards {\n  /** @returns {value is string} */\n  isText = (value) => typeof value === "string";\n}',
+			options: allowInTypeGuards,
+		},
+		{
 			name: "a JSDoc predicate in a .cjs file",
 			filename: "probe.cjs",
 			code: '/**\n * @param {unknown} value\n * @returns {value is string}\n */\nfunction isString(value) {\n  return typeof value === "string";\n}',

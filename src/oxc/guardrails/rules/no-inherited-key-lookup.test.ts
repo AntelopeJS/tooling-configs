@@ -13,6 +13,14 @@ const inOperator = { messageId: "inOperator" };
 tester.run("antelopejs/no-inherited-key-lookup", noInheritedKeyLookupRule, {
   valid: [
     {
+      name: "a member destructured from a table, read by index, where a rule that gives it the kind of the whole table reports",
+      code: "function f(config: Record<string, string[]>, i: number) { const { list } = config; const { other } = raw as Record<string, string[]>; return [list[i], other[i]]; }",
+    },
+    {
+      name: "a destructuring assignment writes the key, where a rule that knows only `=` on the member reports",
+      code: "function f(out: Record<string, number>, k: string, o: { a: number }) { [out[k]] = [1]; ({ a: out[k] } = o); ({ a: out[k] = 2 } = o); }",
+    },
+    {
       name: "a private name and a well-known symbol tested with in",
       code: "class A { #x = 1; static has(o: object) { return #x in o; } } const iterable = (o: object) => Symbol.iterator in o;",
     },
@@ -398,6 +406,11 @@ function b(implementation: UnparsedRecord, key: string) {
     {
       name: "an alias widened with as unknown, and a computed binding that is read beside a rest",
       code: "function f(t: Record<string, unknown>, key: string) { const holder = t as unknown; const { [key]: taken, ...rest } = t; return [isRecord(holder) ? holder[key] : undefined, taken, rest]; }",
+      errors: [lookup, lookup],
+    },
+    {
+      name: "the rest of a destructured table is still that table, and a pattern's default or computed key still reads one, where a rule that skips every destructured name or pattern passes them",
+      code: "function f(t: Record<string, string>, k: string, o: { a: string }) { const { a, ...rest } = t; let b: string; ({ a: b = t[k] } = o); return [a, b, rest[k]]; }",
       errors: [lookup, lookup],
     },
   ],

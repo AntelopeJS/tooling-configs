@@ -5,8 +5,8 @@ import ts from "../../typescript6.ts";
 
 import type { Imported, Route } from "./call-sites.ts";
 import { passesFresh } from "./fresh-arguments.ts";
+import { isCaught } from "./imported-catch.ts";
 import { INSERT_METHOD } from "./insert-arguments.ts";
-import { DUPLICATE_CHECK, READ_METHOD } from "./insert-facts.ts";
 import { TEST_FILE_GLOBS } from "./shared.ts";
 import { programConfig, project } from "./tsconfig-program.ts";
 
@@ -151,112 +151,6 @@ function exportSpecifier(
   );
 }
 
-function hasThrow(node: ts.Node): boolean {
-  if (ts.isThrowStatement(node)) return true;
-  if (ts.isFunctionLike(node)) return false;
-  return ts.forEachChild(node, hasThrow) ?? false;
-}
-
-function readsRows(node: ts.Node): boolean {
-  if (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    READ_METHOD.test(node.expression.name.text)
-  )
-    return true;
-  return ts.forEachChild(node, readsRows) ?? false;
-}
-
-function hasExit(node: ts.Node): boolean {
-  if (
-    ts.isReturnStatement(node) ||
-    ts.isContinueStatement(node) ||
-    ts.isBreakStatement(node)
-  )
-    return true;
-  if (ts.isFunctionLike(node)) return false;
-  return ts.forEachChild(node, hasExit) ?? false;
-}
-
-/** Whether a name or a literal outside every `throw` names a duplicate-key error, as `isDuplicateKey(error)` or `error.code === 11000` do. */
-function namesDuplicate(node: ts.Node): boolean {
-  if (ts.isThrowStatement(node)) return false;
-  if (
-    (ts.isIdentifier(node) ||
-      ts.isStringLiteralLike(node) ||
-      ts.isNumericLiteral(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddle(node) ||
-      ts.isTemplateTail(node)) &&
-    DUPLICATE_CHECK.test(node.text)
-  )
-    return true;
-  return ts.forEachChild(node, namesDuplicate) ?? false;
-}
-
-/** A handler that rethrows nothing, or that can finish without rethrowing, through an exit or with every `throw` inside a branch, and reads rows or names a duplicate-key error outside a `throw`, as the rule's own check of a catch in one file does. */
-function tolerates(handler: ts.Node): boolean {
-  const body =
-    ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)
-      ? handler.body
-      : handler;
-  if (!hasThrow(body)) return true;
-  return (
-    ts.isBlock(body) &&
-    (hasExit(body) || !body.statements.some(ts.isThrowStatement)) &&
-    (readsRows(body) || namesDuplicate(body))
-  );
-}
-
-/** Whether `block` awaits an expression that names `name`, as `await done` or `await Promise.all([done])` do. */
-function awaitsName(block: ts.Node, name: string): boolean {
-  const names = (node: ts.Node): boolean =>
-    (ts.isIdentifier(node) && node.text === name) ||
-    (!ts.isFunctionLike(node) && (ts.forEachChild(node, names) ?? false));
-  const visit = (node: ts.Node): boolean =>
-    (ts.isAwaitExpression(node) && names(node.expression)) ||
-    (ts.forEachChild(node, visit) ?? false);
-  return visit(block);
-}
-
-/** Whether a tolerant catch holds the insert: a `.catch` on its value, or a `try` around it that awaits it, directly or through the `const` it is bound to, seen through callbacks handed to a call. */
-function isCaught(call: ts.CallExpression): boolean {
-  let node: ts.Node = call;
-  let awaited = false;
-  let bound: string | undefined;
-  for (let parent = node.parent; parent !== undefined; parent = node.parent) {
-    awaited ||= ts.isAwaitExpression(parent);
-    if (
-      ts.isVariableDeclaration(parent) &&
-      parent.initializer === node &&
-      ts.isIdentifier(parent.name)
-    )
-      bound ??= parent.name.text;
-    if (
-      ts.isTryStatement(parent) &&
-      parent.tryBlock === node &&
-      parent.catchClause !== undefined &&
-      (awaited || (bound !== undefined && awaitsName(node, bound)))
-    )
-      return tolerates(parent.catchClause.block);
-    if (
-      ts.isPropertyAccessExpression(parent) &&
-      parent.expression === node &&
-      parent.name.text === "catch" &&
-      ts.isCallExpression(parent.parent) &&
-      parent.parent.arguments[0] !== undefined
-    )
-      return tolerates(parent.parent.arguments[0]);
-    if (ts.isFunctionLike(parent)) {
-      if (!ts.isCallExpression(parent.parent)) return false;
-      awaited = false;
-      bound = undefined;
-    }
-    node = parent;
-  }
-  return false;
-}
-
 /** Whether an options argument sets `conflict` to anything but `"error"`. */
 function isUpsert(call: ts.CallExpression): boolean {
   return call.arguments
@@ -290,9 +184,11 @@ function insertsOf(
   fn: ts.FunctionLikeDeclaration,
   file: ts.SourceFile,
 ): RemoteInsert[] {
-  const parameters = fn.parameters.map((parameter) =>
-    ts.isIdentifier(parameter.name) ? parameter.name.text : null,
-  );
+  const parameters = fn.parameters
+    .map((parameter) =>
+      ts.isIdentifier(parameter.name) ? parameter.name.text : null,
+    )
+    .filter((name) => name !== "this");
   const inserts: RemoteInsert[] = [];
   const visit = (node: ts.Node): void => {
     if (
@@ -300,7 +196,7 @@ function insertsOf(
       ts.isPropertyAccessExpression(node.expression) &&
       INSERT_METHOD.test(node.expression.name.text) &&
       !isUpsert(node) &&
-      !isCaught(node)
+      !isCaught(node, node.expression.expression.getText(file))
     ) {
       const receiver = node.expression.expression;
       const root = rootIdentifier(receiver);
