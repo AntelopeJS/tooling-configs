@@ -336,7 +336,7 @@ test("a repository whose collaborators cannot be read fails the check and keeps 
   const outcome = await garden(api, { checks: [repoAdmins] });
   assert.deepEqual(
     outcome.report.findings.map(({ subject }) => subject),
-    ["repo-admin:Glastis"],
+    ["repo-admin:Glastis", "check-failed"],
   );
   assert.deepEqual(outcome.failures, [
     { check: "repo-admins", reason: "web: GET collaborators: HTTP 403" },

@@ -8,7 +8,6 @@ import {
   object,
   optChild,
   optStr,
-  optTime,
   str,
   time,
   type JsonValue,
@@ -22,36 +21,18 @@ export interface OrgRepo {
   defaultBranch: string;
 }
 
-/** A reusable workflow a run called, as `path@ref` pinned to the commit `sha` it resolved to. */
-interface ReferencedWorkflow {
-  path: string;
-  sha: string;
-}
-
 export interface WorkflowRun {
   id: number;
   /** `completed`, or a state such as `queued` or `in_progress` while the run is live; `completed` when the payload lacks it. */
   status: string;
   conclusion: string | undefined;
   createdAt: number;
-  startedAt: number;
-  updatedAt: number;
   url: string;
   headSha: string;
   /** The event that started the run, such as `push` or `schedule`; empty when the payload lacks it. */
   event: string;
-  /** Empty when the run called no reusable workflow or the payload predates the field. */
-  referencedWorkflows: ReferencedWorkflow[];
   /** The GraphQL node id of the check suite the run belongs to; undefined when the payload lacks it. */
   checkSuiteNodeId: string | undefined;
-}
-
-export interface CheckRun {
-  id: number;
-  name: string;
-  conclusion: string | undefined;
-  url: string;
-  summary: string;
 }
 
 export interface Annotation {
@@ -108,7 +89,6 @@ export interface PackageJson {
   name: string | undefined;
   private: boolean;
   tooling: string | undefined;
-  hasTemplate: boolean;
 }
 
 export interface Artifact {
@@ -132,43 +112,16 @@ export function orgRepo(value: JsonValue): OrgRepo {
 
 export function workflowRun(value: JsonValue): WorkflowRun {
   const source = object(value, "workflow run");
-  const created = time(source, "created_at");
   return {
     id: num(source, "id"),
     status: optStr(source, "status") ?? "completed",
     conclusion: optStr(source, "conclusion"),
-    createdAt: created,
-    startedAt: optTime(source, "run_started_at") ?? created,
-    updatedAt: time(source, "updated_at"),
+    createdAt: time(source, "created_at"),
     url: str(source, "html_url"),
     headSha: optStr(source, "head_sha") ?? "",
     event: optStr(source, "event") ?? "",
-    referencedWorkflows: (source.referenced_workflows === null
-      ? []
-      : children(source, "referenced_workflows")
-    ).map((workflow) => ({
-      path: str(workflow, "path"),
-      sha: optStr(workflow, "sha") ?? "",
-    })),
     checkSuiteNodeId: optStr(source, "check_suite_node_id"),
   };
-}
-
-function checkRun(value: JsonValue): CheckRun {
-  const source = object(value, "check run");
-  const output = child(source, "output");
-  return {
-    id: num(source, "id"),
-    name: str(source, "name"),
-    conclusion: optStr(source, "conclusion"),
-    url: optStr(source, "html_url") ?? "",
-    summary: optStr(output, "summary") ?? "",
-  };
-}
-
-/** The check runs of every page of a commit's check runs listing. */
-export function checkRuns(values: readonly JsonValue[]): CheckRun[] {
-  return values.map(checkRun);
 }
 
 /** A check run annotation as GitHub's GraphQL API lists it, its level lowercased as REST spells it. */
@@ -236,7 +189,6 @@ export function alert(value: JsonValue): Alert {
 
 export function packageJson(path: string, text: string): PackageJson {
   const source = object(JSON.parse(text), path);
-  const antelope = child(source, "antelopeJs");
   const tooling = [source.dependencies, source.devDependencies]
     .map((group) =>
       group === undefined
@@ -249,7 +201,6 @@ export function packageJson(path: string, text: string): PackageJson {
     name: optStr(source, "name"),
     private: flag(source, "private"),
     tooling,
-    hasTemplate: antelope.template !== undefined,
   };
 }
 

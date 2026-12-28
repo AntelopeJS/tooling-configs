@@ -19,7 +19,7 @@ import {
   RENOVATE_CONFIGS,
   RENOVATE_PRESET,
 } from "../../guardrails/renovate.ts";
-import type { GardenApi } from "../api.ts";
+import { BudgetSpent, type GardenApi } from "../api.ts";
 import type { PackageJson } from "../decode.ts";
 import { PartialFailure, perRepo, scanEach, type Check } from "../check.ts";
 import { GardenContext, ORG, type GardenRepo } from "../context.ts";
@@ -222,7 +222,7 @@ async function toolingVersion(
       ];
 }
 
-async function checksStatus(
+async function checksContext(
   context: GardenContext,
   repo: GardenRepo,
 ): Promise<Finding[]> {
@@ -230,35 +230,16 @@ async function checksStatus(
   const live = (await context.judgingRuns(repo, "ci.yml", branch))?.at(0);
   if (live && live.status !== "completed") return [];
   const [latest] = (await context.branchRuns(repo, "ci.yml", branch)) ?? [];
-  const runs = (
-    await context.checkRuns(repo, latest?.headSha || branch)
-  ).filter(
-    ({ name }) =>
-      name === "checks" ||
-      REQUIRED_CONTEXTS.some((context) => context === name),
-  );
-  const reported = REQUIRED_CONTEXTS.map((context) =>
-    runs.find(({ name }) => name === context),
-  ).find((run) => run !== undefined);
-  if (reported === undefined)
-    return [
-      problem(
-        repo,
-        "checks-context",
-        `${branch} reports ${runs.length ? runs.map(({ name }) => name).join(", ") : "no checks"} instead of ${REQUIRED_CONTEXTS_TEXT}.`,
-        `The latest run on ${branch} reports ${REQUIRED_CONTEXTS_TEXT}.`,
-      ),
-    ];
-  return reported.conclusion === "success"
-    ? []
-    : [
-        problem(
-          repo,
-          "checks-red",
-          `${reported.name} on ${branch} is ${reported.conclusion ?? "pending"}: ${reported.url}`,
-          `${reported.name} is green on ${branch}.`,
-        ),
-      ];
+  const names = await context.checkNames(repo, latest?.headSha || branch);
+  if (REQUIRED_CONTEXTS.some((required) => names.includes(required))) return [];
+  return [
+    problem(
+      repo,
+      "checks-context",
+      `${branch} reports ${names.includes("checks") ? "checks" : "no checks"} instead of ${REQUIRED_CONTEXTS_TEXT}.`,
+      `The latest run on ${branch} reports ${REQUIRED_CONTEXTS_TEXT}.`,
+    ),
+  ];
 }
 
 const BRANCH_CLEANUP = "delete-branch-on-merge";
@@ -318,7 +299,7 @@ async function scan(
     ...(await workflowMajor(context, repo)),
     ...(await renovateConfig(context, repo)),
     ...(await toolingVersion(context, repo)),
-    ...(await checksStatus(context, repo)),
+    ...(await checksContext(context, repo)),
   ];
 }
 
@@ -378,7 +359,11 @@ export const conformance: Check = {
         extra.push(...(await list(context)));
       } catch (error) {
         failures.push(
-          `${subject}: ${error instanceof Error ? error.message : String(error)}`,
+          error instanceof BudgetSpent
+            ? error
+            : new Error(
+                `${subject}: ${error instanceof Error ? error.message : String(error)}`,
+              ),
         );
       }
     if (failures.length)

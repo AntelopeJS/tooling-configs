@@ -3,7 +3,6 @@ import {
   alert,
   annotation,
   branch,
-  checkRuns,
   adminLogins,
   logins,
   orgRepo,
@@ -13,7 +12,6 @@ import {
   type Alert,
   type Annotation,
   type Branch,
-  type CheckRun,
   type OrgRepo,
   type PackageJson,
   type PullRequest,
@@ -33,7 +31,6 @@ import {
   blobTexts,
   branchHistories,
   deletesBranchOnMerge,
-  lastChange,
   renovatingRepos,
   type BranchHistory,
   type RepoRef,
@@ -197,7 +194,7 @@ export class GardenContext {
   private readonly files = new Memo<string | undefined>();
   private readonly manifests = new Memo<PackageJson[]>();
   private readonly runs = new Memo<WorkflowRun[] | undefined>();
-  private readonly checks = new Memo<CheckRun[]>();
+  private readonly checks = new Memo<string[]>();
   private readonly queueRuns = new Memo<WorkflowRun[] | undefined>();
   private readonly pulls = new Memo<PullRequest[]>();
   private readonly alertLists = new Memo<Alert[] | undefined>();
@@ -205,7 +202,6 @@ export class GardenContext {
   private readonly searches = new Memo<Set<string>>();
   private readonly branchLists = new Memo<Branch[]>();
   private readonly cleanups = new Memo<boolean>();
-  private readonly pathChanges = new Memo<number | undefined>();
 
   private readonly graphql: Graphql = (query, variables) =>
     this.api.graphql(query, variables);
@@ -217,15 +213,6 @@ export class GardenContext {
   /** Non-archived repositories, untouchable ones removed, joined with their `pack` and `tier` properties. */
   async repos(): Promise<GardenRepo[]> {
     return (await this.listed()).filter((repo) => !repo.archived);
-  }
-
-  /** Names of archived repositories, which the Registry must not list. */
-  async archived(): Promise<Set<string>> {
-    return new Set(
-      (await this.listed())
-        .filter((repo) => repo.archived)
-        .map((repo) => repo.name),
-    );
   }
 
   private listed(): Promise<GardenRepo[]> {
@@ -465,14 +452,15 @@ export class GardenContext {
     }
   }
 
-  checkRuns(repo: GardenRepo, branch: string): Promise<CheckRun[]> {
-    return this.checks.get(`${repo.name}:${branch}`, async () =>
-      checkRuns(
+  /** The names of the check runs reported on a commit or on the head of a branch. */
+  checkNames(repo: GardenRepo, ref: string): Promise<string[]> {
+    return this.checks.get(`${repo.name}:${ref}`, async () =>
+      (
         await this.api.pages(
-          `/repos/${ORG}/${repo.name}/commits/${branch}/check-runs`,
+          `/repos/${ORG}/${repo.name}/commits/${ref}/check-runs`,
           "check_runs",
-        ),
-      ),
+        )
+      ).map((run) => str(object(run, "check run"), "name")),
     );
   }
 
@@ -497,17 +485,6 @@ export class GardenContext {
     branches: readonly Branch[],
   ): Promise<BranchHistory[]> {
     return branchHistories(this.graphql, repoRef(repo), branches);
-  }
-
-  /** When the newest commit of the branch that touched the path was committed, in milliseconds; undefined when none did. */
-  lastChange(
-    repo: GardenRepo,
-    path: string,
-    branch: string,
-  ): Promise<number | undefined> {
-    return this.pathChanges.get(`${repo.name}:${branch}:${path}`, () =>
-      lastChange(this.graphql, repoRef(repo), branch, path),
-    );
   }
 
   /** Whether GitHub deletes a pull request's head branch once it merges. */

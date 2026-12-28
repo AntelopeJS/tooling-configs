@@ -1,7 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
 
 import {
   isObject,
@@ -43,11 +40,6 @@ export class BudgetSpent extends Error {
   }
 }
 
-export interface RegistryFile {
-  path: string;
-  content: string;
-}
-
 export type WriteMethod = "DELETE" | "PATCH" | "POST" | "PUT";
 
 /** Everything the Gardener touches outside its own process. Tests replace it with recorded answers. */
@@ -61,7 +53,6 @@ export interface GardenApi {
   npm(name: string): Promise<JsonValue | undefined>;
   /** The size a `HEAD` of `url` announces, undefined without a `content-length`; throws {@link ApiError} for an error status. */
   contentLength(url: string): Promise<number | undefined>;
-  registryDiffers(files: RegistryFile[]): Promise<boolean>;
   now(): Date;
 }
 
@@ -85,33 +76,6 @@ function withPaging(path: string): string {
   return path.includes("per_page=")
     ? path
     : `${path}${path.includes("?") ? "&" : "?"}per_page=100`;
-}
-
-/** Runs the released `antelopejs-registry --check` against committed manifests copied to a temporary directory. */
-function registryCheck(files: RegistryFile[]): boolean {
-  const directory = mkdtempSync(join(tmpdir(), "garden-registry-"));
-  try {
-    for (const file of files) {
-      mkdirSync(dirname(join(directory, file.path)), { recursive: true });
-      writeFileSync(join(directory, file.path), file.content);
-    }
-    const result = spawnSync(
-      "npx",
-      [
-        "--yes",
-        "--package",
-        "@antelopejs/tooling-configs@latest",
-        "antelopejs-registry",
-        "--check",
-        directory,
-      ],
-      { encoding: "utf8" },
-    );
-    if (result.error) throw result.error;
-    return result.status !== 0;
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
 }
 
 function githubHeaders(token: string) {
@@ -313,9 +277,6 @@ export function createApi(token: string): GardenApi {
         );
       const length = response.headers.get("content-length");
       return length !== null && isString(length) ? Number(length) : undefined;
-    },
-    async registryDiffers(files) {
-      return registryCheck(files);
     },
     now() {
       return new Date();

@@ -20,15 +20,6 @@ const BRANCHES_PER_QUERY = 40;
 /** Repositories one {@link renovateQuery} searches. */
 const SEARCHES_PER_QUERY = 50;
 
-/** When the newest commit of a ref that touched a path was committed. */
-const LAST_CHANGE = `query GardenLastChange($owner: String!, $name: String!, $ref: String!, $path: String!) {
-  repository(owner: $owner, name: $name) {
-    object(expression: $ref) {
-      ... on Commit { history(first: 1, path: $path) { nodes { committedDate } } }
-    }
-  }
-}`;
-
 /** Whether merged head branches are deleted, and what the token may do on the repository. */
 const MERGE_SETTINGS = `query GardenMergeSettings($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) { deleteBranchOnMerge viewerPermission }
@@ -214,29 +205,6 @@ export async function branchHistories(
     }
   }
   return histories;
-}
-
-/** When the newest commit of the ref that touched the path was committed, in milliseconds; undefined when none did. */
-export async function lastChange(
-  graphql: Graphql,
-  repo: RepoRef,
-  ref: string,
-  path: string,
-): Promise<number | undefined> {
-  const [newest] = children(
-    child(
-      child(
-        repository(
-          await graphql(LAST_CHANGE, { ...repo, ref, path }),
-          "last change query",
-        ),
-        "object",
-      ),
-      "history",
-    ),
-    "nodes",
-  );
-  return newest === undefined ? undefined : time(newest, "committedDate");
 }
 
 /** Whether GitHub deletes a pull request's head branch once it merges; throws when the token cannot read it. */

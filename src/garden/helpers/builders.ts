@@ -11,30 +11,15 @@ export function run(
   id: number,
   conclusion: string,
   hoursAgo: number,
-  seconds = 60,
-  workflowSha?: string,
 ): JsonObject {
-  const body: JsonObject = {
+  return {
     id,
     event: "push",
     conclusion,
     created_at: ago(hoursAgo),
-    run_started_at: ago(hoursAgo),
-    updated_at: new Date(
-      NOW.getTime() - hoursAgo * HOUR + seconds * 1000,
-    ).toISOString(),
     html_url: `https://github.com/AntelopeJS/x/actions/runs/${id}`,
     head_sha: `sha${id}`,
   };
-  if (workflowSha !== undefined)
-    body.referenced_workflows = [
-      {
-        path: "AntelopeJS/.github/.github/workflows/ci-node.yml@refs/tags/v1",
-        ref: "refs/tags/v1",
-        sha: workflowSha,
-      },
-    ];
-  return body;
 }
 
 /** A completed `merge_group` run of ci.yml whose check suite is `checkSuiteId`, its node id `CS_<checkSuiteId>`. */

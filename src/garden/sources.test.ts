@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { linkRot } from "./checks/artifacts.ts";
-import { captureScenes, webBuild } from "./checks/pipelines.ts";
+import { webBuild } from "./checks/pipelines.ts";
 import { run } from "./helpers/builders.ts";
 import { FakeApi, zip } from "./helpers/fake-api.ts";
 import type { CheckResult } from "./types.ts";
@@ -88,58 +88,6 @@ test("link rot reads the report of a scheduled run, not the newer one of a pull 
   ]);
   assert.deepEqual(keys(await linkRot.run(api.context())), [
     "mongodb|link-rot|README.md",
-  ]);
-});
-
-function scenes(conclusion: string, notes: string[]): FakeApi {
-  return new FakeApi()
-    .org([{ name: "dms", tier: "N2" }])
-    .route("/repos/AntelopeJS/dms/actions/workflows/docs-captures.yml/runs", {
-      workflow_runs: [run(4, conclusion, 3)],
-    })
-    .route("/repos/AntelopeJS/dms/actions/runs/4/jobs", { jobs: [{ id: 77 }] })
-    .route(
-      "/repos/AntelopeJS/dms/check-runs/77/annotations",
-      notes.map((message) => ({ message })),
-    );
-}
-
-test("a failed docs-captures run yields one Finding per scene id named in its annotations", async () => {
-  const api = scenes("failure", [
-    "scene dashboard-home: selector missing",
-    "Scene: billing.invoice failed",
-    "scene dashboard-home: again",
-  ]);
-  assert.deepEqual(keys(await captureScenes.run(api.context())), [
-    "dms|capture-scenes|billing.invoice",
-    "dms|capture-scenes|dashboard-home",
-  ]);
-  assert.deepEqual(
-    keys(await captureScenes.run(scenes("success", []).context())),
-    [],
-  );
-});
-
-test("captures are skipped while no repository has the workflow", async () => {
-  const api = new FakeApi().org([{ name: "dms", tier: "N2" }]);
-  assert.deepEqual(await captureScenes.run(api.context()), {
-    kind: "skipped",
-    reason: "no repository runs docs-captures.yml yet",
-  });
-});
-
-test("captures judge the last run of the default branch, not a newer green one of a pull request whose branch has its name", async () => {
-  const api = scenes("failure", ["scene dashboard-home: gone"]).route(
-    "/repos/AntelopeJS/dms/actions/workflows/docs-captures.yml/runs",
-    {
-      workflow_runs: [
-        { ...run(5, "success", 1), event: "pull_request" },
-        run(4, "failure", 3),
-      ],
-    },
-  );
-  assert.deepEqual(keys(await captureScenes.run(api.context())), [
-    "dms|capture-scenes|dashboard-home",
   ]);
 });
 
