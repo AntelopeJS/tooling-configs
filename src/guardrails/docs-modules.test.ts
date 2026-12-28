@@ -89,6 +89,13 @@ test("a README without the markers gets no table, and --check stays clean", (t) 
   assert.deepEqual(syncRepository(root, { check: true }).paths, []);
 });
 
+test("a fenced example of the markers stays as written beside the real pair, where a search of the raw text writes the table inside it or counts two pairs", (t) => {
+  const example = `\`\`\`md\n${DMS_MODULES_START}\n${DMS_MODULES_END}\n\`\`\`\n`;
+  const root = repoWithReadme(t, `# Example\n\n${example}\n${STALE}`);
+  assert.deepEqual(syncRepository(root).errors, []);
+  assert.equal(read(root, "README.md"), `# Example\n\n${example}\n${BLOCK}`);
+});
+
 const S = DMS_MODULES_START;
 const E = DMS_MODULES_END;
 

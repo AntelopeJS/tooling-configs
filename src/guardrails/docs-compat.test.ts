@@ -517,9 +517,7 @@ test("sync removes the block once the last @antelopejs dependency is gone, where
     manifest({ name: "@antelopejs/a", version: "1.0.0" }),
   );
   assert.deepEqual(syncRepository(root).errors, []);
-  assert.equal(
-    read(root, "packages/a/README.md"),
-    "# a\n\n## Compatibility\n\n",
-  );
+  assert.equal(read(root, "packages/a/README.md"), "# a\n\n## Compatibility\n");
+  assert.equal(formatCheck(root, ["packages/a/README.md"]).status, 0);
   assert.deepEqual(syncRepository(root, { check: true }).paths, []);
 });

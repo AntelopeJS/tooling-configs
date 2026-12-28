@@ -19,13 +19,14 @@ import {
 } from "./catalogs.ts";
 import { placeFrameworkModulesBlock } from "./docs-framework-modules.ts";
 import { placeModulesBlock } from "./docs-modules.ts";
-import {
-  finalNewline,
-  nodeBlock,
-  placeNodeBlock,
-  unfenced,
-} from "./docs-node.ts";
+import { finalNewline, nodeBlock, placeNodeBlock } from "./docs-node.ts";
 import { supportedNode } from "./engines.ts";
+import {
+  aroundMarkedBlock,
+  markers,
+  placeMarkedBlock,
+  unfenced,
+} from "./marker-block.ts";
 import { tableLines } from "./markdown-table.ts";
 import {
   parseManifest,
@@ -33,8 +34,9 @@ import {
   type PackageManager,
 } from "./package.ts";
 
-export const DOCS_COMPAT_START = "<!-- antelopejs-docs-compat:start -->";
-export const DOCS_COMPAT_END = "<!-- antelopejs-docs-compat:end -->";
+const DOCS_COMPAT = markers("antelopejs-docs-compat");
+export const DOCS_COMPAT_START = DOCS_COMPAT.start;
+export const DOCS_COMPAT_END = DOCS_COMPAT.end;
 
 const LOCKFILE = "pnpm-lock.yaml";
 const SCOPE = "@antelopejs/";
@@ -111,17 +113,10 @@ export function placeCompatBlock(
   block: string,
 ): string {
   const text = current ?? "";
-  const searched = unfenced(text);
-  const start = searched.indexOf(DOCS_COMPAT_START);
-  const end = searched.indexOf(DOCS_COMPAT_END);
-  if ((start === -1) !== (end === -1) || end < start)
-    throw new Error(
-      "incomplete antelopejs-docs-compat markers. Repair or delete them, then rerun antelopejs-sync.",
-    );
-  if (start !== -1)
-    return `${text.slice(0, start)}${block}${text.slice(end + DOCS_COMPAT_END.length).replace(/^\r?\n/, "")}`;
+  const placed = placeMarkedBlock(text, DOCS_COMPAT, block);
+  if (placed !== undefined) return placed;
   const lines = text.split("\n");
-  const searchedLines = searched.split("\n");
+  const searchedLines = unfenced(text).split("\n");
   const legacy = replaceLegacyTables(lines, searchedLines, block);
   if (legacy) return finalNewline(legacy.join("\n"));
   const heading = searchedLines.findIndex((line) =>
@@ -145,11 +140,11 @@ export function placeCompatBlock(
 
 /** The README without the block, markers included, once a package has no `@antelopejs/*` dependency left to list. */
 function removeCompatBlock(current: string): string {
-  const searched = unfenced(current);
-  const start = searched.indexOf(DOCS_COMPAT_START);
-  const end = searched.indexOf(DOCS_COMPAT_END);
-  if (start === -1 || end < start) return current;
-  return `${current.slice(0, start)}${current.slice(end + DOCS_COMPAT_END.length).replace(/^\r?\n/, "")}`;
+  const around = aroundMarkedBlock(current, DOCS_COMPAT);
+  if (around === undefined) return current;
+  const before = around.before.trimEnd();
+  const after = around.after.replace(/^(?:[ \t]*\r?\n)+/, "");
+  return finalNewline([before, after].filter(Boolean).join("\n\n"));
 }
 
 /** What sync writes for the documentation: each qualifying package's README and the caller's `docs-files` lines. */
@@ -431,10 +426,9 @@ function planPackage(
     tested: lock && resolvedVersion(root, lock, name),
   }));
   try {
-    const withRequirements =
-      standard && current !== undefined
-        ? placeNodeBlock(current, nodeBlock(node))
-        : current;
+    const withRequirements = standard
+      ? placeNodeBlock(current ?? "", nodeBlock(node))
+      : current;
     plan.readmes.push({
       path: readme,
       current,

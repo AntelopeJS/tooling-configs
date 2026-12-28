@@ -105,7 +105,8 @@ block in place of its first `<!-- docs-compat: ./package.json#... -->` table
 (other such tables are removed), else right under its `## Compatibility`
 heading, else in a new `## Compatibility` section at the end. It looks for the
 markers, the legacy tables and the heading outside fenced code blocks, so a
-fenced example of them stays as written. Prose outside the
+fenced example of them stays as written. A README that holds anything but one
+start marker followed by one end marker fails sync. Prose outside the
 markers stays; delete hand-written compatibility prose yourself. Do not edit the
 block: `antelopejs-sync --check` reports it as drift. When a package no longer
 depends on any `@antelopejs/*` package, sync removes the block and its markers
@@ -133,7 +134,8 @@ Sync writes the table between them, from the list in `src/guardrails/docs-module
 so adding or renaming a module changes that list once. A README without the
 markers gets nothing. Text outside the markers stays. `antelopejs-sync --check`
 reports a README whose table differs as drift, and fails on any README that
-does not hold exactly one start marker followed by one end marker.
+does not hold exactly one start marker followed by one end marker. Markers in a
+fenced code block do not count.
 
 ## Generated framework module table
 
