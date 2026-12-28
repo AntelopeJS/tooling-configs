@@ -208,22 +208,24 @@ function readText(file: string): string {
 }
 
 function readConfig(dir: string, config: string, findings: Findings): Config {
-  const text = readText(path.join(dir, `${config}.cfg`));
-  const code = text.replaceAll(COMMENT, " ");
+  const code = readText(path.join(dir, `${config}.cfg`)).replaceAll(
+    COMMENT,
+    " ",
+  );
   const property = /\bPROPERT(?:Y|IES)\b/.exec(code)?.[0];
   if (property)
     fail(
       `${config}.cfg names a ${property}; checkSpec checks invariants only, so run TLC on it by hand`,
     );
   const constants = Array.from(
-    text.matchAll(/^\s+(\w+)\s*=\s*(.+?)\s*$/gm),
+    code.matchAll(/^\s+(\w+)\s*=\s*(.+?)\s*$/gm),
     ([, name, value]) => `  ${name} = ${value}`,
   );
   const invariants = Array.from(code.matchAll(INVARIANTS), ([, names]) =>
     names.trim().split(/\s+/),
   ).flat();
   const bounds = Array.from(
-    text.matchAll(/^\s*(?:(?:ACTION_)?CONSTRAINTS?|SYMMETRY|VIEW)\b.*$/gm),
+    code.matchAll(/^\s*(?:(?:ACTION_)?CONSTRAINTS?|SYMMETRY|VIEW)\b.*$/gm),
     ([line]) => line.trim(),
   );
   for (const line of bounds)

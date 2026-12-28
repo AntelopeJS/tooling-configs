@@ -243,6 +243,7 @@ it("passes an image that is a capture output or marked illustration, and fails a
     "docs/images/flow.svg": "<svg/>",
     "docs/images/logo.svg": "<svg/>",
     "docs/images/hand.png": "png",
+    "docs/images/bare.png": "png",
     "docs/captures.ts":
       'export default [{ id: "home", output: "docs/images/home.webp" }];\n',
     "docs/page.md": PAGE(
@@ -256,12 +257,15 @@ it("passes an image that is a capture output or marked illustration, and fails a
         "![Hand made](./images/hand.png)",
         "",
         "![Remote](https://example.com/shot.png)",
+        "",
+        "<img src=./images/bare.png>",
       ].join("\n"),
     ),
   });
   assert.deepEqual(failures, [
     "docs/page.md: image ./images/hand.png is neither a docs/captures.ts output nor marked illustration",
     "docs/page.md: image https://example.com/shot.png is neither a docs/captures.ts output nor marked illustration",
+    "docs/page.md: image ./images/bare.png is neither a docs/captures.ts output nor marked illustration",
   ]);
 });
 

@@ -142,3 +142,14 @@ test("pnpm:release-age names a package.json that is not valid JSON, where the ru
   );
   assert.doesNotMatch(result.stdout, /Run antelopejs-sync/);
 });
+
+test("pnpm:release-age passes a prerelease pin above 10.17.0, where a step that asks npm whether the range admits it calls the pin older", (t) => {
+  const root = pnpmRepo(t, `minimumReleaseAge: 1440\n${EXCLUDE}`);
+  put(
+    root,
+    "package.json",
+    JSON.stringify({ packageManager: "pnpm@10.18.0-rc.0" }),
+  );
+  const result = checks(root);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});

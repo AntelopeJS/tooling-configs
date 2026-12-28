@@ -3,7 +3,7 @@ import { dirname, join, posix } from "node:path";
 
 import { type Document, isMap, isScalar, isSeq, parseDocument } from "yaml";
 
-import { admits } from "../garden/semver.ts";
+import { covers } from "../garden/semver.ts";
 import type { AgentsBlockContext } from "./agents-block.ts";
 import {
   CAPTURE_PEERS,
@@ -76,8 +76,8 @@ function creation(manifest: Manifest): "write" | "age" | "nested" {
       ? manifest.packageManager?.split("@")[1]
       : undefined;
   if (pinned === undefined) return "write";
-  if (!admits(`>=${HONOURS_RELEASE_AGE}`, pinned)) return "age";
-  return admits(`>=11.0.0 <${SCOPED_NESTED_INSTALLS}`, pinned)
+  if (!covers(`>=${HONOURS_RELEASE_AGE}`, pinned)) return "age";
+  return covers(`>=11.0.0 <${SCOPED_NESTED_INSTALLS}`, pinned)
     ? "nested"
     : "write";
 }

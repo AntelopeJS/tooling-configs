@@ -444,6 +444,28 @@ test("an invariant a comment names is not checked, so a runner that reads names 
   assert.ok(run.lines.includes("holds  Bounded (5 states)"));
 });
 
+for (const comment of [
+  "(*\nCONSTRAINT Small\n*)",
+  "(*\n  Limit = 2\n*)",
+  "\\* CONSTRAINT Small",
+])
+  test(`${JSON.stringify(comment)} changes nothing, where a runner that reads it bounds the model and passes a spec that breaks BelowThree`, (t) => {
+    const run = checkRules(t, `${comment}\nINVARIANT BelowThree\n`);
+    assert.equal(run.status, 1, run.stderr);
+    assert.ok(
+      run.lines.includes("BROKEN BelowThree: Initial -> Inc -> Inc -> Inc"),
+      run.lines.join("\n"),
+    );
+  });
+
+test("a CONSTRAINT with a comment after its name bounds the model, where a runner that reads the comment as a second name exits 2", (t) => {
+  const run = checkRules(
+    t,
+    "CONSTRAINT Small \\* keep it small\nINVARIANT BelowThree\n",
+  );
+  assert.equal(run.status, 0, run.stderr);
+});
+
 test("a temporal property exits 2, where a runner that drops the line passes a configuration it did not check", (t) => {
   const run = checkRules(t, "INVARIANT Bounded\nPROPERTY Live\n");
   assert.equal(run.status, 2);

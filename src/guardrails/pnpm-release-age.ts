@@ -3,7 +3,7 @@ import { join, posix } from "node:path";
 
 import { isMap, isScalar, isSeq, parseDocument } from "yaml";
 
-import { admits } from "../garden/semver.ts";
+import { covers } from "../garden/semver.ts";
 import { gitFiles } from "./files.ts";
 import { parseManifest } from "./package.ts";
 import {
@@ -72,7 +72,7 @@ function rootPin(root: string): string | undefined {
     const [manager, version] = pin?.split("@") ?? [];
     return manager === "pnpm" &&
       version !== undefined &&
-      admits(`>=${HONOURS_RELEASE_AGE}`, version)
+      covers(`>=${HONOURS_RELEASE_AGE}`, version)
       ? pin
       : undefined;
   } catch {
@@ -113,7 +113,7 @@ function packageJsonFailures(root: string): PinFailure[] {
       if (
         manager !== "pnpm" ||
         version === undefined ||
-        admits(`>=${HONOURS_RELEASE_AGE}`, version)
+        covers(`>=${HONOURS_RELEASE_AGE}`, version)
       )
         return [];
       const failure = `${file} pins packageManager to ${pin}, and pnpm before ${HONOURS_RELEASE_AGE} installs a release the day it is published, whatever ${RELEASE_AGE} says.`;

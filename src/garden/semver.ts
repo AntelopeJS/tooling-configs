@@ -4,3 +4,8 @@ import { satisfies, validRange } from "semver";
 export function admits(range: string, release: string): boolean {
   return validRange(range) === null || satisfies(release, range);
 }
+
+/** Whether a version in use, such as a `packageManager` pin, falls in a range by precedence alone: `10.18.0-rc.0` is past `>=10.17.0`, though npm would not install it for that range. */
+export function covers(range: string, version: string): boolean {
+  return satisfies(version, range, { includePrerelease: true });
+}
