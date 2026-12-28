@@ -9,6 +9,7 @@ export default {
     ignoreBinaries: ["icacls", "netstat", "script"],
   }),
   workspaces: {
+    ".": { entry: ["src/**/*.test.ts"] },
     "actions/docs": {
       entry: ["check.mjs", "check.test.mjs"],
       project: ["*.mjs"],
