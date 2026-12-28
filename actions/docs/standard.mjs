@@ -213,10 +213,12 @@ function images(doc) {
     if (token.type !== "html") return;
     const html = token.text.replace(/<!--[\s\S]*?-->/g, "");
     for (const tag of html.matchAll(/<img\b[^>]*>/gi)) {
-      const src = tag[0].match(/\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+      const src = tag[0].match(
+        /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i,
+      );
       if (src)
         found.push({
-          href: src[1] ?? src[2],
+          href: src[1] ?? src[2] ?? src[3],
           marked: /\sdata-illustration\b/i.test(tag[0]),
         });
     }

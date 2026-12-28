@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { admits } from "./semver.ts";
+import { admits, covers } from "./semver.ts";
 
 test("a 0.x caret stops at the next minor, so a range that skips the newest minor excludes it", () => {
   assert.equal(admits("^0.2.3", "0.2.9"), true);
@@ -23,4 +23,10 @@ test("a prerelease, a partial version and a hyphen range follow npm, where a par
   assert.equal(admits("^1", "2.0.0"), false);
   assert.equal(admits("~0.4", "0.9.0"), false);
   assert.equal(admits("0.4.0 - 0.5.0", "0.4.5"), true);
+});
+
+test("a prerelease in use falls in a range by precedence, where npm's own rule refuses 10.18.0-rc.0 past 10.17.0 and one that drops the prerelease accepts 10.17.0-rc.0", () => {
+  assert.equal(covers(">=10.17.0", "10.18.0-rc.0"), true);
+  assert.equal(covers(">=10.17.0", "10.17.0-rc.0"), false);
+  assert.equal(covers(">=11.0.0 <11.27.1", "11.20.0-rc.0"), true);
 });

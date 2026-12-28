@@ -1,11 +1,15 @@
 const FRAMEWORK = new Set(["antelopejs", "tooling-configs", "dms"]);
 const MODULES = new Set([
+  "adyen",
   "api",
   "auth-jwt",
+  "auth-oidc",
   "brevo",
   "brevo-private",
   "cdn",
   "checkout-com",
+  "clickhouse",
+  "event-store-database",
   "mailchimp",
   "mollie",
   "mongodb",
@@ -13,9 +17,14 @@ const MODULES = new Set([
   "mysql",
   "nodemailer",
   "payment-subscriptions",
+  "paypal",
   "postgres",
+  "postmark",
   "redis",
+  "resend",
   "rethinkdb",
+  "sendgrid",
+  "ses",
   "stripe",
 ]);
 const FAMILIES = ["interface-", "file-storage-", "template-", "dms-"] as const;
