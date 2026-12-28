@@ -208,11 +208,12 @@ export function createApi(token: string): GardenApi {
     });
     if (!response.ok) {
       const missing = missingScopes(response);
+      const lacks = missing.length
+        ? `, the token lacks the ${missing.join(" or ")} scope`
+        : "";
       throw new ApiError(
         response.status,
-        missing.length
-          ? `GET ${path}: HTTP ${response.status}, the token lacks the ${missing.join(" or ")} scope`
-          : `GET ${path}: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`,
+        `GET ${path}: HTTP ${response.status}${lacks} ${(await response.text()).slice(0, 200)}`,
         missing,
       );
     }

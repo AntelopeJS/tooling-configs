@@ -194,6 +194,34 @@ test("a GitHub read names no scope when the token holds an accepted one, lists n
   assert.deepEqual((await failureOf()).missingScopes, []);
 });
 
+test("a repository whose Dependabot alerts are disabled has none to read for a GitHub App token, whose scope list is empty, where an error that names only the missing scope fails the check", async (context) => {
+  context.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      { message: "Dependabot alerts are disabled for this repository." },
+      {
+        status: 403,
+        headers: {
+          "X-Accepted-OAuth-Scopes": "repo, security_events",
+          "X-OAuth-Scopes": "",
+        },
+      },
+    ),
+  );
+  const repo: GardenRepo = {
+    name: "adyen",
+    archived: false,
+    isPrivate: false,
+    language: undefined,
+    defaultBranch: "main",
+    pack: "full",
+    tier: "N1",
+  };
+  assert.equal(
+    await new GardenContext(createApi("token")).alerts(repo),
+    undefined,
+  );
+});
+
 test("once a core REST answer leaves fewer than 1000 calls, the client sends no REST call and the report lists each check it skipped once, so a client that spends the quota to zero, stops on the search bucket's own count, lists the stop per repository or drops what a check found before it fails", async (context) => {
   const answers = [
     { resource: "core", remaining: "1000" },
