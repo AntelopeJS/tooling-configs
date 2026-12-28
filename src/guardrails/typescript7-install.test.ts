@@ -5,9 +5,9 @@ import test from "node:test";
 
 import {
   assertCompilers,
+  assertKeepsTypeScript,
   consumer,
   installs,
-  assertKeepsTypeScript,
   run,
 } from "./helpers/pack-consumer.ts";
 import { packedPack } from "./helpers/packed-pack.ts";

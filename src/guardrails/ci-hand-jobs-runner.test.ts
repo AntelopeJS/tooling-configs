@@ -309,7 +309,7 @@ test("a matrix of GitHub labels that a step compares or an exclude names keeps i
   }
 });
 
-test("a matrix sync cannot read is reported and untouched, so an implementation that rewrites a generated list or item, keys one ternary on two Windows labels, drops a ternary branch that names another runner, or moves macOS to Linux fails", () => {
+test("a matrix sync cannot read is reported and untouched, so an implementation that keys one ternary on two Windows labels, drops a ternary branch that names another runner, or moves macOS to Linux fails", () => {
   for (const job of [
     "  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-2022, windows-latest]\n    steps:\n      - run: pnpm win\n",
     "  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    steps:\n      - run: pnpm test\n",

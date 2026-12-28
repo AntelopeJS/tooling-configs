@@ -13,8 +13,7 @@ import { parseWeights, shardFiles, testFiles } from "./shards.ts";
 /**
  * Runs the test files of shard `SHARD` of `TOTAL` from the repository root, the longest first, and writes the seconds
  * each took to `durations.json` in `RUNNER_TEMP`. `node --test` would start them in path order, so a long file could
- * start last and run alone, and leaves one core idle, though a test mostly waits for the command it spawned. Exits 1
- * unless the summary of the whole run reports success.
+ * start last and run alone, and would leave one core idle. Exits 1 unless the summary of the whole run reports success.
  */
 function runShard(): number {
   const { RUNNER_TEMP, SHARD, TOTAL } = process.env;

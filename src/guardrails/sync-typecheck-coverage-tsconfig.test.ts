@@ -10,7 +10,7 @@ import { put, testRepo } from "./helpers/test-repo.ts";
 const FULL = { typecheck: "tsc --noEmit" };
 const SKIPS = '{ "compilerOptions": { "skipLibCheck": true } }';
 
-test("every tsc launcher is recognised in build and in typecheck; a check that knows only a bare tsc misses the skipped program in build and the covering run in typecheck", (t) => {
+test("every tsc launcher and antelopejs-tsc are recognised in build and in typecheck; a check that knows only a bare tsc misses the skipped program in build and the covering run in typecheck", (t) => {
   for (const tsc of [
     "node ./node_modules/typescript/bin/tsc",
     "npx tsc",

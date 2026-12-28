@@ -142,7 +142,7 @@ const corePeer = (range: string): StubModuleRelease => ({
   peerDependencies: { "@antelopejs/core": range },
 });
 
-test("a prerelease past a bare '<X.Y.Z' passes exactly when its comparator set admits it under semver's default prerelease rule, as pnpm judges it, caught by an implementation that vetoes an exact pin of that prerelease lists the comparators that may name it, or satisfies no range with a prerelease", async (t) => {
+test("a prerelease past a bare '<X.Y.Z' passes exactly when its comparator set admits it under semver's default prerelease rule, as pnpm judges it, caught by an implementation that vetoes an exact pin of that prerelease, lists the comparators that may name it, or satisfies no range with a prerelease", async (t) => {
   const next = "1.25.0-next.1";
   const cases: readonly (readonly [string, string, 0 | 1])[] = [
     ["<1.25.0 1.25.0-next.1", next, 0],

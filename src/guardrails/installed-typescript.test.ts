@@ -51,7 +51,7 @@ interface Compiler {
   };
 }
 
-/** The JavaScript a program of `compiler` emits for `files` under `options`, by file name, without lib or `@types` files, which change types and never the JavaScript. */
+/** The JavaScript a program of `compiler` emits for `files` under `options`, by file name, without lib or `@types` files, which never change the JavaScript. */
 function emitted(
   compiler: Compiler,
   files: string[],

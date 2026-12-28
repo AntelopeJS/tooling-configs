@@ -23,7 +23,7 @@ export type MixedKey = RefusalKey | "$dms_app.auth.forbidden";
 
 const STATUSES = `export const HTTP_BAD_REQUEST = 400;
 export const HTTP_SERVER_ERROR = 500;
-export const STATUS = { badRequest: 400, serverError: 500 } as const;
+export const STATUS = { badRequest: 400 } as const;
 export const WIDE_STATUS: number = 400;
 export type ClientStatus = 400 | 404;
 `;

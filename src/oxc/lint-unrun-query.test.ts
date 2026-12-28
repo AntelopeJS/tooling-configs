@@ -396,7 +396,7 @@ export const kept = new Promise((resolve, reject) => {
     [],
   ],
   [
-    "a run query, a query a sync function returns, and another object with run() are not reported",
+    "a run query and another object with run() are not reported",
     `import { novels } from "./novels.ts";
 
 export const counted = Promise.resolve().then(() => novels.count().run());

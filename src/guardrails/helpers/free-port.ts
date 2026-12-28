@@ -1,6 +1,6 @@
 import { type AddressInfo, createServer, type Server } from "node:net";
 
-/** Above 10080, the highest port `fetch` refuses: a stub registry on it reads as an unreachable one, and the check under test passes. */
+/** Above 10080, the highest port `fetch` refuses, so a stub registry never reads as unreachable. */
 const PORT_LOW = 10_081;
 const PORT_HIGH = 20_000;
 const PORT_ATTEMPTS = 50;

@@ -93,7 +93,7 @@ function packTypeScript(directory: string): string {
   return result.stdout + result.stderr;
 }
 
-/** Asserts that `tsc` in `directory` is the pinned `typescript`, `antelopejs-tsc` the pack's TypeScript 7 and the pack's own import TypeScript 6. */
+/** Asserts that `tsc` in `directory` is the pinned `typescript`, `antelopejs-tsc` the pack's TypeScript 7 and the pack's own modules import TypeScript 6. */
 export function assertCompilers(
   directory: string,
   manager: string,

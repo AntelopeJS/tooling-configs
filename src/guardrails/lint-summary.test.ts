@@ -86,7 +86,7 @@ test("strips the docs pointer from each finding line and shows the page once, in
   );
 });
 
-test("shows the url oxlint gives a built-in rule, and its help on the finding line", (t) => {
+test("shows the help oxlint gives a built-in rule on the finding line", (t) => {
   const root = findingsRepo(t);
   const { stdout } = bin(root, "lint-summary");
   const line = stdout
