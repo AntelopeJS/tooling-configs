@@ -106,7 +106,7 @@ export async function plannedPrunes(
   const fresh = new GardenContext(api);
   const flagged = new Set(
     findings
-      .filter((entry) => entry.check === CHECK)
+      .filter(({ check, subject }) => check === CHECK && subject === SUBJECT)
       .map((entry) => entry.repo),
   );
   const failed: string[] = [];
@@ -120,7 +120,10 @@ export async function plannedPrunes(
     scope.filter((repo) => flagged.has(repo.name)),
     (repo) => prunable(fresh, repo),
   );
-  return { prunes: results, failed: [...failed, ...failures] };
+  return {
+    prunes: results,
+    failed: [...failed, ...failures.map(({ message }) => message)],
+  };
 }
 
 function refPath(name: string): string {

@@ -116,8 +116,3 @@ export function time(source: JsonObject, key: string): number {
   if (Number.isNaN(value)) throw new DecodeError(`${key}: expected a date`);
   return value;
 }
-
-export function optTime(source: JsonObject, key: string): number | undefined {
-  const value = optStr(source, key);
-  return value === undefined ? undefined : Date.parse(value);
-}

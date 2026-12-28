@@ -42,7 +42,6 @@
   "src/garden/semver.test.ts": 0,
   "src/garden/sources.test.ts": 0,
   "src/garden/supply.test.ts": 0,
-  "src/garden/templates.test.ts": 0,
   "src/garden/test-setup.test.ts": 0.1,
   "src/garden/zip.test.ts": 0.2,
   "src/guardrails/affected-tests.test.ts": 0.1,

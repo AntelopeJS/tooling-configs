@@ -37,7 +37,7 @@ test("findings are sorted and de-duplicated by key, and the report is identical 
   assert.equal(first.report.generatedAt, NOW.toISOString());
 });
 
-test("a skipped source is listed without failing, a check that threw is listed and fails, and a partial failure keeps its findings", async () => {
+test("a skipped source is listed without failing, a check that threw is listed, fails and is a finding of its own, and a partial failure keeps its findings, where a report that only lists the failures hides them", async () => {
   const checks: Check[] = [
     { id: "later", run: async () => skip("source not there yet") },
     {
@@ -51,7 +51,7 @@ test("a skipped source is listed without failing, a check that threw is listed a
       run: async () => {
         throw new PartialFailure(
           [finding({ repo: "r", check: "partial", subject: "s" }, "e", "d")],
-          ["r: HTTP 500"],
+          [new Error("r: HTTP 500")],
         );
       },
     },
@@ -69,7 +69,11 @@ test("a skipped source is listed without failing, a check that threw is listed a
   );
   assert.deepEqual(
     outcome.report.findings.map(({ key }) => key),
-    ["r|partial|s"],
+    [
+      "r|partial|s",
+      "tooling-configs|broken|check-failed",
+      "tooling-configs|partial|check-failed",
+    ],
   );
 });
 
@@ -95,6 +99,44 @@ test("the plain output lists failures only, urgent ones marked, and nothing for 
   });
   assert.deepEqual(failureLines(outcome), [
     "URGENT mongodb advisories GHSA-1: critical in undici",
+  ]);
+});
+
+test("a check stopped by a failure and a spent budget is a finding and one stopped by the budget alone is not, its evidence quotes three causes, and the plain output prints it once", async () => {
+  const spent = new BudgetSpent("REST", 999);
+  const failing = (id: string, failures: Error[]): Check => ({
+    id,
+    run: async () => {
+      throw new PartialFailure([], failures);
+    },
+  });
+  const outcome = await garden(new FakeApi().org([]), {
+    checks: [
+      failing("quota", [spent]),
+      failing("mixed", [new Error("a: HTTP 500"), spent]),
+      failing(
+        "refused",
+        ["a", "b", "c", "d", "e"].map((name) => new Error(`${name}: HTTP 403`)),
+      ),
+    ],
+  });
+  assert.deepEqual(
+    outcome.report.findings.map(({ key, evidence }) => [key, evidence]),
+    [
+      [
+        "tooling-configs|mixed|check-failed",
+        "mixed could not run to its end: a: HTTP 500; REST budget spent: X-RateLimit-Remaining is 999, under 1000",
+      ],
+      [
+        "tooling-configs|refused|check-failed",
+        "refused could not run to its end: a: HTTP 403; b: HTTP 403; c: HTTP 403; and 2 more",
+      ],
+    ],
+  );
+  assert.deepEqual(failureLines(outcome), [
+    "quota could not run: REST budget spent: X-RateLimit-Remaining is 999, under 1000",
+    "mixed could not run: a: HTTP 500; REST budget spent: X-RateLimit-Remaining is 999, under 1000",
+    "refused could not run: a: HTTP 403; b: HTTP 403; c: HTTP 403; d: HTTP 403; e: HTTP 403",
   ]);
 });
 
@@ -150,6 +192,34 @@ test("a GitHub read names no scope when the token holds an accepted one, lists n
   assert.deepEqual((await failureOf()).missingScopes, []);
   assert.deepEqual((await failureOf()).missingScopes, []);
   assert.deepEqual((await failureOf()).missingScopes, []);
+});
+
+test("a repository whose Dependabot alerts are disabled has none to read for a GitHub App token, whose scope list is empty, where an error that names only the missing scope fails the check", async (context) => {
+  context.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      { message: "Dependabot alerts are disabled for this repository." },
+      {
+        status: 403,
+        headers: {
+          "X-Accepted-OAuth-Scopes": "repo, security_events",
+          "X-OAuth-Scopes": "",
+        },
+      },
+    ),
+  );
+  const repo: GardenRepo = {
+    name: "adyen",
+    archived: false,
+    isPrivate: false,
+    language: undefined,
+    defaultBranch: "main",
+    pack: "full",
+    tier: "N1",
+  };
+  assert.equal(
+    await new GardenContext(createApi("token")).alerts(repo),
+    undefined,
+  );
 });
 
 test("once a core REST answer leaves fewer than 1000 calls, the client sends no REST call and the report lists each check it skipped once, so a client that spends the quota to zero, stops on the search bucket's own count, lists the stop per repository or drops what a check found before it fails", async (context) => {
@@ -337,7 +407,7 @@ test("scanEach lists one spent budget once although each repository saw a differ
     throw new BudgetSpent("GraphQL", remaining.get(r.name) ?? 0);
   });
   assert.equal(failures.length, 1);
-  assert.match(failures[0] ?? "", /^GraphQL budget spent/u);
+  assert.match(failures[0].message, /^GraphQL budget spent/u);
 });
 
 test("a commit's check runs are read past the first 100, where one page of check runs misses the rest", async (context) => {
@@ -367,7 +437,7 @@ test("a commit's check runs are read past the first 100, where one page of check
     pack: "full",
     tier: "N1",
   };
-  const read = await new GardenContext(createApi("token")).checkRuns(
+  const read = await new GardenContext(createApi("token")).checkNames(
     repo,
     "abc",
   );

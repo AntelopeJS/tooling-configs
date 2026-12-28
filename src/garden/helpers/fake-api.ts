@@ -1,12 +1,7 @@
 import { readFileSync } from "node:fs";
 import { deflateRawSync, crc32 } from "node:zlib";
 
-import {
-  ApiError,
-  type GardenApi,
-  type RegistryFile,
-  type WriteMethod,
-} from "../api.ts";
+import { ApiError, type GardenApi, type WriteMethod } from "../api.ts";
 import { GardenContext } from "../context.ts";
 import {
   child,
@@ -81,7 +76,6 @@ export class FakeApi implements GardenApi {
   readonly requests: string[] = [];
   /** Each GraphQL query, its operation name (empty when unnamed) and its variables, in order. */
   readonly queries: GraphqlCall[] = [];
-  registryDrift = false;
   private readonly routes = new Map<string, JsonValue | ApiError>();
   private readonly texts = new Map<string, string>();
   private readonly archives = new Map<string, Uint8Array>();
@@ -194,7 +188,7 @@ export class FakeApi implements GardenApi {
     this.route(`/repos/AntelopeJS/${name}/commits/main/check-runs`, {
       check_runs: checks,
     });
-    return this.callerChanged(name, undefined);
+    return this;
   }
 
   /**
@@ -216,31 +210,6 @@ export class FakeApi implements GardenApi {
         this.checkRunAnnotations.set(`CR_${check.id}`, check.annotations);
     }
     return this;
-  }
-
-  /** The newest commit touching ci.yml on the branch was committed at the date; undefined means no commit touched it. */
-  callerChanged(name: string, committed?: string, branch = "main"): this {
-    return this.fileChanged(
-      name,
-      ".github/workflows/ci.yml",
-      committed,
-      branch,
-    );
-  }
-
-  /** The newest commit touching the file on the branch was committed at the date; undefined means no commit touched it. */
-  fileChanged(
-    name: string,
-    path: string,
-    committed?: string,
-    branch = "main",
-  ): this {
-    return this.route(
-      `/repos/AntelopeJS/${name}/commits?path=${path}&sha=${branch}&per_page=1`,
-      committed === undefined
-        ? []
-        : [{ commit: { committer: { date: committed } } }],
-    );
   }
 
   context(): GardenContext {
@@ -371,10 +340,6 @@ export class FakeApi implements GardenApi {
     return this.lengths.get(url);
   }
 
-  async registryDiffers(_files: RegistryFile[]): Promise<boolean> {
-    return this.registryDrift;
-  }
-
   now(): Date {
     return NOW;
   }
@@ -499,23 +464,6 @@ const ANSWERS = new Map<string, Answer>([
         ),
       };
     },
-  ],
-  [
-    "GardenLastChange",
-    (api, variables) => ({
-      repository: {
-        object: {
-          history: {
-            nodes: list(
-              api.recorded(
-                `/repos/AntelopeJS/${str(variables, "name")}/commits?path=${str(variables, "path")}&sha=${encodeURIComponent(str(variables, "ref"))}&per_page=1`,
-              ),
-              "commits",
-            ).map((commit) => ({ committedDate: committed(commit) })),
-          },
-        },
-      },
-    }),
   ],
   [
     "GardenMergeSettings",

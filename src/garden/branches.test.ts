@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ApiError } from "./api.ts";
+import type { Check } from "./check.ts";
 import { staleBranches } from "./checks/branches.ts";
 import { ago } from "./helpers/builders.ts";
 import { FakeApi } from "./helpers/fake-api.ts";
@@ -256,6 +257,34 @@ test("a repository whose branches could not be read fails the check and is never
     outcome.failures.map(({ check }) => check),
     ["stale-branches"],
   );
+});
+
+test("a tooling-configs whose branches could not be read is not pruned by the finding that reports the failed check, which a plan reading only the check of a finding does", async () => {
+  const path = "/repos/AntelopeJS/tooling-configs";
+  const api = new FakeApi()
+    .org([{ name: "tooling-configs" }])
+    .route(`${path}/branches`, [{ name: "old", commit: { sha: "sha-old" } }])
+    .route(`${path}/commits/sha-old`, {
+      commit: { committer: { date: ago(90 * DAY_HOURS) } },
+    })
+    .route(`${path}/pulls`, new ApiError(500, "GET pulls: HTTP 500"));
+  const readable: Check = {
+    id: "readable",
+    run: async () => {
+      api.route(`${path}/pulls`, []);
+      return found([]);
+    },
+  };
+  const outcome = await garden(api, {
+    applyPrunes: true,
+    checks: [staleBranches, readable],
+  });
+  assert.deepEqual(
+    outcome.report.findings.map(({ key }) => key),
+    ["tooling-configs|stale-branches|check-failed"],
+  );
+  assert.deepEqual(outcome.report.prunes, []);
+  assert.deepEqual(api.writes, []);
 });
 
 test("a refused deletion is reported and the remaining prunes still run", async () => {

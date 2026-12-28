@@ -11,10 +11,12 @@ export interface Check {
 /** A check that read some repositories and failed on others keeps what it found. */
 export class PartialFailure extends Error {
   readonly findings: Finding[];
+  readonly failures: readonly Error[];
 
-  constructor(findings: Finding[], failures: string[]) {
-    super(failures.join("; "));
+  constructor(findings: Finding[], failures: readonly Error[]) {
+    super(failures.map(({ message }) => message).join("; "));
     this.findings = findings;
+    this.failures = failures;
   }
 }
 
@@ -27,28 +29,28 @@ const CONCURRENCY = 6;
 export async function scanEach<T>(
   repos: readonly GardenRepo[],
   scan: (repo: GardenRepo) => Promise<T[]>,
-): Promise<{ results: T[]; failures: string[] }> {
-  const failures: string[] = [];
+): Promise<{ results: T[]; failures: Error[] }> {
+  const failures: Error[] = [];
   const spent = new Map<string, BudgetSpent>();
   const results = await mapLimit(repos, CONCURRENCY, async (repo) => {
     try {
       return await scan(repo);
     } catch (error) {
-      if (error instanceof BudgetSpent) {
-        if (!spent.has(error.kind)) spent.set(error.kind, error);
-        return [];
-      }
-      failures.push(
-        `${repo.name}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      if (!(error instanceof BudgetSpent))
+        failures.push(
+          new Error(
+            `${repo.name}: ${error instanceof Error ? error.message : String(error)}`,
+          ),
+        );
+      else if (!spent.has(error.kind)) spent.set(error.kind, error);
       return [];
     }
   });
   return {
     results: results.flat(),
     failures: [
-      ...failures.sort(),
-      ...[...spent.values()].map((error) => error.message),
+      ...failures.sort((a, b) => (a.message < b.message ? -1 : 1)),
+      ...spent.values(),
     ],
   };
 }

@@ -270,15 +270,13 @@ test("the repository publishing @antelopejs/tooling-configs needs no dependency 
   );
 });
 
-test("a red ci / checks on the newest push and a repository still reporting the legacy context are told apart", async () => {
+test("a repository still reporting the legacy context is a finding and a red ci / checks is not, which a check that repeats the CI findings reports", async () => {
   const red = conformant(world()).ci(
     "mongodb",
     [run(1, "failure", 2)],
     [checkRun("ci / checks", "failure")],
   );
-  assert.deepEqual(subjects(await conformance.run(red.context())), [
-    "checks-red",
-  ]);
+  assert.deepEqual(subjects(await conformance.run(red.context())), []);
   const legacy = conformant(world()).ci(
     "mongodb",
     [run(1, "success", 2)],
@@ -289,22 +287,13 @@ test("a red ci / checks on the newest push and a repository still reporting the 
   ]);
 });
 
-test("a branch that reports verdict is judged by verdict, where a check that reads only ci / checks calls a verdict-only branch the legacy context and misses a red verdict", async () => {
+test("a branch that reports only verdict has no finding, where a check that reads only ci / checks calls it the legacy context", async () => {
   const verdictOnly = conformant(world()).ci(
     "mongodb",
     [run(1, "success", 2)],
     [checkRun("verdict", "success")],
   );
   assert.deepEqual(subjects(await conformance.run(verdictOnly.context())), []);
-  const red = conformant(world()).ci(
-    "mongodb",
-    [run(1, "failure", 2)],
-    [checkRun("ci / checks", "success"), checkRun("verdict", "failure")],
-  );
-  const result = await conformance.run(red.context());
-  assert.deepEqual(subjects(result), ["checks-red"]);
-  if (result.kind === "findings")
-    assert.match(result.findings[0].evidence, /^verdict on main is failure/);
 });
 
 test("a ci.yml run still in progress with no ci / checks yet is not reported as checks-context", async () => {
@@ -325,13 +314,13 @@ test("the newest nightly run's checks are judged, so a check that reads only pus
     .ci(
       "mongodb",
       [{ ...run(1, "failure", 2), event: "schedule" }],
-      [checkRun("ci / checks", "failure")],
+      [checkRun("checks", "failure")],
     )
     .route("/repos/AntelopeJS/mongodb/commits/main/check-runs", {
       check_runs: [checkRun("ci / checks", "success")],
     });
   assert.deepEqual(subjects(await conformance.run(nightly.context())), [
-    "checks-red",
+    "checks-context",
   ]);
 });
 
@@ -417,7 +406,7 @@ test("delete_branch_on_merge off is a conformance finding, and unreadable fails 
   });
   assert.deepEqual(
     outcome.report.findings.map(({ check, subject }) => `${check} ${subject}`),
-    ["conformance renovate-config"],
+    ["conformance renovate-config", "delete-branch-on-merge check-failed"],
   );
   assert.match(
     outcome.failures.map(({ reason }) => reason).join(),
