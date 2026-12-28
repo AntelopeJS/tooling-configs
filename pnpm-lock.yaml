@@ -17,6 +17,9 @@ importers:
       dts-bundle-generator:
         specifier: 9.5.1
         version: 9.5.1
+      marked:
+        specifier: ^18.4.4
+        version: 18.4.4
       minimatch:
         specifier: ^11.0.10
         version: 11.0.27
@@ -2873,6 +2876,11 @@ packages:
   make-dir@3.1.0:
     resolution: {integrity: sha512-g3FeP20LNwhALb/6Cz6Dd4F2ngze0jz7tbzrD2wAV+o9FeNHe4rL+yK2md0J/fiSf1sa1ADhXqi5+oVwOM/eGw==}
     engines: {node: '>=8'}
+
+  marked@18.4.4:
+    resolution: {integrity: sha512-ckL5Z3LCJOwBqkBvc8CyXeLTQEuudO3UPs7aqAt//ffRQX8vsX/T5aIHmyl4ppMXUwQbZCRzGCQVtlYRgPbGkA==}
+    engines: {node: '>= 20'}
+    hasBin: true
 
   mdn-data@2.34.0:
     resolution: {integrity: sha512-OgIlLv0NxJKVW4GTSAoEgpRGd4F2XCqGinK0MsMlBCCS/Zcm2/LsbercNWNA7PeMMcjl75NnI97eqyo7zkdxWA==}
@@ -6106,6 +6114,8 @@ snapshots:
   make-dir@3.1.0:
     dependencies:
       semver: 6.3.2
+
+  marked@18.4.4: {}
 
   mdn-data@2.34.0: {}
 

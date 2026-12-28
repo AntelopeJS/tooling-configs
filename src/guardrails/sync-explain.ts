@@ -29,7 +29,12 @@ const MANAGED_WHAT = new Map<string, What>([
   ["oxlint.config.ts", PRESET_WHAT],
   ["oxfmt.config.ts", PRESET_WHAT],
   ["knip.config.ts", PRESET_WHAT],
-  ["lefthook.yml", same("Pre-commit hooks on staged files: oxfmt and oxlint.")],
+  [
+    "lefthook.yml",
+    same(
+      "Pre-commit hooks on staged files: oxfmt, oxlint and, when package.json opts in to the Docs standard, the page length check.",
+    ),
+  ],
   [
     ".github/workflows/ci.yml",
     same(

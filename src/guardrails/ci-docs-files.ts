@@ -1,4 +1,13 @@
-import { isMap, isScalar, Scalar, type Document, type YAMLMap } from "yaml";
+import {
+  isMap,
+  isScalar,
+  parseDocument,
+  Scalar,
+  type Document,
+  type YAMLMap,
+} from "yaml";
+
+import { ciNodeCallers } from "./workflow.ts";
 
 function lines(text: string): string[] {
   return text
@@ -41,6 +50,15 @@ function setDocsFiles(
   if (isMap(inputs)) inputs.set("docs-files", value);
   else job.set("with", document.createNode({ "docs-files": value }));
   return true;
+}
+
+/** The paths in the `docs-files` input of the first job of the workflow `text` that calls the shared Node CI, the ones its docs gate checks. */
+export function callerDocsFiles(text: string): string[] {
+  const [caller] = ciNodeCallers(text);
+  const files = caller
+    ? parseDocument(text).getIn(["jobs", caller.id, "with", "docs-files"], true)
+    : undefined;
+  return isScalar(files) ? lines(String(files.value)).map(normalizePath) : [];
 }
 
 export function setCallersDocsFiles(
