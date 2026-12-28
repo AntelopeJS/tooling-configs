@@ -43,11 +43,18 @@ export const ORG = "AntelopeJS";
 
 /** Check suites a {@link SUITE_ANNOTATIONS} query reads: about 5 GraphQL points, and 25 suites of 46 check runs exceed GitHub's resource limits. */
 const SUITES_PER_QUERY = 10;
-const SUITE_ANNOTATIONS = `query ($ids: [ID!]!, $after: String) {
+/** {@link SUITE_ANNOTATIONS} queries a repository has in flight: with six repositories read at once, 24 of the 100 concurrent requests GitHub allows. */
+const SUITE_QUERIES = 4;
+/** Every conclusion but SKIPPED: a check run that never started has no annotation, and about 40% of them are skipped. */
+const RAN =
+  "ACTION_REQUIRED CANCELLED FAILURE NEUTRAL STALE STARTUP_FAILURE SUCCESS TIMED_OUT".split(
+    " ",
+  );
+const SUITE_ANNOTATIONS = `query ($ids: [ID!]!, $after: String, $ran: [CheckConclusionState!]) {
   nodes(ids: $ids) {
     ... on CheckSuite {
       id
-      checkRuns(first: 50, after: $after, filterBy: { checkType: ALL }) {
+      checkRuns(first: 50, after: $after, filterBy: { checkType: ALL, conclusions: $ran }) {
         nodes {
           id
           annotations(first: 100) {
@@ -142,6 +149,7 @@ export class Memo<T> {
   }
 }
 
+/** Runs `run` on each item, `limit` at once, and returns the results in item order. An item `run` adds to `items` is run too. */
 export async function mapLimit<T, R>(
   items: readonly T[],
   limit: number,
@@ -256,6 +264,16 @@ export class GardenContext {
     workflow: string,
     branch: string,
   ): Promise<WorkflowRun[] | undefined> {
+    const runs = await this.judgingRuns(repo, workflow, branch);
+    return runs?.filter(({ status }) => status === "completed");
+  }
+
+  /** {@link branchRuns}, with the runs still queued or in progress. */
+  async judgingRuns(
+    repo: GardenRepo,
+    workflow: string,
+    branch: string,
+  ): Promise<WorkflowRun[] | undefined> {
     const runs = await this.workflowRuns(repo, workflow, branch, "");
     return runs?.filter(
       ({ event }) => event === "push" || event === "schedule",
@@ -338,22 +356,20 @@ export class GardenContext {
     });
   }
 
-  /** Runs of a workflow file on a branch in a status (completed by default, any when empty), newest first; undefined when the workflow does not exist. */
+  /** Runs of a workflow file on a branch, those of `event` only unless it is empty, newest first, whatever their status; undefined when the workflow does not exist. */
   workflowRuns(
     repo: GardenRepo,
     workflow: string,
     branch: string,
-    event = "push",
-    status = "completed",
+    event: string,
   ): Promise<WorkflowRun[] | undefined> {
     return this.runs.get(
-      `${repo.name}:${workflow}:${branch}:${event}:${status}`,
+      `${repo.name}:${workflow}:${branch}:${event}`,
       async () => {
         try {
           const filter = event === "" ? "" : `&event=${event}`;
-          const state = status === "" ? "" : `&status=${status}`;
           const body = await this.api.json(
-            `/repos/${ORG}/${repo.name}/actions/workflows/${workflow}/runs?branch=${branch}${filter}${state}&per_page=100`,
+            `/repos/${ORG}/${repo.name}/actions/workflows/${workflow}/runs?branch=${branch}${filter}&per_page=100`,
           );
           return children(object(body, "runs"), "workflow_runs").map((run) =>
             workflowRun(run),
@@ -406,9 +422,9 @@ export class GardenContext {
         ids: suiteIds.slice(start, start + SUITES_PER_QUERY),
         after: null,
       });
-    for (const { ids, after } of pending) {
+    await mapLimit(pending, SUITE_QUERIES, async ({ ids, after }) => {
       const answer = object(
-        await this.api.graphql(SUITE_ANNOTATIONS, { ids, after }),
+        await this.api.graphql(SUITE_ANNOTATIONS, { ids, after, ran: RAN }),
         "check suites query",
       );
       for (const suite of children(answer, "nodes")) {
@@ -422,7 +438,7 @@ export class GardenContext {
         if (flag(info, "hasNextPage"))
           pending.push({ ids: [id], after: str(info, "endCursor") });
       }
-    }
+    });
     return notes;
   }
 

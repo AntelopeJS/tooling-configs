@@ -1,5 +1,5 @@
 import type { GardenApi } from "../api.ts";
-import { perRepo, type Check } from "../check.ts";
+import { perRepo, scanEach, type Check } from "../check.ts";
 import { GardenContext, ORG, type GardenRepo } from "../context.ts";
 import type { BranchHistory } from "../graph.ts";
 import type { Branch, PullRequest } from "../decode.ts";
@@ -109,7 +109,6 @@ export async function plannedPrunes(
       .filter((entry) => entry.check === CHECK)
       .map((entry) => entry.repo),
   );
-  const prunes: Prune[] = [];
   const failed: string[] = [];
   const scope = await fresh.scope().catch((error: unknown) => {
     failed.push(
@@ -117,16 +116,11 @@ export async function plannedPrunes(
     );
     return [];
   });
-  for (const repo of scope)
-    if (flagged.has(repo.name))
-      await prunable(fresh, repo).then(
-        (found) => prunes.push(...found),
-        (error: unknown) =>
-          failed.push(
-            `${repo.name}: ${error instanceof Error ? error.message : String(error)}`,
-          ),
-      );
-  return { prunes, failed };
+  const { results, failures } = await scanEach(
+    scope.filter((repo) => flagged.has(repo.name)),
+    (repo) => prunable(fresh, repo),
+  );
+  return { prunes: results, failed: [...failed, ...failures] };
 }
 
 function refPath(name: string): string {

@@ -32,6 +32,8 @@ export interface WriteCall {
 /** A check run of a merge-queue check suite and the annotations it carries. */
 export interface QueueCheck {
   id: number;
+  /** `SUCCESS` when left out. */
+  conclusion?: string;
   annotations: JsonValue[];
 }
 
@@ -305,7 +307,7 @@ export class FakeApi implements GardenApi {
   }
 
   /**
-   * Answers a named query from the same recorded answers the Gardener's REST reads use, a check suites query (variables `ids`) 50 check runs a suite and 100 annotations a check run, or a check
+   * Answers a named query from the same recorded answers the Gardener's REST reads use, a check suites query (variables `ids`) 50 check runs a suite, those whose conclusion the variable `ran` lists when it is set, and 100 annotations a check run, or a check
    * run's annotations query (variable `id`) 100 annotations a page; each cursor is the index of the next item.
    */
   async graphql(query: string, variables: JsonObject): Promise<JsonValue> {
@@ -314,10 +316,15 @@ export class FakeApi implements GardenApi {
     const answer = ANSWERS.get(operation);
     if (answer !== undefined) return answer(this, variables);
     const after = Number(optStr(variables, "after") ?? 0);
+    const ran = Object.hasOwn(variables, "ran")
+      ? strings(variables, "ran")
+      : undefined;
     if (Object.hasOwn(variables, "ids"))
       return {
         nodes: strings(variables, "ids").map((id) => {
-          const checks = this.checkSuites.get(id) ?? [];
+          const checks = (this.checkSuites.get(id) ?? []).filter(
+            ({ conclusion = "SUCCESS" }) => ran?.includes(conclusion) ?? true,
+          );
           return {
             id,
             checkRuns: page(checks, after, 50, (check) => ({

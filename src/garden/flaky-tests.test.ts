@@ -179,6 +179,34 @@ test("a check suite with more than 50 check runs is read page by page, so a chec
   );
 });
 
+test("the skipped check runs of a suite are not read and every other conclusion is, so a check that pages through skipped check runs or drops a flaky test of a failed or cancelled job fails", async () => {
+  const skipped = Array.from({ length: 50 }, (_, index) => ({
+    id: 100 + index,
+    conclusion: "SKIPPED",
+    annotations: [],
+  }));
+  const ran = ["SUCCESS", "FAILURE", "CANCELLED", "TIMED_OUT"].map(
+    (conclusion, index) => ({
+      id: 200 + index,
+      conclusion,
+      annotations: [flakyAnnotation("mongodb", `src/${conclusion}.test.ts`)],
+    }),
+  );
+  const api = new FakeApi()
+    .org([{ name: "mongodb" }])
+    .mergeQueue("mongodb", [queueRun(1, 11, 5)], { 11: [...skipped, ...ran] });
+  assert.deepEqual(
+    findings(await flakyTests.run(api.context())).map(({ subject }) => subject),
+    [
+      "src/CANCELLED.test.ts",
+      "src/FAILURE.test.ts",
+      "src/SUCCESS.test.ts",
+      "src/TIMED_OUT.test.ts",
+    ],
+  );
+  assert.equal(api.queries.length, 1);
+});
+
 test("a check run with more than 100 annotations is read page by page, so a check that reads only the first page fails", async () => {
   const notes = Array.from({ length: 101 }, (_, index) =>
     flakyAnnotation("mongodb", `src/${index}.test.ts`),
