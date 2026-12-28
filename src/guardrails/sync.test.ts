@@ -211,6 +211,7 @@ test("sync check reports every drift without writing, including setup permission
   assert.equal(read(root, "package.json"), before);
   assert.equal(existsSync(join(root, ".agents/setup")), false);
   assert.equal(bin(root, "sync").status, 0);
+  assert.equal(bin(root, "sync", ["--check"]).status, 0);
   clearExecutable(root, ".agents/setup");
   const permission = bin(root, "sync", ["--check"]);
   assert.equal(permission.status, 1);

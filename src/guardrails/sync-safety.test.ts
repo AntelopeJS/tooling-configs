@@ -123,6 +123,8 @@ for (const [file, target, specifier] of [
   ],
   [".oxfmtrc.json", "oxfmt.config.ts", "@antelopejs/tooling-configs/oxc/fmt"],
   ["knip.json", "knip.config.ts", "@antelopejs/tooling-configs/knip"],
+  ["knip.jsonc", "knip.config.ts", "@antelopejs/tooling-configs/knip"],
+  [".knip.json", "knip.config.ts", "@antelopejs/tooling-configs/knip"],
 ]) {
   test(`sync blocks ${file} before any write and explains the migration in normal and check mode`, (t) => {
     const root = readyRepo(t);

@@ -191,6 +191,7 @@ test("a verify-* skill added after sync retires verify-changes: --check names it
       undefined,
     );
   assert.equal(read(root, ".agents/skills/verify-api/SKILL.md"), "own\n");
+  assert.equal(bin(root, "sync", ["--check"]).status, 0);
 });
 
 for (const own of [true, false])

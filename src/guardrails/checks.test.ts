@@ -155,11 +155,13 @@ test("a checks skip set in the test runner's own environment does not reach the 
   assert.match(result.stdout, /Checks: 9 passed, 1 failed\./);
 });
 
-test("an empty ANTELOPEJS_CHECKS_SKIP runs every step", (t) => {
+test("an empty or blank ANTELOPEJS_CHECKS_SKIP runs every step", (t) => {
   const root = stepsRepo(t, ["test"]);
-  const result = bin(root, "checks", [], { ANTELOPEJS_CHECKS_SKIP: "" });
-  assert.equal(result.status, 1);
-  assert.match(result.stdout, /Checks: 9 passed, 1 failed\./);
+  for (const skip of ["", " , "]) {
+    const result = bin(root, "checks", [], { ANTELOPEJS_CHECKS_SKIP: skip });
+    assert.equal(result.status, 1, JSON.stringify(skip));
+    assert.match(result.stdout, /Checks: 9 passed, 1 failed\./);
+  }
 });
 
 const FAILING_GATES = {

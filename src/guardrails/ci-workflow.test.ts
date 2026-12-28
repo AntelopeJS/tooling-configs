@@ -17,6 +17,7 @@ import {
   ciWorkflow,
 } from "./ci-workflow.ts";
 import { NIGHTLY_INPUT, verdictJob } from "./ci-verdict.ts";
+import { syncRepository } from "./sync.ts";
 import {
   PACKAGE_ROOT,
   bin,
@@ -416,6 +417,12 @@ test("the caller job holds exactly contents read, whatever permissions it had", 
     );
     assert.deepEqual(jobs(rewritten).ci.permissions, { contents: "read" });
   }
+});
+
+test("the template profile syncs the caller too", (t) => {
+  const root = testRepo(t, false);
+  const check = syncRepository(root, { check: true, profile: "template" });
+  assert.equal(check.paths.includes(".github/workflows/ci.yml"), true);
 });
 
 test("sync leaves an existing mutation caller alone and --check accepts it", (t) => {

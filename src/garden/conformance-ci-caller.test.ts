@@ -35,6 +35,7 @@ async function subjects(name: string): Promise<string[]> {
     : [];
 }
 
-test("a repository other than .github that calls its own local ci-node.yml has a ci-caller finding", async () => {
+test(".github, which calls its own local ci-node.yml, has no ci-caller finding and any other repository doing so has one", async () => {
+  assert.deepEqual(await subjects(".github"), []);
   assert.ok((await subjects("mongodb")).includes("ci-caller"));
 });

@@ -75,7 +75,10 @@ test("api-diff inspects getter values once, never invokes class accessors, and d
   assert.match(result.stdout, /-.*"async": true/);
   assert.match(result.stdout, /\+.*"length": 0/);
   assert.match(result.stdout, /\+.*"constructible": false/);
-  for (const source of ["module.exports = 42;"]) {
+  for (const source of [
+    'module.exports = class Service { static get untouched() { throw Error("do not invoke"); } };',
+    "module.exports = 42;",
+  ]) {
     put(
       root,
       "build.cjs",

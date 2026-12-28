@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { it } from "node:test";
 
 import { checkDocs } from "./check.mjs";
@@ -365,6 +367,27 @@ it("checks the examples with the action's own TypeScript 6 when the checkout's t
   assert.equal(result.examples, 2);
   write("README.md", fence("ts docs-check", "const port: number = 5010;"));
   assert.deepEqual(check().failures, []);
+});
+
+it("reports a type error in the CLI when the checkout's typescript is version 7", (t) => {
+  const { root } = typescript7Fixture(
+    t,
+    fence("typescript", 'const port: number = "5010";'),
+  );
+  const run = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./check.mjs", import.meta.url)),
+      "--files",
+      "README.md",
+      "--typescript-project",
+      "",
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /TS2322/);
+  assert.match(run.stdout, /1 checked examples, 0 API pages; 1 failures\./);
 });
 
 it("does not read TypeScript 7 for a README with no TypeScript example", (t) => {

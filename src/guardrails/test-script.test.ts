@@ -140,6 +140,7 @@ test("a recursive run that a filter narrows to a package whose test echoes fails
 
 for (const [command, status] of [
   ["bun test", 0],
+  ["tsc && bun test src", 0],
   ["bun --cwd=packages/shop test", 0],
   ["bun --cwd packages/shop test", 1],
   ["bun run test:echo", 1],
