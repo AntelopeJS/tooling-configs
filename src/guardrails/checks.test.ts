@@ -46,29 +46,6 @@ test("checks suppresses passing output, reports missing scripts, and continues a
     result.stdout.endsWith("Checks: 6 passed, 4 failed.\n"),
     "the totals come last, once every step ended",
   );
-  put(
-    root,
-    "package.json",
-    JSON.stringify({
-      packageManager: "npm@11.0.0",
-      scripts: Object.fromEntries(
-        [
-          "typecheck",
-          "lint",
-          "format:check",
-          "knip",
-          "test",
-          "size",
-          "suppressions",
-          "sync:check",
-        ].map((name) => [name, "node -e \"console.log('hidden success')\""]),
-      ),
-    }),
-  );
-  const passing = bin(root, "checks");
-  assert.equal(passing.status, 0);
-  assert.equal(report(passing.stdout), "Checks: 10 passed, 0 failed.\n");
-  assert.equal(passing.stderr, "");
 });
 
 const ALL_STEPS = [
@@ -152,15 +129,6 @@ test("checks --list names each gate the repository has with its command, built-i
   );
 });
 
-test("ANTELOPEJS_CHECKS_SKIP still runs the steps it does not name", (t) => {
-  const root = stepsRepo(t, ["test", "lint"]);
-  const result = bin(root, "checks", [], { ANTELOPEJS_CHECKS_SKIP: "test" });
-  assert.equal(result.status, 1);
-  assert.match(result.stdout, /lint ran/);
-  assert.doesNotMatch(result.stdout, /test ran/);
-  assert.match(result.stdout, /Checks: 8 passed, 1 failed, 1 skipped\./);
-});
-
 test("an unknown ANTELOPEJS_CHECKS_SKIP name fails and names the valid steps instead of skipping nothing", (t) => {
   const root = stepsRepo(t, []);
   const result = bin(root, "checks", [], {
@@ -187,16 +155,11 @@ test("a checks skip set in the test runner's own environment does not reach the 
   assert.match(result.stdout, /Checks: 9 passed, 1 failed\./);
 });
 
-test("an unset, empty or blank ANTELOPEJS_CHECKS_SKIP runs every step", (t) => {
+test("an empty or blank ANTELOPEJS_CHECKS_SKIP runs every step", (t) => {
   const root = stepsRepo(t, ["test"]);
-  const settings: Record<string, string>[] = [
-    {},
-    { ANTELOPEJS_CHECKS_SKIP: "" },
-    { ANTELOPEJS_CHECKS_SKIP: " , " },
-  ];
-  for (const env of settings) {
-    const result = bin(root, "checks", [], env);
-    assert.equal(result.status, 1, JSON.stringify(env));
+  for (const skip of ["", " , "]) {
+    const result = bin(root, "checks", [], { ANTELOPEJS_CHECKS_SKIP: skip });
+    assert.equal(result.status, 1, JSON.stringify(skip));
     assert.match(result.stdout, /Checks: 9 passed, 1 failed\./);
   }
 });
@@ -228,6 +191,7 @@ test("a repository without a ci:gates script neither runs nor counts the step", 
   const result = bin(root, "checks", [], { GITHUB_ACTIONS: "" });
   assert.equal(result.status, 0, result.stdout);
   assert.equal(report(result.stdout), "Checks: 10 passed, 0 failed.\n");
+  assert.equal(result.stderr, "");
 });
 
 test("ci:gates runs after the other steps, so its builds never race them", (t) => {

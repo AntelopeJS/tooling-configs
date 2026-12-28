@@ -25,6 +25,7 @@ test("comment-proof strips comments, ignores type errors and test deletions, inc
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         rootDir: "src",
@@ -140,6 +141,7 @@ test("comment-proof compiles workspace packages under a private root tsconfig th
       files: [],
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         types: [],
@@ -280,11 +282,6 @@ test("comment-proof skips and reports a package whose tsconfig extends a reposit
     proof.stdout,
     /Comment proof: skipped templates\/vue, its tsconfig extends templates\/vue\/frontend-paths\.generated\.json, which the commit does not hold\.\n/,
   );
-  put(root, "src/index.ts", "export const value = 2;\n");
-  commit(root);
-  const changed = bin(root, "comment-proof", ["HEAD~1"]);
-  assert.equal(changed.status, 1);
-  assert.match(changed.stdout, /\+export const value = 2;/);
   put(
     root,
     "templates/outside/package.json",

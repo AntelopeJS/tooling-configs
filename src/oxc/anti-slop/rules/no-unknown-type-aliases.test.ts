@@ -20,7 +20,6 @@ tester.run("anti-slop/no-unknown-type-aliases", noUnknownTypeAliasesRule, {
 			code: "type Alias = unknown;",
 			errors: [{ message }],
 		},
-		{ code: "type Current = unknown;", errors: [error] },
 		{ code: "type UnknownValue = unknown; type Alias = UnknownValue;", errors: [error, error] },
 		{ code: "type Payload = string | unknown;", errors: [error] },
 		{

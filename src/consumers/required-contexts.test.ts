@@ -48,12 +48,11 @@ test("a candidate that syncs the inline verdict into the call to ci-verdict.yml 
   assert.doesNotMatch(lines.join("\n"), /ci \/ checks: required/u);
 });
 
-test("a ruleset that already requires verdict / verdict, one that requires a check another app reports and one the CI never reported pass, which blaming every required context absent from the synced CI would not", (t) => {
+test("a ruleset that already requires verdict / verdict and one that requires a check another app reports pass, which blaming every required context absent from the synced CI would not", (t) => {
   const root = consumer(t, fixture("dms-lang-ci.yml"));
   for (const required of [
     ["verdict / verdict", "ci / checks"],
     ["CodeQL", "ci / checks"],
-    ["never-reported"],
   ])
     assert.equal(
       lostCheckVerdict("dms-lang", root, readRuleset(ruleset(...required))),

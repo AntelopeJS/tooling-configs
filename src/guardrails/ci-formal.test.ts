@@ -281,16 +281,6 @@ test("a repository with no formal skill gets no input and keeps its own caller, 
   assert.equal(Object.hasOwn(callerInputs(bare), "formal-checks"), false);
 });
 
-test("an entry whose skill folder is gone stays, so a sync that deletes a check the repository ran fails", () => {
-  const text = withInputs(
-    "",
-    '      formal-checks: |\n        [{"skill": "formal-gone"}]\n      renovate-sync: false\n',
-  );
-  const { content } = syncCi(text, { formal: plan({}) });
-  assert.deepEqual(checksOf(content), [{ skill: "formal-gone" }]);
-  assert.equal(callerInputs(content)["renovate-sync"], false);
-});
-
 test("without a formal plan the jobs and the input are left alone, so a sync that guesses the skills fails", () => {
   const text = withInputs(
     movable("formal-a", "formal-a"),

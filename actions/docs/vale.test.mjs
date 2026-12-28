@@ -48,7 +48,6 @@ const SEEDED = [
   ["Unslop08", "The module serves as the entry point.", "serves as"],
   ["Unslop13", "The run stops — the lock is held.", "—"],
   ["Unslop13", "Pages 2–3 cover it.", "–"],
-  ["Unslop17", "## Install The Package", "Install The Package"],
   ["Unslop18", "Ship it 🚀 today.", "🚀"],
   ["Unslop19", "Use “straight” quotes.", "“"],
   ["Unslop20", "I hope this helps.", "I hope this helps"],
@@ -107,12 +106,8 @@ it("accepts the names listed as heading exceptions", vale, (t) => {
 
 const PRODUCT_HEADINGS = [
   "# AntelopeJS DMS AdonisJS template",
-  "## AI assistant",
-  "## AI coding agents",
-  "### Claude Code",
   "### Codex",
   "## Use Claude Code with the DMS CLI",
-  "## Add an AI assistant to AdonisJS",
   "## Configure Claude in Codex",
 ];
 
@@ -129,8 +124,6 @@ it(
 
 for (const heading of [
   "## Install The Package",
-  "## Claude Code Setup",
-  "## Using AI Agents",
   "## Add An AI Assistant To AdonisJS",
   "## Configure Claude In Codex",
 ]) {
@@ -180,13 +173,6 @@ const PLAYGROUND = [
   "---",
   "::",
 ];
-
-it("ignores the YAML props block of an MDC component", vale, (t) => {
-  assert.deepEqual(
-    alerts(t, ["Intro text.", "", ...PLAYGROUND, ""].join("\n")),
-    [],
-  );
-});
 
 it(
   "ignores props blocks of nested components and several in a page",

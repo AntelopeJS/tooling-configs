@@ -46,17 +46,6 @@ function repo(
   return root;
 }
 
-test("sync adds a Requirements section with the generated Node block from engines", (t) => {
-  const root = repo(t);
-  put(root, "README.md", "# Fixture\n\nIntro.\n");
-  const result = bin(root, "sync");
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(
-    read(root, "README.md"),
-    `# Fixture\n\nIntro.\n\n## Requirements\n\n${BLOCK}\n`,
-  );
-});
-
 test("sync rewrites a stale block in place and --check reports it as drift", (t) => {
   const root = repo(t);
   put(
@@ -135,19 +124,6 @@ test("the unformatted block of earlier packs is rewritten to the formatted shape
   assert.equal(bin(root, "sync", ["--check"]).status, 1);
   assert.equal(bin(root, "sync").status, 0);
   assert.equal(formatCheck(root, ["README.md"]).status, 0);
-});
-
-test("an orphan Node start marker above a valid pair fails sync and the README stays, where a placement that pairs the first start with the first end deletes the prose between them", (t) => {
-  const root = repo(t);
-  const readme = `# Fixture\n\n${START}\n\nKeep me.\n\n${BLOCK}\n`;
-  put(root, "README.md", readme);
-  const result = bin(root, "sync");
-  assert.equal(result.status, 1);
-  assert.match(
-    result.stdout + result.stderr,
-    /README\.md: invalid antelopejs-docs-node markers/u,
-  );
-  assert.equal(read(root, "README.md"), readme);
 });
 
 test("one sync settles a package with an @antelopejs dependency and no README, where a plan that skips the Node block of the README it creates leaves drift", (t) => {

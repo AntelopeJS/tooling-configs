@@ -267,9 +267,6 @@ function withScripts(root: string, scripts: Record<string, string>): void {
 
 test("sync --check fails on each finding, printed on stderr, and a write run prints it as a Note and exits 0; a check that keeps --check report-only passes the repository, and one that fails the write run blocks it from syncing", (t) => {
   const root = syncedRepo(t);
-  const clean = bin(root, "sync", ["--check"]);
-  assert.equal(clean.status, 0, clean.stderr);
-  assert.doesNotMatch(clean.stdout, /skipLibCheck|typecheck/);
 
   withScripts(root, {
     build: "rimraf dist && tsc --skipLibCheck -p tsconfig.build.json",

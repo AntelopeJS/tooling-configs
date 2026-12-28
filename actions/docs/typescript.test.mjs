@@ -25,8 +25,9 @@ throw new Error("must never execute");`,
   );
   const check = () =>
     checkDocs({ root, files: ["README.md"], project: "tsconfig.json" });
-  assert.deepEqual(check().failures, []);
-  assert.equal(check().examples, 1);
+  const { failures, examples } = check();
+  assert.deepEqual(failures, []);
+  assert.equal(examples, 1);
   write(
     "README.md",
     fence(

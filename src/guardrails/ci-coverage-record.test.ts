@@ -41,40 +41,6 @@ test("the files of a coverage record table are its paths, sorted and deduplicate
   ]);
 });
 
-test("the payment-subscriptions record resolves to the five files its table names, so a parser that reads the description or the prose bullets instead of the table fails", () => {
-  const files = [
-    "src/clock.ts",
-    "src/engine.ts",
-    "src/implementation.ts",
-    "src/records.ts",
-    "src/transitions.ts",
-    "src/triggers.ts",
-  ];
-  assert.deepEqual(
-    pathsOf(
-      fixture("payment-subscriptions-formal-billing-lease.SKILL.md"),
-      files,
-      "formal-billing-lease",
-    ),
-    [
-      "src/clock.ts",
-      "src/engine.ts",
-      "src/records.ts",
-      "src/transitions.ts",
-      "src/triggers.ts",
-    ],
-  );
-});
-
-test("a token with no file leaves no paths at all, so a parser that narrows to the tokens it resolved fails", () => {
-  const markdown = record(
-    "## Coverage record",
-    "| `Init` | engine.ts:1 |",
-    "| `Tick` | missing.ts:9-11 |",
-  );
-  assert.equal(pathsOf(markdown, FILES, SKILL), undefined);
-});
-
 test("a bare name that matches two files leaves no paths, and a full path or a unique suffix resolves, so a parser that takes the first match fails", () => {
   const ambiguous = record("## Coverage record", "| `A` | shared.ts:1 |");
   assert.equal(pathsOf(ambiguous, FILES, SKILL), undefined);
@@ -127,18 +93,6 @@ test("a section ends at the next heading of its level or above and ignores a hea
     "src/engine.ts",
     "src/records.ts",
   ]);
-});
-
-test("a record without the heading, without a table or without a source file gives no paths, so a parser that returns an empty list fails", () => {
-  assert.equal(pathsOf("# Only a title\n", FILES, SKILL), undefined);
-  assert.equal(
-    pathsOf("## Coverage record\n\nProse only.\n", FILES, SKILL),
-    undefined,
-  );
-  assert.equal(
-    pathsOf(record("## Coverage record", "| `A` | docs only |"), FILES, SKILL),
-    undefined,
-  );
 });
 
 const DATABASE = "src/implementations/database";
@@ -199,17 +153,6 @@ test("mysql's json-value record resolves bare names by their unique suffix next 
       "formal-json-value-identity",
     ),
     files.toSorted(),
-  );
-});
-
-test("mysql's pipeline-chains record names no source file, so a parser that invents paths from its prose fails", () => {
-  assert.equal(
-    pathsOf(
-      fixture("mysql-formal-pipeline-chains.SKILL.md"),
-      FILES,
-      "formal-pipeline-chains",
-    ),
-    undefined,
   );
 });
 

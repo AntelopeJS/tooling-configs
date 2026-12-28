@@ -35,6 +35,7 @@ function aliasedRepo(
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "commonjs",
         rootDir: "src",
         outDir: "dist",

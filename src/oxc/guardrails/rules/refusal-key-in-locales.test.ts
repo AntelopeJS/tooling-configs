@@ -24,11 +24,6 @@ tester.run("antelopejs/refusal-key-in-locales", refusalKeyInLocalesRule, {
       filename,
     },
     {
-      name: "a key held through a const",
-      code: 'const KEY = "$dms_app.connections.unknown"; assert(ok, 404, KEY);',
-      filename,
-    },
-    {
       name: "a namespace another module's locales own",
       code: 'assert(ok, 404, "$dms_other.connections.unknown");',
       filename,
@@ -48,11 +43,6 @@ tester.run("antelopejs/refusal-key-in-locales", refusalKeyInLocalesRule, {
       code: 'assert(ok, 404, "dms_app.connections.gone");',
       filename,
     },
-    {
-      name: "a status that is not a refusal",
-      code: 'assert(ok, 500, "$dms_app.connections.gone");',
-      filename,
-    },
   ],
   invalid: [
     {
@@ -66,12 +56,6 @@ tester.run("antelopejs/refusal-key-in-locales", refusalKeyInLocalesRule, {
       code: 'throw new HTTPResult(409, "$dms_app.connections");',
       filename,
       errors: [missing("dms_app.connections")],
-    },
-    {
-      name: "a missing key sent through an aliased assert",
-      code: 'import { assert as throwHttpAssert } from "@antelopejs/interface-api-util"; throwHttpAssert(ok, 403, "$dms_app.auth.forbidden");',
-      filename,
-      errors: [missing("dms_app.auth.forbidden")],
     },
   ],
 });

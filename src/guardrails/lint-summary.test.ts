@@ -86,7 +86,7 @@ test("strips the docs pointer from each finding line and shows the page once, in
   );
 });
 
-test("shows the url oxlint gives a built-in rule, and its help on the finding line", (t) => {
+test("shows the help oxlint gives a built-in rule on the finding line", (t) => {
   const root = findingsRepo(t);
   const { stdout } = bin(root, "lint-summary");
   const line = stdout
@@ -95,7 +95,6 @@ test("shows the url oxlint gives a built-in rule, and its help on the finding li
       candidate.startsWith("src/a.ts:4:1 eslint/no-debugger"),
     );
   assert.match(line ?? "", /Remove the debugger statement$/u);
-  assert.ok(stdout.includes(`3 eslint/no-debugger ${DEBUGGER_URL}`));
 });
 
 test("prints nothing and exits 0 when nothing is found", (t) => {

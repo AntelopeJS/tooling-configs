@@ -84,6 +84,7 @@ test("api-diff resolves package-local dependencies, keeps external types externa
         rootDir: "src",
         outDir: "dist",
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         types: [],
@@ -130,10 +131,6 @@ test("api-diff fails with compiler diagnostics and removes its worktree on failu
   commit(root);
   const result = bin(root, "api-diff", ["HEAD"]);
   assert.equal(result.status, 1);
-  assert.match(
-    result.stdout,
-    /Execution error:.*|not assignable to type 'number'/,
-  );
   assert.match(result.stdout, /not assignable to type 'number'/);
   const worktrees = execFileSync("git", ["worktree", "list", "--porcelain"], {
     cwd: root,

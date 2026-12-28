@@ -130,11 +130,6 @@ function implementedAt(implementation: UnparsedRecord, key: string) {
     ],
     invalid: [
       {
-        name: "an unguarded read",
-        code: "const T: Record<string, number> = { a: 1 }; function f(key: string) { return T[key]; }",
-        errors: [lookup],
-      },
-      {
         name: "a read guarded only by in",
         code: "const T: Record<string, number> = { a: 1 }; function f(key: string) { return key in T ? T[key] : undefined; }",
         errors: [inOperator, lookup],

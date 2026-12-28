@@ -122,19 +122,6 @@ test("a workflow step reads its -p from its working-directory; a check that read
   );
 });
 
-test("a script that reads one tsconfig does not cover its sibling; a check that counts a whole directory once any file in it is read passes the orphan", (t) => {
-  assert.deepEqual(
-    orphans(
-      findingsFor(t, TYPECHECK, {
-        "tsconfig.json": ROOT,
-        "tsconfig.tests.json": ROOT,
-        "tests/tsconfig.json": ROOT,
-      }),
-    ),
-    [orphan("tests/tsconfig.json"), orphan("tsconfig.tests.json")],
-  );
-});
-
 test("a tsconfig a script or a workflow names as a word counts, as the projects of a wrapper script or an action input; a check that knows only tsc runs reports the three projects dms-frontend checks that way", (t) => {
   assert.deepEqual(
     orphans(

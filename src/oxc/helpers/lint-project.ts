@@ -25,6 +25,7 @@ const typeAwareTsconfig = JSON.stringify({
   compilerOptions: {
     strict: true,
     target: "es2022",
+    lib: ["es2022"],
     module: "nodenext",
     typeRoots: [nodeTypes],
     types: ["node"],

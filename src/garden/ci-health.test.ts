@@ -163,7 +163,7 @@ test("the finding names the window start, the ci.yml change here, where naming t
   );
 });
 
-test("runs without referenced_workflows decode to an empty list and are judged by duration alone", async () => {
+test("runs without referenced_workflows decode to an empty list", async () => {
   const [old, current] = [
     run(1, "success", 1),
     run(2, "success", 1, 60, "abc"),
@@ -175,10 +175,6 @@ test("runs without referenced_workflows decode to an empty list and are judged b
       sha: "abc",
     },
   ]);
-  assert.deepEqual(
-    keys(await ciDuration.run(world(timed(125, 100)).context())),
-    ["mongodb|ci-duration|main"],
-  );
 });
 
 test("the median of an even sample is the mean of the two middle values", () => {

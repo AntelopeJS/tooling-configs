@@ -80,19 +80,6 @@ async function runSync(
 }`,
     },
     {
-      name: "dms-saas@433633b:packages/dms-saas/src/operator-billing/legal-documents-store.ts",
-      code: `export async function ensureLegalDocumentsRow(
-  model: LegalDocumentsModel,
-): Promise<void> {
-  if (await model.get(LEGAL_DOCUMENTS_SINGLETON_ID)) return;
-  try {
-    await model.insert([emptyDocuments(new Date())]);
-  } catch (error) {
-    if (!(await model.get(LEGAL_DOCUMENTS_SINGLETON_ID))) throw error;
-  }
-}`,
-    },
-    {
       name: "dms@3e029b0:packages/dms/src/utils/ensure-default-tenant.ts",
       code: `export async function ensureDefaultTenantExists(): Promise<boolean> {
   const tenants = GetModel(TenantModel);
@@ -409,33 +396,6 @@ async function applyFolderDeclaration(
 ): Promise<void> {
   if (await model.get(BILLING_SETTINGS_SINGLETON_ID)) return;
   await model.insert([defaultBillingSettings(new Date())]);
-}`,
-      errors: [error],
-    },
-    {
-      name: "dms-saas@3223e8a:packages/dms-saas/src/operator-billing/legal-documents-store.ts:41",
-      code: `export async function ensureLegalDocumentsRow(
-  model: LegalDocumentsModel,
-): Promise<void> {
-  const existing = await model.get(LEGAL_DOCUMENTS_SINGLETON_ID);
-  if (existing) return;
-  await model.insert([emptyDocuments(new Date())]);
-}`,
-      errors: [error],
-    },
-    {
-      name: "dms@c630e0e:packages/dms/src/utils/ensure-default-tenant.ts:29",
-      code: `export async function ensureDefaultTenantExists(): Promise<boolean> {
-  const tenants = GetModel(TenantModel);
-  const existing = await tenants.get(DEFAULT_TENANT_ID);
-  if (existing) {
-    Logging.Info(\`Default tenant '\${DEFAULT_TENANT_ID}' already exists.\`);
-    return false;
-  }
-
-  await tenants.insert(buildDefaultTenant());
-  Logging.Info(\`Default tenant '\${DEFAULT_TENANT_ID}' created.\`);
-  return true;
 }`,
       errors: [error],
     },

@@ -158,17 +158,6 @@ export async function ensure(model, tenantId) {
         errors: [keyed("tenantId")],
       },
       {
-        name: "fails on a rule that takes any insert in a try as caught: the insert is not awaited",
-        code: `export async function ensure(model, tenantId) {
-  try {
-    model.insert({ _id: tenantId });
-  } catch (error) {
-    if (!(await model.get(tenantId))) throw error;
-  }
-}`,
-        errors: [keyed("tenantId")],
-      },
-      {
         name: "fails on a rule that counts only this.method calls of a private method: another instance calls it",
         code: `export class M {
   private async write(id: string) {

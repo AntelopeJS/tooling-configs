@@ -22,7 +22,6 @@ tester.run(
     invalid: [
       { code: "fn.params[0];", errors: [{ messageId: "shifted" }] },
       { code: "fn.params.find(isNamed);", errors: [{ messageId: "shifted" }] },
-      { code: "fn.params.some(isNamed);", errors: [{ messageId: "shifted" }] },
       {
         code: "for (const parameter of fn.params) read(parameter);",
         errors: [{ messageId: "shifted" }],

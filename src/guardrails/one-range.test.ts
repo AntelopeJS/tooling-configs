@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { bin, commit, put, testRepo } from "./helpers/test-repo.ts";
+import {
+  bin,
+  commit,
+  put,
+  SKIP_SCRIPTS,
+  testRepo,
+} from "./helpers/test-repo.ts";
 import { checkOneRange } from "./one-range.ts";
-
-const PASSING_STEPS = [
-  "typecheck",
-  "lint",
-  "format:check",
-  "knip",
-  "test",
-  "size",
-  "suppressions",
-  "sync:check",
-];
 
 const SDK = "@antelopejs/tooling-configs";
 
@@ -29,9 +24,6 @@ function repoWithRanges(
     "package.json",
     JSON.stringify({
       packageManager: "pnpm@10.2.0",
-      scripts: Object.fromEntries(
-        PASSING_STEPS.map((name) => [name, 'node -e "process.exit(0)"']),
-      ),
       devDependencies: { [SDK]: rootRange },
     }),
   );
@@ -56,7 +48,7 @@ test("two ranges on one package across manifests fail checks naming each range a
     ">=0.9.3 <0.10.0",
     ">=0.9.3 <0.10.0",
   ]);
-  const result = bin(root, "checks");
+  const result = bin(root, "checks", [], SKIP_SCRIPTS);
   assert.equal(result.status, 1, result.stdout);
   assert.match(
     result.stdout,

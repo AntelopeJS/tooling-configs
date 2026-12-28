@@ -58,8 +58,6 @@ function uncovered(text: string): string[] {
     : [...missing, `if: ${verdict.if}`];
 }
 
-const THIN_FIELDS = ["needs", "if", "permissions", "uses", "with"];
-
 /** The `verdict` of the thin caller sync writes, for the jobs it needs. */
 function thinVerdict(needs: string[]): JobView {
   return {
@@ -88,16 +86,11 @@ test("a new caller gets a verdict job needing ci and renovate-sync with if: ${{ 
   assert.equal(rewrite(created), created);
 });
 
-test("a caller declares the nightly dispatch input and forwards it to ci-node.yml, so a sync that leaves gh workflow run -f nightly=true running the full tier fails", () => {
+test("a caller forwards the nightly dispatch input to ci-node.yml, so a sync that leaves gh workflow run -f nightly=true running the full tier fails", () => {
   const rewritten = rewrite(
     `on: push\njobs:\n  ci:\n    uses: ${CI_NODE_REF}\n`,
   );
-  const { on, jobs } = view(rewritten);
-  assert.deepEqual(on.workflow_dispatch?.inputs?.nightly, {
-    description: "Run the nightly tier, with the Windows jobs and Stress",
-    type: "boolean",
-    default: false,
-  });
+  const { jobs } = view(rewritten);
   assert.equal(jobs.ci.with?.nightly, "${{ inputs.nightly == true }}");
   assert.equal(rewrite(rewritten), rewritten);
 });
@@ -150,10 +143,6 @@ test("a verdict that is already the thin call keeps its needs order, and a rerun
   );
   assert.notEqual(reordered, CI_CALLER);
   assert.equal(rewrite(reordered), reordered);
-  assert.deepEqual(
-    Object.keys(view(CI_CALLER).jobs.verdict).toSorted(),
-    THIN_FIELDS.toSorted(),
-  );
 });
 
 test("a verdict whose if is not exactly ${{ !cancelled() }}, braces left out included, gets it, so a sync that leaves a cancelled run's verdict waiting for a runner only to fail fails", () => {

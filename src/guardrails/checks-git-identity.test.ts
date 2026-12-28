@@ -5,15 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
-
-/** Every step backed by a package script, so only the steps `antelopejs-checks` runs itself decide the run. */
-const SCRIPT_STEPS =
-  "typecheck,lint,format:check,knip,test,size,suppressions,sync:check";
+import {
+  SKIP_SCRIPTS,
+  bin,
+  put,
+  report,
+  testRepo,
+} from "./helpers/test-repo.ts";
 
 function checks(root: string, env: Record<string, string> = {}) {
   return bin(root, "checks", [], {
-    ANTELOPEJS_CHECKS_SKIP: SCRIPT_STEPS,
+    ...SKIP_SCRIPTS,
     ...env,
   });
 }

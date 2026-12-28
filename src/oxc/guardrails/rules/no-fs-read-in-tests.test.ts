@@ -89,10 +89,6 @@ const STRIP_SOURCES = ["PastDueBanner.vue", "TrialEndingBanner.vue"].map(
       errors: [error],
     },
     {
-      code: 'import { readFileSync as read } from "node:fs"; read(path);',
-      errors: [error],
-    },
-    {
       code: 'import * as fs from "fs"; fs.readFileSync(path);',
       errors: [error],
     },

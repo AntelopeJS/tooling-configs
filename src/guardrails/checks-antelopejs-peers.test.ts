@@ -1,45 +1,13 @@
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { stringify } from "yaml";
 
 import { checkAntelopejsPeers } from "./antelopejs-peers.ts";
 import { fixture } from "./helpers/ci-text.ts";
-import { bin, put, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, SKIP_SCRIPTS, testRepo } from "./helpers/test-repo.ts";
 
 /** The lockfile of template-dms-demo a744aff, where Renovate moved oxlint to 1.95.0 and oxfmt to 0.80.0 past the peers of the locked `@antelopejs/tooling-configs@0.10.7`. */
 const DMS_DEMO_A744AFF = fixture("template-dms-demo-a744aff-pnpm-lock.yaml");
-
-const PASSING_STEPS = [
-  "typecheck",
-  "lint",
-  "format:check",
-  "knip",
-  "test",
-  "size",
-  "suppressions",
-  "sync:check",
-];
-
-/** A repository whose every script step passes, so only the lockfile decides the run. */
-function passingRepo(t: TestContext): string {
-  const root = testRepo(t);
-  put(
-    root,
-    "package.json",
-    JSON.stringify({
-      packageManager: "pnpm@10.33.0",
-      scripts: Object.fromEntries(
-        PASSING_STEPS.map((name) => [name, 'node -e "process.exit(0)"']),
-      ),
-    }),
-  );
-  put(
-    root,
-    "pnpm-workspace.yaml",
-    'minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - "@antelopejs/*"\n',
-  );
-  return root;
-}
 
 /** `text` with `from` replaced, asserting it occurs exactly once. */
 function replaceOnce(text: string, from: string, to: string): string {
@@ -48,9 +16,9 @@ function replaceOnce(text: string, from: string, to: string): string {
 }
 
 test("template-dms-demo a744aff, oxlint and oxfmt locked past the tooling-configs peers, fails checks naming each peer, caught by a check that compares specifiers or never reads the package entry's peerDependencies", (t) => {
-  const root = passingRepo(t);
+  const root = testRepo(t);
   put(root, "pnpm-lock.yaml", DMS_DEMO_A744AFF);
-  const result = bin(root, "checks");
+  const result = bin(root, "checks", [], SKIP_SCRIPTS);
   assert.equal(result.status, 1, result.stdout);
   assert.match(
     result.stdout,

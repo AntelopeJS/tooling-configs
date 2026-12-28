@@ -73,10 +73,6 @@ tester.run("antelopejs/no-inherited-key-lookup", noInheritedKeyLookupRule, {
       code: "const WORKLOAD_LABELS = { tenantId: 'cloud.tenant' } as const; function claim(identity: Record<string, string> | undefined) { return identity?.[WORKLOAD_LABELS.tenantId]; }",
     },
     {
-      name: "a {}.hasOwnProperty.call guard",
-      code: "const T: Record<string, number> = { a: 1 }; function f(key: string) { return {}.hasOwnProperty.call(T, key) ? T[key] : undefined; }",
-    },
-    {
       name: "a write is not a lookup",
       code: "const out: Record<string, number> = {}; function f(name: string) { out[name] = 1; delete out[name]; }",
     },

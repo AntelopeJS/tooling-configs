@@ -4,9 +4,9 @@ import test from "node:test";
 import { apiRepo, bin, commit, put } from "./helpers/test-repo.ts";
 
 const cli = (exitCode: number) =>
-  `declare const process: { exitCode: number };\nconsole.log("cli 0.1.0 usage");\nprocess.exitCode = ${exitCode};\nexport const version = "0.1.0";\n`;
+  `declare const process: { exitCode: number };\ndeclare const console: { log(text: string): void };\nconsole.log("cli 0.1.0 usage");\nprocess.exitCode = ${exitCode};\nexport const version = "0.1.0";\n`;
 const runner = (code: number) =>
-  `declare const process: { exit(code: number): never };\nconsole.log("runner needs a file");\nprocess.exit(${code});\n`;
+  `declare const process: { exit(code: number): never };\ndeclare const console: { log(text: string): void };\nconsole.log("runner needs a file");\nprocess.exit(${code});\n`;
 
 test("api-diff describes wildcard entries that print on import, set an exit code or exit while loading, compares each exit code, and skips the non-JavaScript files a wildcard publishes", (t) => {
   const root = apiRepo(t);

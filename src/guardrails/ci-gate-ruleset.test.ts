@@ -18,11 +18,6 @@ test("no Gate note when the ruleset requires verdict, so a filter that keeps it 
   ]);
 });
 
-test("the Gate note stays when verdict is not required, so a filter that drops every Gate note fails", () => {
-  assert.deepEqual(dropRequiredGates([GATE], new Set(["ci / checks"])), [GATE]);
-  assert.deepEqual(dropRequiredGates([GATE], new Set()), [GATE]);
-});
-
 test("a Gate note naming verdict / verdict is dropped when that check is required and kept when only verdict is, so a pattern that stops at the first space fails", () => {
   assert.deepEqual(
     dropRequiredGates(

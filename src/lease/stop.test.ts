@@ -406,5 +406,7 @@ test("the kill after a test ends only the process the test saw, with its childre
   if (leader === undefined) assert.fail("the tree did not start");
   killSeen(leader, true);
   await started.done;
+  const deadline = Date.now() + 5_000;
+  while (running(tree).length > 0 && Date.now() < deadline) await sleep(20);
   assert.deepEqual(running(tree), []);
 });

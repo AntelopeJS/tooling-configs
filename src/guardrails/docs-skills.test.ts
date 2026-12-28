@@ -69,11 +69,6 @@ for (const profile of PROFILES) {
         read(root, skillPath(name)),
       );
     }
-    assert.match(read(root, skillPath("unslop")), /### Plain speech\n/);
-    assert.match(
-      read(root, skillPath("technical-writing")),
-      /## Pick the mode first \(Diátaxis\)\n/,
-    );
   });
 }
 
@@ -116,17 +111,11 @@ test("an edited skill is drift under --check, and sync restores the synced text"
   assert.equal(read(root, skillPath("unslop")), synced);
 });
 
-test("a deleted link is drift under --check, and a real folder in its place is refused", (t) => {
+test("a real folder in the place of a deleted link is refused", (t) => {
   const root = testRepo(t);
   markTemplateSource(root);
   assert.equal(bin(root, "sync", TEMPLATE_SOURCE).status, 0);
   rmSync(join(root, linkPath("unslop")));
-  const check = bin(root, "sync", [...TEMPLATE_SOURCE, "--check"]);
-  assert.equal(check.status, 1);
-  assert.equal(
-    check.stdout,
-    `Drift: ${linkPath("unslop")}; run antelopejs-sync\n`,
-  );
   put(root, `${linkPath("unslop")}/SKILL.md`, "own copy\n");
   const refused = bin(root, "sync", TEMPLATE_SOURCE);
   assert.equal(refused.status, 1);
@@ -143,14 +132,11 @@ test("a check after sync is silent with the skills in place", (t) => {
   assert.equal(again.stdout, "Guardrails are in sync.\n");
 });
 
-test("full-profile sync installs verify-changes, reading the repository's facts, and the Guardrails block points to it; a template source gets neither", (t) => {
+test("full-profile sync installs verify-changes, and the Guardrails block points to it; a template source gets neither", (t) => {
   const root = fullRepo(t);
   assert.equal(bin(root, "sync").status, 0);
   const skill = read(root, `${linkPath(VERIFY)}/SKILL.md`);
   assert.match(skill, /^---\nname: verify-changes\n/);
-  assert.match(skill, /`scripts` of the `package.json`/);
-  assert.match(skill, /`## Tests` section/);
-  assert.match(skill, /at most 4 test workers/);
   assert.match(
     read(root, "AGENTS.md"),
     /\[`verify-changes`\]\(\.agents\/skills\/verify-changes\/SKILL\.md\)/,

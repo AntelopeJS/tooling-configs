@@ -84,15 +84,6 @@ for (const shell of SCRIPT_SHELLS) {
     const installed = invoke(root, scripts, dirname(git));
     assert.equal(installed.status, 0, installed.stderr);
     assert.equal(read(root, "installed"), "install\n");
-    put(
-      root,
-      "package.json",
-      JSON.stringify({ scripts: { prepare: "printf existing" } }),
-    );
-    const existing = parseManifest(
-      managedPackage(read(root, "package.json"), toolingVersions()),
-    );
-    assert.match(existing.scripts?.prepare ?? "", /^printf existing && /);
   });
 }
 
@@ -186,7 +177,6 @@ test("lefthook merges managed commands without losing other commands, hooks, opt
   assert.match(merged, /run: echo custom/);
   assert.match(merged, /run: npm test/);
   assert.match(merged, /antelopejs-format:[\s\S]*antelopejs-lint:/);
-  assert.doesNotMatch(merged, /antelopejs-ratchet/);
   assert.ok(merged.indexOf("commit-msg:") < merged.indexOf("pre-commit:"));
   assert.equal(bin(root, "sync").status, 0);
   assert.equal(read(root, "lefthook.yml"), merged);

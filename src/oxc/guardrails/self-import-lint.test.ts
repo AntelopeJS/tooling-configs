@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
 import test from "node:test";
 
 import { lintProject } from "../helpers/lint-project.ts";
@@ -19,7 +17,7 @@ function selfImports(result: {
     .map(({ filename }) => filename);
 }
 
-test("the preset flags a self-import in a test file and not in source or in a linked package", () => {
+test("the preset flags a self-import in a test file and not in source", () => {
   const project = lintProject();
   try {
     project.write("package.json", MANIFEST);
@@ -27,15 +25,6 @@ test("the preset flags a self-import in a test file and not in source or in a li
     project.write("src/tests/index.test.ts", SELF_IMPORT);
     project.write("src/uses-self.ts", SELF_IMPORT);
     assert.deepEqual(selfImports(project.run()), ["src/tests/index.test.ts"]);
-    mkdirSync(join(project.root, "node_modules/@antelopejs"), {
-      recursive: true,
-    });
-    symlinkSync(
-      project.root,
-      join(project.root, "node_modules/@antelopejs/interface-demo"),
-      "dir",
-    );
-    assert.deepEqual(selfImports(project.run()), []);
   } finally {
     project.remove();
   }

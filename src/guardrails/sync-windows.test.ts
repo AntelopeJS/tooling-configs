@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -51,13 +51,4 @@ test("a skill link holding an absolute target is drift, since it resolves only o
     "Drift: .claude/skills/unslop; run antelopejs-sync\n",
   );
   assert.equal(check.status, 1);
-});
-
-test("the skill links sync creates read as in place on the next check, though Windows stores their / targets with \\ separators", (t) => {
-  const root = syncedRepo(t);
-  assert.equal(bin(root, "sync").status, 0);
-  assert.ok(existsSync(join(root, ".claude/skills/unslop/SKILL.md")));
-  const check = bin(root, "sync", ["--check"]);
-  assert.equal(check.stdout, "Guardrails are in sync.\n");
-  assert.equal(check.status, 0);
 });

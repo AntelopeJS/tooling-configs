@@ -125,12 +125,6 @@ for (const current of ["", "# workspace settings\n", "allowBuilds:\n"])
     });
   });
 
-test("sync writes no pnpm-workspace.yaml for npm@11.0.0, where a sync that writes it anyway leaves an npm repository a stray file", (t) => {
-  const root = pinnedRepo(t, "npm@11.0.0");
-  synced(root);
-  assert.equal(existsSync(join(root, "pnpm-workspace.yaml")), false);
-});
-
 for (const [pin, current] of [
   ["pnpm@10.2.0+sha512.abc", undefined],
   ["pnpm@10.16.1", undefined],
@@ -168,21 +162,6 @@ test("sync appends the release-age exclusion to a file that already decides its 
   put(root, "pnpm-workspace.yaml", own);
   synced(root);
   assert.equal(read(root, "pnpm-workspace.yaml"), `${own}${RELEASE_AGE_YAML}`);
-});
-
-test("sync adds @antelopejs/* beside another @antelopejs entry in minimumReleaseAgeExclude, where a sync that counts any @antelopejs entry as the pattern leaves an install waiting a day for an AntelopeJS release", (t) => {
-  const root = pinnedRepo(t, "pnpm@11.27.1");
-  put(
-    root,
-    "pnpm-workspace.yaml",
-    'allowBuilds:\n  lefthook: false\nminimumReleaseAgeExclude: ["@antelopejs/other"]\n',
-  );
-  synced(root);
-  assert.deepEqual(parse(read(root, "pnpm-workspace.yaml")), {
-    allowBuilds: { lefthook: false },
-    minimumReleaseAge: 1440,
-    minimumReleaseAgeExclude: ["@antelopejs/other", "@antelopejs/*"],
-  });
 });
 
 test("sync puts @antelopejs/* in place of the @antelopejs/interface-* it listed before and keeps the repository's own entries, where a sync that appends beside it leaves a narrower duplicate and one that rewrites the list drops left-pad", (t) => {

@@ -192,6 +192,17 @@ for (const [name, files, failure] of [
     assert.match(check(t, files), failure);
   });
 
+const CONFIGURED = {
+  "src/blocks.ts": 'block("list");\nexport const SENT = "mail.sent";\n',
+  ...both((text) =>
+    text.replace('"title"', '"note": "Some english words",\n"title"'),
+  ),
+};
+
+test("the files the config cases read pass without a config", (t) => {
+  assert.equal(check(t, CONFIGURED), "");
+});
+
 for (const [config, failure] of [
   ['{ namespaces: ["mail.errors", "mail.sends"] }', /under "mail\.sends"/u],
   [
@@ -222,15 +233,8 @@ for (const [config, failure] of [
     /^Courrier is short$/mu,
   ],
 ] as const)
-  test(`the config ${config} fails, and its absence passes`, (t) => {
-    const files = {
-      "src/blocks.ts": 'block("list");\nexport const SENT = "mail.sent";\n',
-      ...both((text) =>
-        text.replace('"title"', '"note": "Some english words",\n"title"'),
-      ),
-    };
-    assert.equal(check(t, files), "");
-    assert.match(check(t, files, config), failure);
+  test(`the config ${config} fails`, (t) => {
+    assert.match(check(t, CONFIGURED, config), failure);
   });
 
 test("notKeys leaves out a string of the front end that is no key", (t) => {

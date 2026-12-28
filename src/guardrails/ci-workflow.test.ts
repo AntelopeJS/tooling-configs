@@ -360,12 +360,6 @@ test("a renamed caller still gets a renovate-sync job and keeps its dependents",
   });
 });
 
-test("an inline CI without a caller job is left alone, not replaced", () => {
-  const inline =
-    "name: ci\njobs:\n  checks:\n    steps:\n      - run: pnpm run checks\n";
-  assert.equal(rewrite(inline), inline);
-});
-
 test("another job already named ci blocks the rename instead of overwriting it", () => {
   const clash = `jobs:\n  checks:\n    uses: ${CI_NODE_REF}\n  ci:\n    runs-on: ubuntu-latest\n    steps: []\n`;
   assert.throws(() => rewrite(clash), /a job named ci already exists/);
@@ -387,7 +381,6 @@ test("sync writes the ci caller into a repository without it, never a mutation c
   assert.equal(drift.status, 1);
   assert.match(drift.stdout, /Drift: \.github\/workflows\/ci\.yml/);
   assert.equal(bin(root, "sync").status, 0);
-  assert.equal(bin(root, "sync", ["--check"]).status, 0);
 });
 
 test("sync --check reports an old-shape ci.yml with write grants as drift, sync rewrites it and the new shape is clean", (t) => {

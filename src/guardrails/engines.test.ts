@@ -2,18 +2,14 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import type { Manifest } from "./package.ts";
-import { bin, commit, put, report, testRepo } from "./helpers/test-repo.ts";
-
-const PASSING_STEPS = [
-  "typecheck",
-  "lint",
-  "format:check",
-  "knip",
-  "test",
-  "size",
-  "suppressions",
-  "sync:check",
-];
+import {
+  bin,
+  commit,
+  put,
+  report,
+  SKIP_SCRIPTS,
+  testRepo,
+} from "./helpers/test-repo.ts";
 
 interface Fixture {
   own?: string;
@@ -29,9 +25,6 @@ function repo(t: TestContext, fixture: Fixture): string {
     name: "pkg",
     version: "1.0.0",
     packageManager: "pnpm@10.2.0",
-    scripts: Object.fromEntries(
-      PASSING_STEPS.map((name) => [name, 'node -e "process.exit(0)"']),
-    ),
     [fixture.field ?? "dependencies"]: { driver: "^7.0.0" },
   };
   if (fixture.own !== undefined) manifest.engines = { node: fixture.own };
@@ -45,7 +38,7 @@ function repo(t: TestContext, fixture: Fixture): string {
 }
 
 function run(root: string) {
-  return bin(root, "checks");
+  return bin(root, "checks", [], SKIP_SCRIPTS);
 }
 
 test("a dependency whose engines.node floor is above the package's fails checks naming both, where a check that compares nothing passes the release that breaks Node 18", (t) => {

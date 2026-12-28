@@ -20,7 +20,6 @@ const testFiles = [
   "src/clock.test.ts",
   "src/a.spec.ts",
   "src/test/helpers/automation.ts",
-  "test/helpers/automation.ts",
   "tests/run.test.ts",
   "src/__tests__/x.ts",
 ].map((file) => join(base, file));

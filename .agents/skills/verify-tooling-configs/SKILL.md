@@ -37,13 +37,13 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 
 - oxlint (`oxlint.config.ts`, with the repo's own rules from `src/oxc`), oxfmt (`oxfmt.config.ts`), knip (`knip.config.ts`), lefthook (`lefthook.yml`: the commit hook formats and lints staged files).
 - Tests run on `node --test` over `src/**/*.test.ts`. There is no mocha or vitest suite here, though `src/vitest.ts` and the mocha timeout are presets this repo ships.
-- `src/guardrails/typescript7-install.test.ts` packs this repo and installs it with npm, pnpm, yarn and bun. Without `bun` on `PATH` its bun cases fail with `spawnSync bun ENOENT`; ci.yml installs bun in the `test` job.
+- `src/guardrails/typescript7-install*.test.ts` pack this repo and install it with npm, pnpm, yarn and bun. Without `bun` on `PATH` the bun cases fail with `spawnSync bun ENOENT`; ci.yml installs bun in the `test` job.
 
 ## Services
 
 - MongoDB, only for `src/lease/mongo.test.ts` and the tests that start a lease. The test finds `mongod` on `PATH`, in `MONGOMS_SYSTEM_BINARY` or in `~/.cache/mongodb-binaries`, and skips with that message when none is there. To get one: `node --input-type=module -e 'import { MongoBinary } from "mongodb-memory-server"; console.log(await MongoBinary.getPath())'`, then `MONGOMS_SYSTEM_BINARY=<that path>`. Each test starts and stops its own `mongod`.
 - Vale, only for `actions/docs/vale.test.mjs` and `standard.test.mjs`: `VALE_BIN=$(actions/docs/install-vale.sh "${TMPDIR:-/tmp}/vale")`.
-- Java, only for `src/formal/tlc.test.ts`: a JRE on `PATH` (or `JAVA` set to one), or else a running Docker, which runs the `eclipse-temurin:21-jre` image. `.agents/setup.local` installs a JRE.
+- Java, only for `src/formal/tlc*.test.ts`: a JRE on `PATH` (or `JAVA` set to one), or else a running Docker, which runs the `eclipse-temurin:21-jre` image. `.agents/setup.local` installs a JRE.
 - No other test needs a service.
 
 ## Left to CI
@@ -51,7 +51,7 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 `.github/workflows/ci.yml` runs these. Read their results on your pull request and rerun locally only the scoped command of a failing one:
 
 - `verify`: `pnpm run checks` without `test` (typecheck, lint, format, knip, size, suppressions, `sync:check`, lockfile and dependency checks, never the four that read the registry).
-- `test (1)` to `test (12)`: the whole `node --test` suite in 12 shards.
+- `test (1)` to `test (16)`: the whole `node --test` suite in 16 shards.
 - `docs`: the docs action's tests and the action itself on Node 22.18.0 and 24.
 - In the merge queue and the nightly schedule, `verify`, `test` and `docs` again on Windows.
 - `ci / checks`, `checks` and `verdict` gather the jobs above. `release.yml` publishes; it runs nothing to check.

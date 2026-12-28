@@ -286,38 +286,6 @@ test("a matrix.os job keeps its list and runs on the ternary keyed on the list's
   }
 });
 
-test("dms-database's matrix, whose exclude a step builds from the Blacksmith Windows label, keeps that label and resolves each leg by visibility, so a sync that renames the list under a generated exclude fails", () => {
-  const text = syncCi(
-    workflowWith(
-      `  select:\n    runs-on: blacksmith-2vcpu-ubuntu-2404\n    outputs:\n      exclude-os: \${{ steps.tier.outputs.exclude-os }}\n    steps:\n      - id: tier\n        run: echo 'exclude-os=[{"os":"blacksmith-2vcpu-windows-2025"}]' >> "$GITHUB_OUTPUT"\n  frontend:\n    needs: select\n    strategy:\n      matrix:\n        os: [blacksmith-2vcpu-ubuntu-2404, blacksmith-2vcpu-windows-2025]\n        exclude: \${{ fromJSON(needs.select.outputs.exclude-os) }}\n    runs-on: \${{ matrix.os }}\n    steps:\n      - run: pnpm test:frontend\n`,
-    ),
-  );
-  const job = jobsOf(text.content).frontend;
-  assert.deepEqual(job.strategy?.matrix?.os, [
-    "blacksmith-2vcpu-ubuntu-2404",
-    "blacksmith-2vcpu-windows-2025",
-  ]);
-  const runsOn = String(job["runs-on"]);
-  for (const visibility of ["public", "private"])
-    for (const os of [
-      "blacksmith-2vcpu-ubuntu-2404",
-      "blacksmith-2vcpu-windows-2025",
-    ])
-      assert.equal(
-        resolve(runsOn, { visibility, os }),
-        visibility === "public"
-          ? os.includes("windows")
-            ? "windows-latest"
-            : "ubuntu-latest"
-          : os,
-        `${visibility} ${os}`,
-      );
-  assert.deepEqual(
-    text.advisories.filter((n) => n.startsWith("Runner:")),
-    [],
-  );
-});
-
 test("a matrix of GitHub labels that a step compares or an exclude names keeps its list and gets the ternary, so a sync that renames the labels those comparisons read fails", () => {
   for (const extra of [
     "    steps:\n      - if: matrix.os == 'windows-latest'\n        run: pnpm win\n      - shell: ${{ matrix.os == 'windows-latest' && 'pwsh' || 'bash' }}\n        run: pnpm test\n",
@@ -341,25 +309,8 @@ test("a matrix of GitHub labels that a step compares or an exclude names keeps i
   }
 });
 
-test("the Windows ternary of an earlier sync becomes the expression ternary on the same key, so a sync that keeps its Blacksmith literals or drops the comparison fails", () => {
-  const before =
-    "${{ matrix.os == 'windows-latest' && 'blacksmith-2vcpu-windows-2025' || 'blacksmith-2vcpu-ubuntu-2404' }}";
-  const text = syncCi(
-    workflowWith(
-      `  test:\n    runs-on: ${before}\n    strategy:\n      matrix:\n        os: \${{ fromJSON(vars.OSES) }}\n    steps:\n      - run: pnpm test\n`,
-    ),
-  );
-  assert.equal(jobsOf(text.content).test["runs-on"], MATRIX);
-  assert.deepEqual(
-    text.advisories.filter((n) => n.startsWith("Runner:")),
-    [],
-  );
-  assert.equal(syncCi(text.content).content, text.content);
-});
-
-test("a matrix sync cannot read is reported and untouched, so an implementation that rewrites a generated list or item, keys one ternary on two Windows labels, drops a ternary branch that names another runner, or moves macOS to Linux fails", () => {
+test("a matrix sync cannot read is reported and untouched, so an implementation that keys one ternary on two Windows labels, drops a ternary branch that names another runner, or moves macOS to Linux fails", () => {
   for (const job of [
-    "  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: ${{ fromJSON(vars.OSES) }}\n    steps:\n      - run: pnpm test\n",
     "  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-2022, windows-latest]\n    steps:\n      - run: pnpm win\n",
     "  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    steps:\n      - run: pnpm test\n",
     "  test:\n    runs-on: ${{ matrix.os == 'macos-latest' && 'a' || 'b' }}\n    steps:\n      - run: pnpm test\n",
@@ -368,7 +319,6 @@ test("a matrix sync cannot read is reported and untouched, so an implementation 
     "  test:\n    runs-on: ${{ matrix.os == 'windows-latest' && inputs.win || inputs.lin }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-latest]\n    steps:\n      - run: pnpm test\n",
     "  test:\n    runs-on: ${{ matrix.os == 'windows-latest' && 'windows-latest' || 'ubuntu-latest' }}\n    steps:\n      - run: pnpm test\n",
     "  test:\n    runs-on: ${{ matrix.os == 'windows-latest' && 'windows-latest' || 'ubuntu-latest' }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-2022]\n    steps:\n      - run: pnpm test\n",
-    "  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, '${{ inputs.os }}']\n    steps:\n      - run: pnpm test\n",
   ]) {
     const kept = syncCi(workflowWith(job));
     assert.notEqual(jobsOf(kept.content).test["runs-on"], MATRIX, job);

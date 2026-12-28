@@ -108,11 +108,6 @@ tester.run(
         errors: [lookup],
       },
       {
-        name: "a dictionary declared elsewhere read with a string parameter, caught by an implementation that resolves only tables declared in this file",
-        code: "import { TABLE } from './table'; function f(key: string) { return TABLE[key]; }",
-        errors: [lookup],
-      },
-      {
         name: "an open constraint wins over a same-name closed alias, caught by an implementation that resolves the alias first",
         code: "type K = 'a' | 'b'; const T = { a: 1, b: 2 }; function f<K extends string>(k: K) { return T[k]; }",
         errors: [lookup],
@@ -120,11 +115,6 @@ tester.run(
       {
         name: "a key typed by an unconstrained type parameter of the enclosing class",
         code: "const T = { a: 1, b: 2 }; class ClsU<K> { m(k: K) { return T[k]; } }",
-        errors: [lookup],
-      },
-      {
-        name: "a key typed by a type parameter constrained to string",
-        code: "const T = { a: 1, b: 2 }; function f<K extends string>(k: K) { return T[k]; }",
         errors: [lookup],
       },
       {

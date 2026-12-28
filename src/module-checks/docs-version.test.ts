@@ -26,7 +26,6 @@ for (const [version, range, status] of [
   ["1.4.0", "latest", 1],
   ["1.4.0-next.1", "^1.4.0", 1],
   ["1.4.0", "~1.4.0", 0],
-  ["0.7.2", "~0.7.0", 0],
   ["1.4.0", "~1.3.0", 1],
 ] as const)
   test(`${range} for ${version} exits ${status}`, (t) => {

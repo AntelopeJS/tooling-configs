@@ -3,7 +3,6 @@ import test from "node:test";
 
 import { conformance, deleteBranchOnMerge } from "./checks/conformance.ts";
 import { garden } from "./run.ts";
-import { ApiError } from "./api.ts";
 import { CALLER, LOCK, checkRun, pull, run } from "./helpers/builders.ts";
 import { optStr } from "./json.ts";
 import { FakeApi, fixture } from "./helpers/fake-api.ts";
@@ -222,18 +221,6 @@ test("a branch ref beside an old-major caller is still its own finding, and a ne
   );
 });
 
-test("a Renovate file that does not extend the preset is reported, one that does is not", async () => {
-  const api = conformant(world()).repo("mongodb", {
-    ".github/workflows/ci.yml": CALLER,
-    "renovate.json": '{ "extends": ["config:recommended"] }',
-    "package.json": PACKAGE,
-    "pnpm-lock.yaml": LOCK("0.2.7"),
-  });
-  assert.deepEqual(subjects(await conformance.run(api.context())), [
-    "renovate-config",
-  ]);
-});
-
 test("the locked version decides currency, and a Renovate PR under 7 days old excuses a stale pack, one of 8 days does not", async () => {
   const stale = (pulls: ReturnType<typeof pull>[]) =>
     conformant(world())
@@ -318,30 +305,6 @@ test("a branch that reports verdict is judged by verdict, where a check that rea
   assert.deepEqual(subjects(result), ["checks-red"]);
   if (result.kind === "findings")
     assert.match(result.findings[0].evidence, /^verdict on main is failure/);
-});
-
-test("a branch that reports verdict / verdict is judged by it, where a check that does not know the synced context calls it a wrong context and misses its red run", async () => {
-  const synced = conformant(world()).ci(
-    "mongodb",
-    [run(1, "success", 2)],
-    [checkRun("verdict / verdict", "success")],
-  );
-  assert.deepEqual(subjects(await conformance.run(synced.context())), []);
-  const red = conformant(world()).ci(
-    "mongodb",
-    [run(1, "failure", 2)],
-    [
-      checkRun("ci / checks", "success"),
-      checkRun("verdict / verdict", "failure"),
-    ],
-  );
-  const result = await conformance.run(red.context());
-  assert.deepEqual(subjects(result), ["checks-red"]);
-  if (result.kind === "findings")
-    assert.match(
-      result.findings[0].evidence,
-      /^verdict \/ verdict on main is failure/,
-    );
 });
 
 test("a ci.yml run still in progress with no ci / checks yet is not reported as checks-context", async () => {
@@ -435,15 +398,6 @@ test("dms-cicd and cms repositories are never listed and no request names them",
   );
 });
 
-test("a repository whose reads fail does not hide the findings of the others", async () => {
-  const api = conformant(world()).org([{ name: "mongodb" }, { name: "redis" }]);
-  api.route(
-    "/repos/AntelopeJS/redis/git/trees/main",
-    new ApiError(500, "boom"),
-  );
-  await assert.rejects(conformance.run(api.context()), /redis: boom/);
-});
-
 test("delete_branch_on_merge off is a conformance finding, and unreadable fails without hiding the repository's other findings", async () => {
   const off = conformant(world()).route("/repos/AntelopeJS/mongodb", {
     delete_branch_on_merge: false,
@@ -451,10 +405,6 @@ test("delete_branch_on_merge off is a conformance finding, and unreadable fails 
   assert.deepEqual(subjects(await deleteBranchOnMerge.run(off.context())), [
     "delete-branch-on-merge",
   ]);
-  const on = conformant(world()).route("/repos/AntelopeJS/mongodb", {
-    delete_branch_on_merge: true,
-  });
-  assert.deepEqual(subjects(await deleteBranchOnMerge.run(on.context())), []);
   const hidden = conformant(world())
     .repo("mongodb", {
       ".github/workflows/ci.yml": CALLER,

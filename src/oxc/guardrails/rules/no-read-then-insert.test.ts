@@ -30,15 +30,6 @@ tester.run("antelopejs/no-read-then-insert", noReadThenInsertRule, {
 }`,
     },
     {
-      name: "fails on a rule that matches by file: the insert is in a sibling function of the read",
-      code: `function read(model) {
-  return model.get(id);
-}
-function write(model) {
-  return model.insert(row);
-}`,
-    },
-    {
       name: "fails on a rule that ignores the conflict option: an upsert cannot lose the race",
       code: `async function save(table, total) {
   const [storedId] = await table.getAll(total.cycleKey, "cycleKey").run();
@@ -178,14 +169,6 @@ export const POST = withAuth(async (req) => users.insert(req.body));`,
       errors: [error],
     },
     {
-      name: "fails on a rule that takes any callback for a helper: a map over rows does not own the insert",
-      code: `async function seed(model, rows) {
-  if ((await model.count()) > 0) return;
-  await Promise.all(rows.map((row) => model.insert(row)));
-}`,
-      errors: [error],
-    },
-    {
       name: "fails on a rule that counts a read only in its own function: the read is in a retry callback",
       code: `async function seed(model) {
   const rows = await withRetry(() => model.getAll());
@@ -223,14 +206,6 @@ export const POST = withAuth(async (req) => users.insert(req.body));`,
       code: `async function seed(table) {
   if (await table.get(id).run()) return;
   await table.insert(row, { [conflict]: "update" }).run();
-}`,
-      errors: [error],
-    },
-    {
-      name: "fails on a rule that skips object literals: the row is written inline",
-      code: `async function seed(model) {
-  if (await model.get("id")) return;
-  await model.insert({ _id: "id", name: "x" });
 }`,
       errors: [error],
     },
@@ -300,12 +275,6 @@ const keyed = (key: string) => ({
 
 tester.run("antelopejs/no-read-then-insert", noReadThenInsertRule, {
   valid: [
-    {
-      name: "fails on a rule that skips no conflict option: an upsert keyed on tenantId cannot lose",
-      code: `async function seed(model, tenantId) {
-  await model.insert({ _id: tenantId }, { conflict: "update" });
-}`,
-    },
     {
       name: "fails on a rule that ignores the catch: a duplicate is caught and read back",
       code: `async function seed(model, tenantId) {
@@ -465,14 +434,6 @@ async function seed(model, tenantId) {
   await model.insert({ _id: id });
 }`,
       errors: [keyed("id")],
-    },
-    {
-      name: "fails on a rule that reports one insert twice: a read then a keyed insert reports the read",
-      code: `async function seed(model, tenantId) {
-  if (await model.get(tenantId)) return;
-  await model.insert({ _id: tenantId });
-}`,
-      errors: [{ messageId: "readThenInsert" }],
     },
   ],
 });

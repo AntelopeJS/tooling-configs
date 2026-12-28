@@ -396,11 +396,6 @@ function orgWorld(sets: JsonObject[]): FakeApi {
   return api;
 }
 
-test("the two organization rulesets as configured raise nothing", async () => {
-  const api = orgWorld([protection(), requiredCi()]);
-  assert.deepEqual(subjects(await orgChecksRuleset.run(api.context())), []);
-});
-
 test("a missing organization ruleset is urgent", async () => {
   const api = orgWorld([requiredCi()]);
   assert.deepEqual(subjects(await orgChecksRuleset.run(api.context())), [

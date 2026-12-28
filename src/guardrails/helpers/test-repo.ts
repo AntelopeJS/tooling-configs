@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   mkdirSync,
@@ -10,7 +11,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -21,6 +22,11 @@ import { CHECKS_CONCURRENCY_ENV } from "../step-concurrency.ts";
 export const PACKAGE_ROOT = fileURLToPath(
   new URL("../../../", import.meta.url),
 );
+
+/** Holds a `gh` that fails as a signed-out one does, first on the tests' PATH. The real one would ask GitHub about each fixture and, on Windows, outlive sync's timeout, which stops only cmd.exe, and hold the fixture's folder open. */
+const SIGNED_OUT_GH = join(PACKAGE_ROOT, "src/guardrails/fixtures/signed-out");
+
+process.env.PATH = [SIGNED_OUT_GH, process.env.PATH ?? ""].join(delimiter);
 
 export function put(root: string, path: string, content: string): void {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -121,6 +127,12 @@ function binEnv(env: Record<string, string | undefined>) {
   };
 }
 
+/** Skips the checks that run a script of the fixture's `package.json`, for a test of a check that reads its files. */
+export const SKIP_SCRIPTS = {
+  [CHECKS_SKIP_ENV]:
+    "typecheck,lint,format:check,knip,test,size,suppressions,sync:check",
+};
+
 /** Runs a bin from source as CI would, without the caller's pull request base and head, checks skip or checks concurrency, plus `env`, where an `undefined` value unsets the inherited variable. The pnpm the bin spawns runs as itself whatever version a fixture's `packageManager` pins, so it never fetches that version from the registry a test points it at. */
 export function bin(
   root: string,
@@ -198,7 +210,7 @@ export function onTypeScript(
     );
 }
 
-/** A repository publishing a compiled `src` through `dist` with a build script, for the proof commands. */
+/** A repository publishing a compiled `src` through `dist` with a build script, for the proof commands. Its `lib` leaves out the DOM types, which every run would parse again. */
 export function apiRepo(t: TestContext): string {
   const root = testRepo(t);
   symlinkSync(
@@ -224,6 +236,7 @@ export function apiRepo(t: TestContext): string {
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         rootDir: "src",
@@ -256,4 +269,12 @@ export function formatCheck(root: string, files: string[]) {
     ],
     { cwd: root, encoding: "utf8" },
   );
+}
+
+/** The report of api-diff on `root`, committed as it stands, which must fail. */
+export function declarationFailure(root: string): string {
+  commit(root);
+  const result = bin(root, "api-diff", ["HEAD"]);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  return result.stdout;
 }

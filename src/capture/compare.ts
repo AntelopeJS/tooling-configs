@@ -1,7 +1,7 @@
 import pixelmatch from "pixelmatch";
 
 /** The share of pixels that may differ before a capture counts as changed: 0.1%. */
-export const MAX_CHANGED_RATIO = 0.001;
+const MAX_CHANGED_RATIO = 0.001;
 
 /** Decoded RGBA pixels, four bytes each. */
 export interface RawImage {

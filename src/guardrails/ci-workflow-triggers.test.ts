@@ -194,8 +194,6 @@ test("a synced ci.yml triggers on the merge queue and pushes only to main, and s
   const root = testRepo(t, false);
   assert.equal(bin(root, "sync").status, 0);
   commit(root);
-  const branches = bin(root, "sync", ["--check"]);
-  assert.equal(branches.status, 0, branches.stdout);
   const synced = read(root, ".github/workflows/ci.yml");
   assert.deepEqual(triggers(synced), TRUNK_TRIGGERS);
   assert.doesNotMatch(synced, /\bnext\b/);

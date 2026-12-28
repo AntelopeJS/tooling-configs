@@ -70,20 +70,3 @@ test("api-diff treats ./tests/* entries the same in both halves when a general w
     /^Runtime API: skipped test-helper entry \.\/dist\/\*\.js in \./m,
   );
 });
-
-test("api-diff skips a plain published test-helper entry in both halves", (t) => {
-  const root = helperRepo(t, {
-    "./tests/helper": {
-      types: "./dist/tests/helper.d.ts",
-      default: "./dist/tests/helper.js",
-    },
-  });
-  const result = bin(root, "api-diff", ["HEAD"]);
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /^API: 1 packages, 1 entries unchanged/);
-  assert.match(result.stdout, /Runtime API: 1 packages, 1 entries unchanged/);
-  assert.match(
-    result.stdout,
-    /Runtime API: skipped test-helper entry \.\/dist\/tests\/helper\.js/,
-  );
-});

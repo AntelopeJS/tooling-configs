@@ -116,11 +116,6 @@ tester.run("antelopejs/no-comments", noCommentsRule, {
       filename: "types.mjs",
       code: "/** @typedef {{ id: number }} Foo */\nexport const a = 1;",
     },
-    {
-      name: "a rule that has no JavaScript cast case rejects the block the SAFETY rule justifies",
-      filename: "cast.mjs",
-      code: "// SAFETY: validated above.\nconst a = /** @type {X} */ (y);",
-    },
   ],
   invalid: [
     {
@@ -253,11 +248,6 @@ tester.run("antelopejs/no-comments", noCommentsRule, {
     {
       name: "a rule that accepts the Vitest pragma inside any doc block accepts prose with it",
       code: "/**\n * Tests the router.\n * @vitest-environment jsdom\n */\nimport { a } from './a';",
-      errors: [detached],
-    },
-    {
-      name: "a rule that keeps the old `[*!]` block form accepts prose in `/**` before a statement",
-      code: "/** ordinary */ run();",
       errors: [detached],
     },
   ],

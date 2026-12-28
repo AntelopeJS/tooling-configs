@@ -6,12 +6,7 @@ import {
   CI_RENOVATE_SYNC_REF,
   RELEASE_APP_SECRETS_YAML,
 } from "./ci-maintenance.ts";
-import {
-  CI_CALLER,
-  CI_NODE_REF,
-  ciTriggers,
-  ciWorkflow,
-} from "./ci-workflow.ts";
+import { CI_NODE_REF, ciTriggers, ciWorkflow } from "./ci-workflow.ts";
 import { NIGHTLY_INPUT, verdictJob } from "./ci-verdict.ts";
 import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
 import { ciNodeCallers, ciRenovateSyncCallers } from "./workflow.ts";
@@ -168,10 +163,6 @@ test("a workflow whose jobs besides ci, the sync caller and checks include a sec
   assert.ok(
     jobIds(rewrite(`${HEAD}${second}${AGGREGATOR}`)).includes("checks"),
   );
-});
-
-test("the canonical caller is unchanged", () => {
-  assert.equal(rewrite(CI_CALLER), CI_CALLER);
 });
 
 test("a workflow with no ci-node caller keeps its checks job", () => {

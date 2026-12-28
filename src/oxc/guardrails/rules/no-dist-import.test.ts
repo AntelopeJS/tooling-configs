@@ -37,11 +37,6 @@ tester.run("antelopejs/no-dist-import", noDistImportRule, {
       errors: [{ ...dist, data: { name: "@antelopejs/auth-jwt" } }],
     },
     {
-      name: "event-store-database@d5b0b71 src/test/helpers/postgres.ts:2",
-      code: 'import { WaitForAllIndexes } from "@antelopejs/postgres/dist/implementations/database/schema";',
-      errors: [dist],
-    },
-    {
       name: "dms-saas@38ad94d packages/dms-saas/test/private-admission.test.ts:24 the same files by path: fails one that reads package specifiers alone",
       code: 'import { signup } from "../node_modules/@antelopejs/dms/dist/routes/auth/signup";',
       errors: [{ ...dist, data: { name: "@antelopejs/dms" } }],

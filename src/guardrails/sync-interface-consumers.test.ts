@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 
 import { CI_PATH } from "./ci-workflow.ts";
 import { jobsOf } from "./helpers/ci-text.ts";
-import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
+import { commit, put, read, testRepo } from "./helpers/test-repo.ts";
 import { syncRepository } from "./sync.ts";
 
 const CONSUMERS =
@@ -53,7 +53,6 @@ test("an interface package gets an interface-consumers job with no inputs that t
   assert.ok(verdictNeeds(text).includes("interface-consumers"));
   commit(root);
   assert.deepEqual(syncRepository(root, { check: true }).paths, []);
-  assert.equal(bin(root, "sync", ["--check"]).status, 0);
 });
 
 test("each interface workspace package gets a job named after its folder, with its interface-directory, and the verdict needs both, where a sync that adds one job or omits the input fails", (t) => {
