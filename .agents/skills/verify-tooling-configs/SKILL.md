@@ -37,7 +37,7 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 
 - oxlint (`oxlint.config.ts`, with the repo's own rules from `src/oxc`), oxfmt (`oxfmt.config.ts`), knip (`knip.config.ts`), lefthook (`lefthook.yml`: the commit hook formats and lints staged files).
 - Tests run on `node --test` over `src/**/*.test.ts`. There is no mocha or vitest suite here, though `src/vitest.ts` and the mocha timeout are presets this repo ships.
-- `src/guardrails/typescript7-install.test.ts` packs this repo and installs it with npm, pnpm and bun, and `typescript7-install-yarn.test.ts` with yarn. Without `bun` on `PATH` the bun cases fail with `spawnSync bun ENOENT`; ci.yml installs bun in the `test` job.
+- `src/guardrails/typescript7-install*.test.ts` pack this repo and install it with npm, pnpm, yarn and bun. Without `bun` on `PATH` the bun cases fail with `spawnSync bun ENOENT`; ci.yml installs bun in the `test` job.
 
 ## Services
 

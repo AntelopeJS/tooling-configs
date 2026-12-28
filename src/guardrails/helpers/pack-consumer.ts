@@ -116,7 +116,7 @@ export function assertCompilers(
 }
 
 /** Installs the pack from `tarball` with `manager` beside each pinned TypeScript, one subtest per pin, and asserts the compilers each project gets. */
-export async function keepsPinnedTypeScript(
+export async function assertKeepsTypeScript(
   t: TestContext,
   tarball: string,
   manager: PackageManager,
