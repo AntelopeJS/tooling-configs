@@ -98,15 +98,20 @@ export class FakeApi implements GardenApi {
     return this;
   }
 
-  /** Makes the Renovate search of each repository named find one issue or pull request. */
+  /** Makes a search of each repository named for the issues and pull requests of the Renovate app find one. */
   renovating(...names: string[]): this {
     for (const name of names) this.renovated.add(name);
     return this;
   }
 
-  /** Whether the Renovate search of the repository named finds anything. */
-  renovates(name: string): boolean {
-    return this.renovated.has(name);
+  /** How many results the last query's search finds: as on GitHub, none unless it names a result kind, and `OR` only works in an advanced search. */
+  renovateCount(search: string): number {
+    const [, name = "", kind = ""] =
+      /^repo:AntelopeJS\/(\S+) author:app\/renovate ?(.*)$/u.exec(search) ?? [];
+    const answers =
+      kind === "(is:issue OR is:pull-request)" &&
+      /search\(type: ISSUE_ADVANCED,/u.test(this.queries.at(-1)?.query ?? "");
+    return answers && this.renovated.has(name) ? 1 : 0;
   }
 
   file(path: string, content: string): this {
@@ -442,15 +447,7 @@ const ANSWERS = new Map<string, Answer>([
       Object.fromEntries(
         indexed(variables, "q").map((search, index) => [
           `r${index}`,
-          {
-            issueCount: api.renovates(
-              /^repo:AntelopeJS\/(\S+) author:app\/renovate$/u.exec(
-                search,
-              )?.[1] ?? "",
-            )
-              ? 1
-              : 0,
-          },
+          { issueCount: api.renovateCount(search) },
         ]),
       ),
   ],

@@ -57,7 +57,7 @@ function renovateQuery(count: number): string {
   const variables = indexes(count).map((index) => `$q${index}: String!`);
   const fields = indexes(count).map(
     (index) =>
-      `r${index}: search(type: ISSUE, query: $q${index}, first: 1) { issueCount }`,
+      `r${index}: search(type: ISSUE_ADVANCED, query: $q${index}, first: 1) { issueCount }`,
   );
   return `query GardenRenovate(${variables.join(", ")}) {
   ${fields.join("\n  ")}
@@ -153,7 +153,8 @@ export async function blobTexts(
 
 /**
  * The names among `names`, repositories of `owner`, that hold an issue or pull request authored by the Renovate app,
- * one search a repository and 50 searches a query, so no repository falls past the 1,000 results of one search.
+ * one search a repository and 50 searches a query, so no repository falls past the 1,000 results of one search. GitHub
+ * answers 0 to a search that names neither kind, and to `OR` outside an advanced search.
  */
 export async function renovatingRepos(
   graphql: Graphql,
@@ -168,7 +169,7 @@ export async function renovatingRepos(
         Object.fromEntries(
           chunk.map((name, index) => [
             `q${index}`,
-            `repo:${owner}/${name} author:app/renovate`,
+            `repo:${owner}/${name} author:app/renovate (is:issue OR is:pull-request)`,
           ]),
         ),
       ),
