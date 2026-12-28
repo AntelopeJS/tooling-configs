@@ -15,11 +15,17 @@ import { suppressionBase } from "./suppression-base.ts";
 /** The per-repository performance budgets, at the repository root: a JSON object whose leaves are numbers, each a ceiling the repository's tests read. */
 export const BUDGETS_FILE = "guardrails.budgets.json";
 
-/** The environment variable GitHub Actions sets to the file holding the event payload, whose pull request body can carry the reason. */
+/** The environment variable GitHub Actions sets to the file holding the event payload, whose pull request holds the title and the body the step reads. */
 const EVENT_PATH_ENV = "GITHUB_EVENT_PATH";
 
 /** A line of a commit message or pull request body that excuses a raise: `Budget-Raise:` followed by a reason. */
 const REASON_LINE = /^budget-raise:[ \t]*\S/im;
+
+/** The title of a perf pull request: the Conventional Commits type `perf`, with or without a scope and a `!`. */
+const PERF_TITLE = /^perf(?:\([^)]*\))?!?:/i;
+
+/** A line of a pull request body that excuses a perf change without a budget: `Budget: none,` followed by a reason. */
+const NO_BUDGET_LINE = /^budget: none,[ \t]*\S/im;
 
 function collect(
   value: JsonValue,
@@ -86,18 +92,46 @@ function raisedBudgets(
   });
 }
 
+/** Whether `current` holds a path `base` lacks, or a number lower than in `base`. */
+function tightensBudgets(
+  base: ReadonlyMap<string, number>,
+  current: ReadonlyMap<string, number>,
+): boolean {
+  return [...current].some(([path, after]) => {
+    const before = base.get(path);
+    return before === undefined || after < before;
+  });
+}
+
 /** Whether `text` has a `Budget-Raise: <reason>` line. */
 function hasBudgetReason(text: string): boolean {
   return REASON_LINE.test(text);
 }
 
-function eventBody(): string {
+/** The pull request of the event payload, its title and body empty when there is none, as in a merge queue or a local run. */
+interface EventPullRequest {
+  title: string;
+  body: string;
+}
+
+function eventPullRequest(): EventPullRequest {
   const path = process.env[EVENT_PATH_ENV];
-  if (!path || !existsSync(path)) return "";
-  const event = parseJson(readFileSync(path, "utf8"));
-  if (!isObject(event)) return "";
-  const request = optChild(event, "pull_request");
-  return (request && optStr(request, "body")) ?? "";
+  const event =
+    path && existsSync(path) ? parseJson(readFileSync(path, "utf8")) : null;
+  const request = isObject(event) ? optChild(event, "pull_request") : undefined;
+  return {
+    title: (request && optStr(request, "title")) ?? "",
+    body: (request && optStr(request, "body")) ?? "",
+  };
+}
+
+function isPerfPullRequest(): boolean {
+  return PERF_TITLE.test(eventPullRequest().title);
+}
+
+/** Whether the `budgets` step has something to check in `root`: a budgets file, or a perf pull request, which needs one. */
+export function hasBudgetWork(root: string): boolean {
+  return existsSync(join(root, BUDGETS_FILE)) || isPerfPullRequest();
 }
 
 async function git(
@@ -115,22 +149,23 @@ async function git(
   return result.stdout;
 }
 
+/** The budgets on `base`, empty when it has no budgets file or one that does not parse. */
 async function baseBudgets(
   root: string,
   base: string,
   signal: AbortSignal | undefined,
-): Promise<ReadonlyMap<string, number> | undefined> {
+): Promise<ReadonlyMap<string, number>> {
   const listed = await git(
     root,
     ["ls-tree", "--name-only", base, "--", BUDGETS_FILE],
     signal,
   );
-  if (!listed.trim()) return undefined;
+  if (!listed.trim()) return new Map();
   const text = await git(root, ["show", `${base}:${BUDGETS_FILE}`], signal);
   try {
     return parseBudgets(text, BUDGETS_FILE);
   } catch {
-    return undefined;
+    return new Map();
   }
 }
 
@@ -156,7 +191,8 @@ async function hasReason(
   signal: AbortSignal | undefined,
 ): Promise<true | string> {
   const log = () => git(root, ["log", "--format=%B", `${base}..HEAD`], signal);
-  if (hasBudgetReason(await log()) || hasBudgetReason(eventBody())) return true;
+  if (hasBudgetReason(await log()) || hasBudgetReason(eventPullRequest().body))
+    return true;
   const shallow = await git(
     root,
     ["rev-parse", "--is-shallow-repository"],
@@ -169,18 +205,27 @@ async function hasReason(
   return hasBudgetReason(await log()) || "";
 }
 
-async function check(
+/** The failure of a perf pull request that has neither a new or lower budget nor a reason, empty for any other pull request. */
+function missingBudget(
+  before: ReadonlyMap<string, number>,
+  current: ReadonlyMap<string, number>,
+): string {
+  if (
+    !isPerfPullRequest() ||
+    tightensBudgets(before, current) ||
+    NO_BUDGET_LINE.test(eventPullRequest().body)
+  )
+    return "";
+  return `This perf pull request neither adds nor lowers a number in ${BUDGETS_FILE}, so no test stops its gain from being lost.\nAdd what it improved to the file as a ceiling a test reads, or lower the number already there. Prefer a count, such as reads, processes or bytes, to milliseconds. When nothing can be held, add a \`Budget: none, <reason>\` line to the pull request body and push again.\n`;
+}
+
+async function raiseWithoutReason(
   root: string,
+  base: string,
+  before: ReadonlyMap<string, number>,
+  current: ReadonlyMap<string, number>,
   signal: AbortSignal | undefined,
 ): Promise<string> {
-  const base = suppressionBase(root);
-  if (base === undefined || !existsSync(join(root, BUDGETS_FILE))) return "";
-  const current = parseBudgets(
-    readFileSync(join(root, BUDGETS_FILE), "utf8"),
-    BUDGETS_FILE,
-  );
-  const before = await baseBudgets(root, base, signal);
-  if (before === undefined) return "";
   const raises = raisedBudgets(before, current);
   if (!raises.length) return "";
   const reason = await hasReason(root, base, signal);
@@ -192,14 +237,31 @@ async function check(
     )}Bring the measured number back under its budget. A raise needs a reason: add a \`Budget-Raise: <reason>\` line to a commit message, or to the pull request body and push again.\n${reason}`;
 }
 
+async function check(
+  root: string,
+  signal: AbortSignal | undefined,
+): Promise<string> {
+  const base = suppressionBase(root);
+  if (base === undefined) return "";
+  const path = join(root, BUDGETS_FILE);
+  const current = existsSync(path)
+    ? parseBudgets(readFileSync(path, "utf8"), BUDGETS_FILE)
+    : new Map<string, number>();
+  const before = await baseBudgets(root, base, signal);
+  const raised = await raiseWithoutReason(root, base, before, current, signal);
+  return raised + missingBudget(before, current);
+}
+
 /**
  * Fails when the working tree's `guardrails.budgets.json` raises a number above the pull request base, unless a commit
  * message of `<base>..HEAD` or the pull request body in the `GITHUB_EVENT_PATH` payload has a `Budget-Raise: <reason>`
  * line. A shallow checkout without a reason fetches the history of HEAD and the base from `origin` and reads the log
  * again; when that fetch fails, the failure says only the pull request body and the fetched commits were read. A
  * budget only in the working tree, a lowered number, a dropped budget and a base without the file, or with one that
- * does not parse, pass, and without a base the check is skipped. Returns what failed, naming each raised path and its
- * two numbers, empty when it passed; an error reading the base or a file is returned as the failure.
+ * does not parse, pass, and without a base the check is skipped. Also fails when the pull request in the payload has a
+ * `perf` title and no number is new or lower than on the base, with or without the file, unless its body has a
+ * `Budget: none, <reason>` line. Returns what failed, naming each raised path and its two numbers, empty when it
+ * passed; an error reading the base or a file is returned as the failure.
  */
 export async function checkBudgets(
   root: string,

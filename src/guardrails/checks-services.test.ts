@@ -10,6 +10,7 @@ import { claimPort, closeServer } from "../lease/ports.ts";
 import { onPath, writeTool } from "./helpers/shell.ts";
 import {
   bin,
+  binEnv,
   PACKAGE_ROOT,
   put,
   read,
@@ -399,7 +400,7 @@ function runBin(
     const child = spawn(
       process.execPath,
       [join(PACKAGE_ROOT, "src/bin/checks.ts"), ...args],
-      { cwd: root, env: { ...process.env, CI: "1", ...env } },
+      { cwd: root, env: binEnv(env) },
     );
     let stdout = "";
     child.stdout.on("data", (chunk: Buffer) => {

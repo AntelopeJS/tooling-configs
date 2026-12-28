@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { packageManager, parseManifest } from "./package.ts";
@@ -6,7 +6,7 @@ import {
   checkRepositoryRanges,
   hasDependencyRanges,
 } from "./dependency-ranges-sync.ts";
-import { BUDGETS_FILE, checkBudgets } from "./budgets.ts";
+import { checkBudgets, hasBudgetWork } from "./budgets.ts";
 import { checkAntelopejsPeers } from "./antelopejs-peers.ts";
 import { checkFrozenLockfiles, frozenLockRoots } from "./frozen-lockfiles.ts";
 import { checkGitIdentity, isGitCheckout } from "./git-identity.ts";
@@ -124,8 +124,7 @@ function hasWork(
   if (step === "dependency:ranges" || step === "dependency:one-range")
     return isGitCheckout(root) && hasDependencyRanges(root);
   if (step === "dependency:engines") return hasEngines(root);
-  if (step === "budgets")
-    return isGitCheckout(root) && existsSync(join(root, BUDGETS_FILE));
+  if (step === "budgets") return isGitCheckout(root) && hasBudgetWork(root);
   if (step === "git:identity") return isGitCheckout(root);
   if (step === "readme:version") return readmeExamples(root).length > 0;
   if (step === "published:types") return typedPackages(root).length > 0;

@@ -44,7 +44,7 @@ const SUPPRESSIONS = `### Suppressions
 
 const BUDGETS = `### Budgets
 
-\`guardrails.budgets.json\` holds performance budgets, every number a ceiling the tests read. Bring a measurement back under its budget; a pull request that raises one fails \`checks\` unless a commit message or the pull request body has a \`Budget-Raise: <reason>\` line.`;
+\`guardrails.budgets.json\` holds performance budgets, every number a ceiling the tests read. Bring a measurement back under its budget; a pull request that raises one fails \`checks\` unless a commit message or the pull request body has a \`Budget-Raise: <reason>\` line. A \`perf\` pull request adds or lowers a number, a count sooner than milliseconds, or its body has a \`Budget: none, <reason>\` line.`;
 
 function pointers(context: AgentsBlockContext): string[] {
   const lines: string[] = [];
