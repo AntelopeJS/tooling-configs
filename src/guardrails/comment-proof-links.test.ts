@@ -26,6 +26,7 @@ test("comment-proof keeps a tracked node_modules symlink whose target is linked 
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         rootDir: "src",

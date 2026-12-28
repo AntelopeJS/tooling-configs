@@ -25,6 +25,7 @@ test("comment-proof strips comments, ignores type errors and test deletions, inc
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         rootDir: "src",
@@ -140,6 +141,7 @@ test("comment-proof compiles workspace packages under a private root tsconfig th
       files: [],
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         types: [],

@@ -68,6 +68,7 @@ test("api-diff leaves compiled test files out of wildcard exports in both halves
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         rootDir: "src",

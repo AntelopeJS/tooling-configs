@@ -43,6 +43,7 @@ function compile(root: string, exports: Record<string, string>): void {
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         rootDir: "src",

@@ -121,6 +121,7 @@ test("api-diff compares a declaration that both tsconfigs emit once", (t) => {
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         rootDir: ".",

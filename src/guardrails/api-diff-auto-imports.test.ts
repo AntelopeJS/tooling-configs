@@ -267,6 +267,7 @@ export default defineDmsFrontendBuild((build) => {
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "ESNext",
         moduleResolution: "Bundler",
         types: ["fixture"],

@@ -84,6 +84,7 @@ test("api-diff resolves package-local dependencies, keeps external types externa
         rootDir: "src",
         outDir: "dist",
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         types: [],

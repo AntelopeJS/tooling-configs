@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   mkdirSync,
@@ -204,7 +205,7 @@ export function onTypeScript(
     );
 }
 
-/** A repository publishing a compiled `src` through `dist` with a build script, for the proof commands. */
+/** A repository publishing a compiled `src` through `dist` with a build script, for the proof commands. Its `lib` leaves out the DOM types, which every run would parse again. */
 export function apiRepo(t: TestContext): string {
   const root = testRepo(t);
   symlinkSync(
@@ -230,6 +231,7 @@ export function apiRepo(t: TestContext): string {
     JSON.stringify({
       compilerOptions: {
         target: "ES2020",
+        lib: ["ES2020"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         rootDir: "src",
@@ -262,4 +264,12 @@ export function formatCheck(root: string, files: string[]) {
     ],
     { cwd: root, encoding: "utf8" },
   );
+}
+
+/** The report of api-diff on `root`, committed as it stands, which must fail. */
+export function declarationFailure(root: string): string {
+  commit(root);
+  const result = bin(root, "api-diff", ["HEAD"]);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  return result.stdout;
 }
