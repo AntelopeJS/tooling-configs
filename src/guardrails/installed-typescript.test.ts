@@ -51,7 +51,7 @@ interface Compiler {
   };
 }
 
-/** The JavaScript a program of `compiler` emits for `files` under `options`, as api-diff's emit runs it, by file name. */
+/** The JavaScript a program of `compiler` emits for `files` under `options`, by file name, without lib or `@types` files, which change types and never the JavaScript. */
 function emitted(
   compiler: Compiler,
   files: string[],
@@ -63,7 +63,8 @@ function emitted(
       ...options,
       noEmit: false,
       declaration: false,
-      skipDefaultLibCheck: true,
+      noLib: true,
+      types: [],
     })
     .emit(undefined, (name, output) => {
       if (name.endsWith(".js")) texts.set(name, output);

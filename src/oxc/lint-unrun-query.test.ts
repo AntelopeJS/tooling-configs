@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { lintProject } from "./helpers/lint-project.ts";
@@ -21,6 +21,13 @@ export declare const novels: Table<{ title: string }>;
 `;
 
 type Project = ReturnType<typeof lintProject>;
+
+/** The fields of an oxlint JSON diagnostic the tests read. */
+interface Diagnostic {
+  code: string;
+  filename: string;
+  labels: { span: { line: number } }[];
+}
 
 function link(project: Project, target: string, path: string): void {
   mkdirSync(dirname(join(project.root, path)), { recursive: true });
@@ -59,44 +66,48 @@ function transitive(project: Project): void {
   project.write("src/novels.ts", `export { novels } from "@acme/tables";\n`);
 }
 
-function reported(source: string, install = direct): number[] {
+/** The lines the rule reports in each of `sources`, linted as the files of one project. */
+function reported(sources: readonly string[], install = direct): number[][] {
   const project = lintProject(true);
   try {
     project.write(
       "package.json",
       JSON.stringify({ name: "consumer", type: "module" }),
     );
-    project.write("src/count.ts", source);
+    for (const [index, source] of sources.entries())
+      project.write(`src/case-${index}.ts`, source);
     install(project);
-    const { diagnostics } = project.run();
-    return diagnostics
-      .filter((diagnostic: { code: string }) => diagnostic.code === RULE)
-      .map(
-        (diagnostic: { labels: { span: { line: number } }[] }) =>
-          diagnostic.labels[0].span.line,
-      );
+    const diagnostics: Diagnostic[] = project.run().diagnostics;
+    return sources.map((_, index) =>
+      diagnostics
+        .filter(
+          ({ code, filename }) =>
+            code === RULE && filename === `src/case-${index}.ts`,
+        )
+        .map(({ labels }) => labels[0].span.line),
+    );
   } finally {
     project.remove();
   }
 }
 
-test("an async function or arrow that returns an unrun interface-database query, alone or in a union, is reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+/** Sources of a package that depends on interface-database, each with the lines the rule reports in it. */
+const CASES: readonly (readonly [string, string, number[]])[] = [
+  [
+    "an async function or arrow that returns an unrun interface-database query, alone or in a union, is reported",
+    `import { novels } from "./novels.ts";
 
 export const count = async () => novels.count();
 export async function total() {
   return novels.count();
 }
 export const maybe = async (fresh: boolean) => (fresh ? novels.count() : null);
-`),
+`,
     [3, 5, 7],
-  );
-});
-
-test("a then, catch or finally callback that returns an unrun interface-database query is reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "a then, catch or finally callback that returns an unrun interface-database query is reported",
+    `import { novels } from "./novels.ts";
 
 export const counted = Promise.resolve().then(() => novels.count());
 export const recovered = Promise.resolve().catch(() => novels.count());
@@ -104,24 +115,20 @@ export const settled = Promise.resolve().finally(() => novels.count());
 export const total = Promise.resolve().then(function () {
   return novels.count();
 });
-`),
+`,
     [3, 4, 5, 7],
-  );
-});
-
-test("an async function that returns an unrun query behind Promise.resolve is reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "an async function that returns an unrun query behind Promise.resolve is reported",
+    `import { novels } from "./novels.ts";
 
 export const count = async () => Promise.resolve(novels.count());
-`),
+`,
     [3],
-  );
-});
-
-test("an async function that returns unrun queries in an array or a tuple is reported, not the sync callback that builds them", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "an async function that returns unrun queries in an array or a tuple is reported, not the sync callback that builds them",
+    `import { novels } from "./novels.ts";
 
 export const counts = async () => [novels.count()];
 export async function pair() {
@@ -131,25 +138,21 @@ export const mapped = async () =>
   [1].map(() => {
     return novels.count();
   });
-`),
+`,
     [3, 5, 8],
-  );
-});
-
-test("an async function that returns an unrun query in an object literal, or nested in object literals and arrays, is reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "an async function that returns an unrun query in an object literal, or nested in object literals and arrays, is reported",
+    `import { novels } from "./novels.ts";
 
 export const totals = async () => ({ total: novels.count() });
 export const page = async () => ({ page: { items: [novels.count()] } });
-`),
+`,
     [3, 4],
-  );
-});
-
-test("a named function handed to then that returns an unrun query is reported once", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "a named function handed to then that returns an unrun query is reported once",
+    `import { novels } from "./novels.ts";
 
 function countNovels() {
   return novels.count();
@@ -159,26 +162,22 @@ async function countLater() {
 }
 export const counted = Promise.resolve().then(countNovels);
 export const later = Promise.resolve().then(countLater);
-`),
+`,
     [7, 9],
-  );
-});
-
-test("resolve called with an unrun query in a new Promise executor is reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "resolve called with an unrun query in a new Promise executor is reported",
+    `import { novels } from "./novels.ts";
 
 export const counted = new Promise((resolve) => {
   resolve(novels.count());
 });
-`),
+`,
     [4],
-  );
-});
-
-test("an async function that returns an unrun query held by an interface or an object type alias is reported", () => {
-  assert.deepEqual(
-    reported(`import type { Datum } from "@antelopejs/interface-database";
+  ],
+  [
+    "an async function that returns an unrun query held by an interface or an object type alias is reported",
+    `import type { Datum } from "@antelopejs/interface-database";
 import { novels } from "./novels.ts";
 
 interface Totals {
@@ -193,14 +192,12 @@ export async function page(): Promise<Page> {
   const result: Page = { totals: build() };
   return result;
 }
-`),
+`,
     [11, 14],
-  );
-});
-
-test("an async function that returns an unrun query held by a mapped, intersected or indexed project type is reported, not a handle holding a table", () => {
-  assert.deepEqual(
-    reported(`import type { Datum, Table } from "@antelopejs/interface-database";
+  ],
+  [
+    "an async function that returns an unrun query held by a mapped, intersected or indexed project type is reported, not a handle holding a table",
+    `import type { Datum, Table } from "@antelopejs/interface-database";
 import { novels } from "./novels.ts";
 
 interface Totals {
@@ -228,14 +225,12 @@ export const values = [
   async () => handles,
   async () => tables,
 ];
-`),
+`,
     [21, 22, 23, 24, 25],
-  );
-});
-
-test("resolve called with an unrun query in a named executor handed to new Promise is reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "resolve called with an unrun query in a named executor handed to new Promise is reported",
+    `import { novels } from "./novels.ts";
 
 function countNovels(resolve: (value: unknown) => void) {
   resolve(novels.count());
@@ -250,14 +245,12 @@ export const fallback = new Promise(
     resolve(novels.count());
   },
 );
-`),
+`,
     [4, 7, 13],
-  );
-});
-
-test("resolve called with an unrun query in an overloaded, this-typed, cast, parenthesised or method executor is reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "resolve called with an unrun query in an overloaded, this-typed, cast, parenthesised or method executor is reported",
+    `import { novels } from "./novels.ts";
 
 type Resolve = (value: unknown) => void;
 function overloaded(resolve: Resolve): void;
@@ -287,14 +280,12 @@ export const e = new Promise(holder.field);
 export const f = new Promise(((resolve: Resolve) => {
   resolve(novels.count());
 }) satisfies (resolve: Resolve) => void);
-`),
+`,
     [7, 10, 13, 17, 20, 29],
-  );
-});
-
-test("resolve called with an unrun query in an angle-bracket cast, a shorthand member or a member behind a declared type is reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "resolve called with an unrun query in an angle-bracket cast, a shorthand member or a member behind a declared type is reported",
+    `import { novels } from "./novels.ts";
 
 type Resolve = (value: unknown) => void;
 interface Exec {
@@ -322,14 +313,12 @@ export const a = new Promise(angle);
 export const b = new Promise(shorthand.exec);
 export const c = new Promise(annotated.exec);
 export const d = new Promise(instance.exec);
-`),
+`,
     [8, 11, 16, 21],
-  );
-});
-
-test("resolve called with an unrun query in an executor named by a literal-keyed element access is reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "resolve called with an unrun query in an executor named by a literal-keyed element access is reported",
+    `import { novels } from "./novels.ts";
 
 type Resolve = (value: unknown) => void;
 interface Exec {
@@ -347,14 +336,12 @@ const annotated: Exec = {
 };
 export const a = new Promise(holder["exec"]);
 export const b = new Promise(annotated[\`exec\`]);
-`),
+`,
     [9, 14],
-  );
-});
-
-test("an interface-typed handle or a class instance holding a table, and a function never handed to new Promise, are not reported", () => {
-  assert.deepEqual(
-    reported(`import type { Table } from "@antelopejs/interface-database";
+  ],
+  [
+    "an interface-typed handle or a class instance holding a table, and a function never handed to new Promise, are not reported",
+    `import type { Table } from "@antelopejs/interface-database";
 import { novels } from "./novels.ts";
 
 interface Database {
@@ -382,14 +369,12 @@ function report(send: (value: unknown) => void) {
   send(novels.count());
 }
 export const reported = report;
-`),
+`,
     [],
-  );
-});
-
-test("run queries in each wrapper, reject or another callee in an executor and a sync function's wrapped query are not reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "run queries in each wrapper, reject or another callee in an executor and a sync function's wrapped query are not reported",
+    `import { novels } from "./novels.ts";
 
 export const count = async () => Promise.resolve(novels.count().run());
 export const counts = async () => [novels.count().run()];
@@ -407,14 +392,12 @@ export const kept = new Promise((resolve, reject) => {
   reject(novels.count());
   resolve(novels.count().run());
 });
-`),
+`,
     [],
-  );
-});
-
-test("a run query, a query a sync function returns, and another object with run() are not reported", () => {
-  assert.deepEqual(
-    reported(`import { novels } from "./novels.ts";
+  ],
+  [
+    "a run query, a query a sync function returns, and another object with run() are not reported",
+    `import { novels } from "./novels.ts";
 
 export const counted = Promise.resolve().then(() => novels.count().run());
 class Job {
@@ -423,20 +406,33 @@ class Job {
   }
 }
 export const job = async () => new Job();
-`),
+`,
     [],
-  );
+  ],
+];
+
+describe("in a package that depends on interface-database", () => {
+  let lines: number[][] = [];
+  before(() => {
+    lines = reported(CASES.map(([, source]) => source));
+  });
+  for (const [index, [title, , expected]] of CASES.entries())
+    test(title, () => {
+      assert.deepEqual(lines[index], expected);
+    });
 });
 
 test("an unrun query is reported where interface-database is only a transitive dependency in pnpm's store", () => {
   assert.deepEqual(
     reported(
-      `import { novels } from "./novels.ts";
+      [
+        `import { novels } from "./novels.ts";
 
 export const count = async () => novels.count();
 `,
+      ],
       transitive,
     ),
-    [3],
+    [[3]],
   );
 });
