@@ -408,6 +408,32 @@ export function checkDependencyRanges(
   return violations;
 }
 
+/** `manifest` with each `catalog:` spec of an `@antelopejs/*` package replaced by the range its entry gives; one with no entry stays. */
+export function withCatalogRanges(
+  manifest: PackageManifest,
+  catalogs: Catalogs,
+): PackageManifest {
+  const resolved = { ...manifest };
+  for (const field of CHECKED_FIELDS)
+    if (manifest[field] !== undefined)
+      resolved[field] = Object.fromEntries(
+        Object.entries(manifest[field]).map(([name, spec]) => [
+          name,
+          name.startsWith(ANTELOPEJS_SCOPE) && spec.startsWith(CATALOG)
+            ? (resolvedRange(catalogs, name, spec) ?? spec)
+            : spec,
+        ]),
+      );
+  return resolved;
+}
+
+/** How a finding names a declared `spec`: with the range its catalog entry gives when `resolved` is another text. */
+export function declaredSpec(spec: string, resolved: string): string {
+  return resolved === spec
+    ? `"${spec}"`
+    : `"${spec}", whose catalog entry is "${resolved}"`;
+}
+
 /** An `@antelopejs/interface-*` range a manifest declares in a field this check reads. */
 export interface InterfaceRange {
   field: Field;
@@ -433,11 +459,8 @@ export function interfaceRanges(manifest: PackageManifest): InterfaceRange[] {
 }
 
 export function describeViolation(violation: RangeViolation): string {
-  const { field, name, spec, local, expected, resolved } = violation;
-  const declared =
-    resolved === undefined
-      ? `"${spec}"`
-      : `"${spec}", whose catalog entry is "${resolved}"`;
+  const { field, name, spec, local, expected, resolved = spec } = violation;
+  const declared = declaredSpec(spec, resolved);
   const holds =
     local === undefined
       ? ""

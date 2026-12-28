@@ -66,7 +66,7 @@ function ownRuns(script: string): TscRun[] {
       here =
         here === undefined || /[$~]/u.test(step.path)
           ? undefined
-          : posix.join(here, step.path);
+          : posix.join(here, step.path).replace(/(?<=.)\/$/u, "");
     else if (
       step.kind === "tsc" &&
       !step.targets.length &&

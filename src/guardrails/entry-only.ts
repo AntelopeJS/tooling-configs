@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { trackedFiles } from "./files.ts";
+
 interface EntryRule {
   name: string;
   exempt: string[];
@@ -78,12 +80,7 @@ export function checkEntryOnlyConfiguration(
       timeout: 10_000,
     }),
   );
-  const paths = execFileSync("git", ["ls-files", "-z"], {
-    cwd: root,
-    encoding: "utf8",
-  })
-    .split("\0")
-    .filter(Boolean);
+  const paths = trackedFiles(root);
   const errors = rules.flatMap((rule) => {
     const domain = matcher(rule.domain);
     const exemption = matcher(rule.exempt);

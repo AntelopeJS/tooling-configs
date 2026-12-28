@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 
+import { checkEntryOnlyConfiguration } from "./entry-only.ts";
 import { gitFiles, trackedNamed } from "./files.ts";
-import { testRepo } from "./helpers/test-repo.ts";
+import { put, testRepo } from "./helpers/test-repo.ts";
 
 test("a repository whose file list passes 1 MiB is listed whole, where a git call with the default output buffer fails with ENOBUFS", (t) => {
   const root = testRepo(t, false);
@@ -23,4 +24,9 @@ test("a repository whose file list passes 1 MiB is listed whole, where a git cal
   });
   assert.equal(trackedNamed(root, "package.json").length, 12_001);
   assert.equal(gitFiles(root).length, 12_002);
+  put(root, ".dependency-cruiser.cjs", "module.exports = { forbidden: [] };\n");
+  assert.deepEqual(checkEntryOnlyConfiguration(root), {
+    errors: [],
+    advisories: [],
+  });
 });

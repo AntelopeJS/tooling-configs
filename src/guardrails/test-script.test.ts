@@ -19,6 +19,11 @@ function testRuns(
       JSON.stringify({ name: "@acme/shop", scripts: shop }),
     );
   }
+  return runStep(root, scripts);
+}
+
+/** The `test:runs` step alone in the repository at `root`, whose root package gets `scripts`. */
+function runStep(root: string, scripts: Record<string, string>) {
   put(
     root,
     "package.json",
@@ -110,4 +115,41 @@ for (const [name, script] of [
       { [name]: script },
     );
     assert.equal(result.status, 0, result.stdout);
+  });
+
+test("a recursive run that a filter narrows to a package whose test echoes fails, caught by a check that adds every package of -r to the filter", (t) => {
+  for (const [flags, status] of [
+    ["-r --filter @acme/shop", 1],
+    ["-r", 0],
+  ] as const) {
+    const root = testRepo(t);
+    put(root, "pnpm-workspace.yaml", "packages:\n  - packages/*\n");
+    for (const [name, script] of [
+      ["shop", "echo none"],
+      ["cart", "vitest run"],
+    ])
+      put(
+        root,
+        `packages/${name}/package.json`,
+        JSON.stringify({ name: `@acme/${name}`, scripts: { test: script } }),
+      );
+    const result = runStep(root, { test: `pnpm ${flags} run test` });
+    assert.equal(result.status, status, result.stdout);
+  }
+});
+
+for (const [command, status] of [
+  ["bun test", 0],
+  ["tsc && bun test src", 0],
+  ["bun --cwd=packages/shop test", 0],
+  ["bun --cwd packages/shop test", 1],
+  ["bun run test:echo", 1],
+] as const)
+  test(`${command} ${status === 0 ? "passes" : "fails"}, caught by a check that takes Bun's own runner for the script named test, or a script Bun runs for its runner`, (t) => {
+    const result = testRuns(
+      t,
+      { test: command, "test:echo": "echo none" },
+      { test: "echo none" },
+    );
+    assert.equal(result.status, status, result.stdout);
   });

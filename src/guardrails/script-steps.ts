@@ -253,7 +253,13 @@ function trailingTargets(
   return targets;
 }
 
+/** The steps of a package manager's command line; none for `bun test`, Bun's own runner, which reads no script. */
 function managerSteps(manager: string, args: readonly string[]): Step[] {
+  if (
+    manager === "bun" &&
+    args.find((word) => !word.startsWith("-")) === "test"
+  )
+    return [];
   const valued = new Set(MANAGER_VALUED);
   if (manager === "npm") valued.add("-w");
   const first = skipOptions(args, 0, valued);

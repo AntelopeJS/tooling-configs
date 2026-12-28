@@ -58,7 +58,7 @@ function ambientText(file: string, text: string): string {
           ? `${result.slice(0, start)}declare ${result.slice(start)}`
           : `${result.slice(0, exported.end)} declare${result.slice(exported.end)}`;
   }
-  return `${result}${[...defaults].map((name) => `export default ${name};\n`).join("")}`;
+  return `${result}${[...defaults].map((name) => `\nexport default ${name};\n`).join("")}`;
 }
 
 /** dts-bundle-generator 9 remaps a .d.mts/.d.cts root twice; a source-named copy preserves its declaration text, made ambient. */

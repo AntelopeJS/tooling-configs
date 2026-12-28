@@ -149,3 +149,30 @@ test("a .d.mts entry with a default function or class, overloads or a namespace 
     assert.match(bundle, /export default|export \{|namespace f/u, name);
   }
 });
+
+test("a .d.mts entry that ends in a comment without a newline keeps its default export, where an export appended to the last line lands in the comment", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "antelope-bundle-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(
+    join(root, "index.d.mts"),
+    "export default function f(a: string): void;\n//# sourceMappingURL=index.d.mts.map",
+  );
+  writeFileSync(join(root, "package.json"), '{"type":"module"}');
+  const config = join(root, "tsconfig.json");
+  writeFileSync(
+    config,
+    JSON.stringify({ compilerOptions: { module: "NodeNext", types: [] } }),
+  );
+  const [bundle] = bundleDeclarations(
+    join(root, "copy"),
+    [
+      {
+        filePath: generatorEntry(join(root, "index.d.mts")),
+        output: { exportReferencedTypes: false, noBanner: true },
+      },
+    ],
+    { preferredConfigPath: config },
+    1,
+  );
+  assert.match(bundle, /function f\(a: string\): void/u);
+});

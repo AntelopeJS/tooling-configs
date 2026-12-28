@@ -72,10 +72,21 @@ function exportedLocalNames(
   return names;
 }
 
+/** The names a declaration binds: its own, or each one its destructuring pattern holds. */
+function boundNames(compiler: typeof ts, name: ts.BindingName): string[] {
+  return compiler.isIdentifier(name)
+    ? [name.text]
+    : name.elements.flatMap((element) =>
+        compiler.isBindingElement(element)
+          ? boundNames(compiler, element.name)
+          : [],
+      );
+}
+
 function declaredNames(compiler: typeof ts, statement: ts.Statement): string[] {
   if (compiler.isVariableStatement(statement))
     return statement.declarationList.declarations.flatMap((declaration) =>
-      compiler.isIdentifier(declaration.name) ? [declaration.name.text] : [],
+      boundNames(compiler, declaration.name),
     );
   if (
     (compiler.isFunctionDeclaration(statement) ||

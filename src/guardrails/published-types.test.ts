@@ -258,7 +258,7 @@ test("an exports types target the tarball does not ship fails checks, caught by 
   );
 });
 
-test("checks reports a broken declaration only require reaches and none for a subpath a null pattern hides, a stylesheet or a script without declarations, caught by an implementation that resolves one ESM condition set or expands a pattern past a more specific key", (t) => {
+test("checks reports a broken declaration only require reaches and none for a subpath a null pattern hides, a stylesheet or a script without declarations, caught by an implementation that resolves one ESM condition set, expands a pattern past a more specific key or reads only the first star of a target", (t) => {
   const root = typedRepo(
     t,
     {
@@ -268,6 +268,10 @@ test("checks reports a broken declaration only require reaches and none for a su
           require: { types: "./index.d.cts", default: "./index.cjs" },
         },
         "./*": { types: "./dist/*.d.ts", default: "./dist/*.js" },
+        "./parts/*": {
+          types: "./parts/*/*.d.ts",
+          default: "./parts/*/*.js",
+        },
         "./internal/*": null,
         "./register": "./register.js",
         "./style.css": "./style.css",
@@ -278,6 +282,8 @@ test("checks reports a broken declaration only require reaches and none for a su
       "index.d.cts": "export declare const count: Missing;\n",
       "dist/part.d.ts": "export declare const part: number;\n",
       "dist/internal/secret.d.ts": "export declare const secret: number;\n",
+      "parts/button/button.d.ts": "export declare const button: Absent;\n",
+      "parts/button/other.d.ts": "export declare const other: Unreached;\n",
       "register.js": "globalThis.registered = true;\n",
       "style.css": "body {}\n",
     },
@@ -288,7 +294,11 @@ test("checks reports a broken declaration only require reaches and none for a su
     result.stdout,
     /@fixture\/typed\/index\.d\.cts\(1,\d+\): error TS2304: Cannot find name 'Missing'/,
   );
-  assert.doesNotMatch(result.stdout, /internal|register|style|part/);
+  assert.match(result.stdout, /Cannot find name 'Absent'/);
+  assert.doesNotMatch(
+    result.stdout,
+    /internal|register|style|part\.d|Unreached/,
+  );
 });
 
 test("a package that only CommonJS can require passes checks, caught by an implementation that only imports it as an ES module", (t) => {
