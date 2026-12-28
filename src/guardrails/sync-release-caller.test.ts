@@ -116,6 +116,16 @@ test("a public root package gets AntelopeJS/.github's frozen caller byte for byt
   assert.equal(read(pushed, RELEASE_PATH), FROZEN_CALLER);
 });
 
+test("an edited caller is rewritten with no dropped-input note for the preview input it keeps, where a sync that does not know preview reports it dropped", (t) => {
+  const root = repoWith(t, `# Edited.\n${FROZEN_CALLER}`);
+  const { paths, notes } = syncRepository(root);
+  assert.equal(paths.includes(RELEASE_PATH), true);
+  assert.deepEqual(
+    notes.filter((note) => note.includes("Dropped input")),
+    [],
+  );
+});
+
 /** A release.yml whose jobs each call the public release workflow on one package directory, with `extra` lines under `with`. */
 function callers(directories: readonly string[], extra = ""): string {
   return `name: Release\n\non:\n  workflow_dispatch:\n\njobs:\n${directories

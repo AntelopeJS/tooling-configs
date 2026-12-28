@@ -178,11 +178,6 @@ test("a public caller on the channel interface becomes the release-train caller 
   });
   assert.ok(result.notes.some((note) => note.includes("input channel")));
   assert.equal(syncRepository(root, { check: true }).paths.length, 0);
-  put(root, RELEASE_PATH, `# Edited.\n${read(root, RELEASE_PATH)}`);
-  assert.deepEqual(
-    syncRepository(root).notes.filter((note) => note.includes("Dropped input")),
-    [],
-  );
 });
 
 test("a labelled pull request republishes its preview on each push: release.yml runs on labeled, synchronize and reopened, and every job of a workspace admits it, so a caller with no pull_request trigger or a push-only gate leaves the preview label without effect", (t) => {
