@@ -14,21 +14,24 @@ import {
 import {
   cappedReplacement,
   checkDependencyRanges,
+  declaredSpec,
   declaresAntelopePackage,
   describeViolation,
   type InterfaceRange,
   interfaceRanges,
   localVersions,
+  type PackageManifest,
   type PreviewPin,
   previewPins,
   type RangeViolation,
   releasedSpec,
+  withCatalogRanges,
 } from "./dependency-ranges.ts";
 import {
   type MovedRange,
   moveSourceVersions,
 } from "./config-source-versions.ts";
-import { workspaceCatalogs } from "./catalogs.ts";
+import { type Catalogs, workspaceCatalogs } from "./catalogs.ts";
 import { trackedNamed } from "./files.ts";
 import { type FrozenLockRoot, frozenLockRoots } from "./frozen-lockfiles.ts";
 import { packageManager, serializeManifest } from "./package.ts";
@@ -62,6 +65,8 @@ function movedNote(path: string, violation: RangeViolation): string {
 /** An exact pin on a preview `next` whose release the registry now lists, and the tilde to use in its place. */
 export interface ShippedPreview extends PreviewPin {
   path: string;
+  /** `spec` as a finding names it, with the `catalog:` spec whose entry gives it. */
+  declared: string;
 }
 
 function shippedNote({
@@ -78,13 +83,21 @@ function shippedNote({
 /**
  * Each exact `-next` preview pin in a tracked manifest on an `@antelopejs/*` package outside this repository whose
  * release the registry lists as published, or a later patch of it: the pin was left behind after the stable release
- * shipped. A package the registry cannot be read for is skipped, so an outage reports nothing.
+ * shipped. `catalogs`, when given, resolves a `catalog:` spec to the pin its entry holds, which sync cannot rewrite in
+ * the manifest. A package the registry cannot be read for is skipped, so an outage reports nothing.
  */
-export async function shippedPreviews(root: string): Promise<ShippedPreview[]> {
+export async function shippedPreviews(
+  root: string,
+  catalogs: Catalogs = new Map(),
+): Promise<ShippedPreview[]> {
   const manifests = tracked(root);
   const versions = localVersions(manifests.map(({ manifest }) => manifest));
   const pins = manifests.flatMap(({ path, manifest }) =>
-    previewPins(manifest, versions).map((pin) => ({ path, ...pin })),
+    previewPins(withCatalogRanges(manifest, catalogs), versions).map((pin) => ({
+      path,
+      declared: declaredText(manifest, pin),
+      ...pin,
+    })),
   );
   const names = [...new Set(pins.map(({ name }) => name))];
   const published = new Map(
@@ -107,6 +120,16 @@ function releases(version: string, release: string): boolean {
     prerelease(version) === null &&
     satisfies(version, `~${release}`)
   );
+}
+
+/** How a finding names the resolved range `found` of `manifest`, which declares it itself or through a catalog. */
+function declaredText(
+  manifest: PackageManifest,
+  found: InterfaceRange,
+): string {
+  const { field, name, spec } = found;
+  const declared = new Map(Object.entries(manifest[field] ?? {})).get(name);
+  return declaredSpec(declared ?? spec, spec);
 }
 
 /** The folders below the root that pnpm installs from their own lockfile and that hold a manifest of `moved`: a manifest counts for the deepest such folder around it. */
@@ -276,6 +299,8 @@ export function hasDependencyRanges(root: string): boolean {
 /** A capped `@antelopejs/interface-*` range on a package outside this repository, which the newest release on the registry must not outgrow. */
 interface PublishedRange extends InterfaceRange {
   path: string;
+  /** `spec` as a finding names it, with the `catalog:` spec whose entry gives it. */
+  declared: string;
 }
 
 /** Why a published range cannot start beside a release, and the range to use instead. */
@@ -396,7 +421,7 @@ async function staleRanges(
     ).then((entries) => new Map(entries)),
     dmsReleases(local),
   ]);
-  return ranges.flatMap(({ path, field, name, spec }) => {
+  return ranges.flatMap(({ path, field, name, spec, declared }) => {
     const released = releasedSpec(spec);
     if (validRange(released) === null) return [];
     const implemented = implementations(name, releases);
@@ -417,7 +442,7 @@ async function staleRanges(
       )
       .map(
         ({ reason, expected }) =>
-          `${path}: ${field}["${name}"] is "${spec}", ${reason}, and @antelopejs/core loads one copy of each interface; use "${expected}"\n`,
+          `${path}: ${field}["${name}"] is ${declared}, ${reason}, and @antelopejs/core loads one copy of each interface; use "${expected}"\n`,
       );
   });
 }
@@ -428,13 +453,13 @@ async function staleRanges(
  * else its newest published release, does not admit, one line each; empty when every range passes.
  */
 export async function checkRepositoryRanges(root: string): Promise<string> {
-  const stale = (await shippedPreviews(root)).map(
-    ({ path, field, name, spec, release, expected }) =>
-      `${path}: ${field}["${name}"] is the preview "${spec}", but ${release} is released; use "${expected}"\n`,
+  const catalogs = workspaceCatalogs(root);
+  const stale = (await shippedPreviews(root, catalogs)).map(
+    ({ path, field, name, declared, release, expected }) =>
+      `${path}: ${field}["${name}"] is the preview ${declared}, but ${release} is released; use "${expected}"\n`,
   );
   const manifests = tracked(root);
   const versions = localVersions(manifests.map(({ manifest }) => manifest));
-  const catalogs = workspaceCatalogs(root);
   const capped: string[] = [];
   const published: PublishedRange[] = [];
   for (const { path, manifest } of manifests) {
@@ -445,7 +470,7 @@ export async function checkRepositoryRanges(root: string): Promise<string> {
       ),
     );
     published.push(
-      ...interfaceRanges(manifest)
+      ...interfaceRanges(withCatalogRanges(manifest, catalogs))
         .filter(
           ({ field, name }) =>
             !versions.has(name) &&
@@ -454,7 +479,11 @@ export async function checkRepositoryRanges(root: string): Promise<string> {
                 violation.field === field && violation.name === name,
             ),
         )
-        .map((range) => ({ path, ...range })),
+        .map((range) => ({
+          path,
+          declared: declaredText(manifest, range),
+          ...range,
+        })),
     );
   }
   const local = new Set(

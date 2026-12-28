@@ -179,4 +179,17 @@ test("a tsc run in another package, after a cd or through pnpm -C, is not a run 
     ).join("\n"),
     /--skipLibCheck/,
   );
+  for (const back of ["cd ..", "cd ../", "cd .. && cd ./"])
+    assert.doesNotMatch(
+      findingsFor(
+        t,
+        {
+          build: "tsc --skipLibCheck",
+          typecheck: `cd web && node x.js && ${back} && tsc --noEmit`,
+        },
+        web,
+      ).join("\n"),
+      /--skipLibCheck/,
+      back,
+    );
 });

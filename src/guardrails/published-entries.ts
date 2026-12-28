@@ -91,10 +91,14 @@ export function hiddenSubpath(
   return selected !== undefined && keys.get(selected) === null;
 }
 
+/** Matches the files a `*` target names, the first group being the text of its star: every star of a target stands for the same text. */
 function patternMatcher(pattern: string): RegExp {
-  const [before = "", after = ""] = pattern.split("*");
-  const escape = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`^${escape(before)}(.+)${escape(after)}$`);
+  const [before = "", ...rest] = pattern
+    .split("*")
+    .map((text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(
+    `^${before}${rest.map((text, index) => `${index === 0 ? "(.+)" : "\\1"}${text}`).join("")}$`,
+  );
 }
 
 /** The subpaths a key stands for: itself, or, for a `*` key, one per shipped file a target of its value matches. */

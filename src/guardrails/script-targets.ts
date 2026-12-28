@@ -62,15 +62,17 @@ function targetDirectories(workspace: Workspace, from: string, target: Target) {
     : [directory];
 }
 
-/** The package directories a script step runs in, `undefined` when a target cannot be resolved. */
+/** The package directories a script step runs in, `undefined` when a target cannot be resolved. A selector narrows a recursive run, so `-r --filter a` runs in `a` alone. */
 export function stepDirectories(
   workspace: Workspace,
   from: string,
   targets: readonly Target[],
 ): string[] | undefined {
   if (targets.length === 0) return [from];
+  const narrowed = targets.some(({ kind }) => kind === "select");
   const directories = new Set<string>();
   for (const target of targets) {
+    if (narrowed && target.kind === "all") continue;
     const found = targetDirectories(workspace, from, target);
     if (found === undefined) return undefined;
     for (const directory of found) directories.add(directory);

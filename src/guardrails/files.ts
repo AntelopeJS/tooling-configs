@@ -58,15 +58,22 @@ const SIZE_EXCLUSIONS = [
 /** The output a git file listing may print: the 1 MiB default fails with ENOBUFS on about 10,000 long paths. */
 const LISTING_BUFFER = 64 * 1024 * 1024;
 
-/** The tracked files named `name`, at the root or in any folder. */
-export function trackedNamed(root: string, name: string): string[] {
+/** The files git tracks. */
+export function trackedFiles(root: string): string[] {
   return execFileSync("git", ["ls-files", "-z"], {
     cwd: root,
     encoding: "utf8",
     maxBuffer: LISTING_BUFFER,
   })
     .split("\0")
-    .filter((file) => file === name || file.endsWith(`/${name}`));
+    .filter(Boolean);
+}
+
+/** The tracked files named `name`, at the root or in any folder. */
+export function trackedNamed(root: string, name: string): string[] {
+  return trackedFiles(root).filter(
+    (file) => file === name || file.endsWith(`/${name}`),
+  );
 }
 
 export function trackedManifests(root: string): string[] {

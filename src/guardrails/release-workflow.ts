@@ -112,6 +112,7 @@ function droppedInputs(job: YAMLMap): string[] {
       "dependency-ranges",
       "install-core",
       "package-directory",
+      "preview",
     ].includes(String(key.value))
       ? [String(key.value)]
       : [],

@@ -209,10 +209,13 @@ test(
         text += chunk;
       });
       const timer = setInterval(() => {
-        if (!existsSync(join(root, "knip.pid"))) return;
+        const pid = existsSync(join(root, "knip.pid"))
+          ? Number(read(root, "knip.pid"))
+          : 0;
+        if (pid === 0) return;
         clearInterval(timer);
         child.kill("SIGKILL");
-        process.kill(Number(read(root, "knip.pid")));
+        process.kill(pid);
       }, 50);
       child.once("close", () => resolve(text));
     });

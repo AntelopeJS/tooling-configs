@@ -48,7 +48,7 @@ test("api-diff --allow-added fails an added internal entry without @internal and
   assert.match(result.stdout, /new file mode/);
 });
 
-test("api-diff --allow-added rejects a tagged module that re-exports another module or an imported name untagged, where a check that only reads declarations accepts it", (t) => {
+test("api-diff --allow-added rejects a tagged module that re-exports another module, an imported name or a destructured name untagged, where a check that only reads declarations of one plain name accepts it", (t) => {
   const root = wildcardRepo(t);
   const tagged =
     "/** @internal */\nexport function help(): number { return 1; }\n";
@@ -56,6 +56,7 @@ test("api-diff --allow-added rejects a tagged module that re-exports another mod
     'export * from "./old.js";\n',
     'export { old } from "./old.js";\n',
     'import { old } from "./old.js";\nexport { old };\n',
+    "const { part, list: [first] } = { part: 1, list: [2] };\nexport { first };\n",
   ]) {
     addHelper(root, tagged + reexport);
     const result = bin(root, "api-diff", ["base", ...INTERNAL]);
