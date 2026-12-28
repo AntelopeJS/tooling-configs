@@ -73,7 +73,7 @@
     "prepack": "pnpm run build",
     "release": "pnpm run lint && pnpm run typecheck && pnpm run prepack && release-it",
     "typecheck": "node src/bin/tsc.ts --noEmit",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "test": "node src/ci/test.ts \"src/**/*.test.ts\"",
     "checks": "node src/bin/checks.ts",
     "format:check": "oxfmt --check .",
     "size": "node src/bin/check-size.ts",
