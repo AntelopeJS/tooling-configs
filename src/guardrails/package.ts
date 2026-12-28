@@ -187,6 +187,7 @@ export function toolingVersions() {
 export const CI_GATES_SCRIPT =
   "npx -y --loglevel=error github:AntelopeJS/.github#v2 docs skills extra module-locks secrets";
 
+/** The commands and presets sync writes for `manifest`: the published ones, or the source of this package in its own repository. `docsLengthHook` is undefined unless the manifest opts in to the Docs standard. */
 export function repositoryTools(manifest: Manifest) {
   const targets = {
     installed: {
@@ -203,6 +204,7 @@ export function repositoryTools(manifest: Manifest) {
         "knip.config.ts": "@antelopejs/tooling-configs/knip",
       },
       lintHook: `${execCommand(packageManager(manifest))} antelopejs-lint-staged`,
+      docsLengthHook: `${execCommand(packageManager(manifest))} antelopejs-check-docs-length`,
     },
     source: {
       commands: {
@@ -218,11 +220,19 @@ export function repositoryTools(manifest: Manifest) {
         "knip.config.ts": "./src/knip.ts",
       },
       lintHook: "node src/bin/lint-staged.ts",
+      docsLengthHook: "node src/bin/check-docs-length.ts",
     },
   };
-  return targets[
-    manifest.name === "@antelopejs/tooling-configs" ? "source" : "installed"
-  ];
+  const tools =
+    targets[
+      manifest.name === "@antelopejs/tooling-configs" ? "source" : "installed"
+    ];
+  return {
+    ...tools,
+    docsLengthHook: manifest.antelopeJs?.docs?.standard
+      ? tools.docsLengthHook
+      : undefined,
+  };
 }
 
 /** The Node program {@link PREPARE_INSTALL} runs. Each command goes through the shell, so a Windows `.cmd` shim of `lefthook` resolves. */

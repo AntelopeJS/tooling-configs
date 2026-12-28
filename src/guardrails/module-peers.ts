@@ -43,7 +43,8 @@ import { tarEntry } from "./tar-entry.ts";
 
 const ROOT_LOCK = "pnpm-lock.yaml";
 const MODULE_LOCKS = "antelope-lock";
-const PROJECT_CONFIG = "antelope.config.ts";
+/** The file that names the modules a project loads. */
+export const PROJECT_CONFIG = "antelope.config.ts";
 const FRONTEND_MANIFEST = "frontend-vue/package.json";
 const RENDERER = "@antelopejs/dms-frontend";
 
@@ -182,19 +183,22 @@ function resolved(
   return value && ts.isStringLiteralLike(value) ? value.text : undefined;
 }
 
-/** The modules of `antelope.config.ts`, and a failure line for each package source whose package or version is not a string. */
+/** The modules of an `antelope.config.ts`, and a failure line for each package source whose package or version is not a string. */
 interface ConfigModules {
   modules: Installed[];
   failure: string;
 }
 
 /**
- * Each `{ type: "package", package, version }` source of `antelope.config.ts`, read without running it: a source whose
+ * Each `{ type: "package", package, version }` source of the `antelope.config.ts` at `config`, read without running it: a source whose
  * fields are strings, and each call, with string arguments, of a local function that returns a source built from its
  * parameters.
  */
-function configModules(root: string): ConfigModules {
-  const path = join(root, PROJECT_CONFIG);
+export function configModules(
+  root: string,
+  config = PROJECT_CONFIG,
+): ConfigModules {
+  const path = join(root, config);
   if (!existsSync(path)) return { modules: [], failure: "" };
   const file = ts.createSourceFile(
     path,
@@ -256,10 +260,10 @@ function configModules(root: string): ConfigModules {
     const name = resolved(origins.package, args);
     const pick = resolved(origins.version, args);
     if (name !== undefined && pick !== undefined)
-      modules.push({ name, pick, from: `${PROJECT_CONFIG}: "${pick}"` });
+      modules.push({ name, pick, from: `${config}: "${pick}"` });
     else {
       const line = file.getLineAndCharacterOfPosition(at.getStart(file)).line;
-      failure += `${PROJECT_CONFIG}:${line + 1} holds a package source whose package or version is not a string, so this check cannot tell which release it installs. Write both as strings, or pass them as strings to a local function that returns the source.\n`;
+      failure += `${config}:${line + 1} holds a package source whose package or version is not a string, so this check cannot tell which release it installs. Write both as strings, or pass them as strings to a local function that returns the source.\n`;
     }
   }
   return { modules, failure };

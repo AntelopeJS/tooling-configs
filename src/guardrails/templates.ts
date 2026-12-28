@@ -80,7 +80,10 @@ const RETIRED_HOOK_COMMANDS = [
   ["pre-push", "antelopejs-typecheck"],
 ] as const;
 
-/** Merges the pack's commit hook, which formats and lints the staged files, into `current`. */
+/** The hook command that counts the words of the staged pages. */
+const DOCS_LENGTH_HOOK = "antelopejs-docs-length";
+
+/** Merges the pack's commit hook, which formats and lints the staged files and, in a repository on the Docs standard, counts the words of the staged pages, into `current`. */
 export function lefthook(
   current: string | undefined,
   manager: PackageManager,
@@ -108,9 +111,18 @@ export function lefthook(
         glob,
         run: `${tools.lintHook} {staged_files}`,
       },
+      ...(tools.docsLengthHook && {
+        [DOCS_LENGTH_HOOK]: {
+          glob: "*.{md,mdc}",
+          run: `${tools.docsLengthHook} {staged_files}`,
+        },
+      }),
     },
   };
-  for (const [hook, key] of RETIRED_HOOK_COMMANDS) {
+  const removed = tools.docsLengthHook
+    ? RETIRED_HOOK_COMMANDS
+    : [...RETIRED_HOOK_COMMANDS, ["pre-commit", DOCS_LENGTH_HOOK]];
+  for (const [hook, key] of removed) {
     const commands = document.getIn([hook, "commands"]);
     if (!isMap(commands) || !commands.delete(key)) continue;
     if (commands.items.length === 0) document.deleteIn([hook, "commands"]);

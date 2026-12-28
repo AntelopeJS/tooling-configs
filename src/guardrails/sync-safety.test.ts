@@ -182,6 +182,25 @@ test("lefthook merges managed commands without losing other commands, hooks, opt
   assert.equal(read(root, "lefthook.yml"), merged);
 });
 
+test("sync writes the page length hook only while the repository opts in to the Docs standard, where a hook every repository gets blocks a page its CI accepts", (t) => {
+  const root = readyRepo(t);
+  const manifest = read(root, "package.json");
+  const hook =
+    /antelopejs-docs-length:\n {6}glob: "\*\.\{md,mdc\}"\n {6}run: npm exec -- antelopejs-check-docs-length \{staged_files\}\n/;
+  assert.equal(bin(root, "sync").status, 0);
+  assert.doesNotMatch(read(root, "lefthook.yml"), /docs-length/);
+  put(
+    root,
+    "package.json",
+    manifest.replace("{", '{"antelopeJs":{"docs":{"standard":true}},'),
+  );
+  assert.equal(bin(root, "sync").status, 0);
+  assert.match(read(root, "lefthook.yml"), hook);
+  put(root, "package.json", manifest);
+  assert.equal(bin(root, "sync").status, 0);
+  assert.doesNotMatch(read(root, "lefthook.yml"), /docs-length/);
+});
+
 test("sync removes the size, suppressions and typecheck hooks earlier releases wrote, keeps the repository's own, and drops a hook left empty", (t) => {
   const root = readyRepo(t);
   const legacy = (prePush: string) =>

@@ -23,6 +23,7 @@
   "bin": {
     "antelopejs-api-diff": "./dist/bin/api-diff.mjs",
     "antelopejs-capture": "./dist/bin/capture.mjs",
+    "antelopejs-check-docs-length": "./dist/bin/check-docs-length.mjs",
     "antelopejs-check-docs-version": "./dist/bin/check-docs-version.mjs",
     "antelopejs-check-exports": "./dist/bin/check-exports.mjs",
     "antelopejs-check-locales": "./dist/bin/check-locales.mjs",
@@ -95,6 +96,7 @@
     "@intlify/message-compiler": "^11.5.3",
     "@oxlint/plugins": "1.99.0",
     "dts-bundle-generator": "9.5.1",
+    "marked": "^18.4.4",
     "minimatch": "^11.0.10",
     "semver": "^7.8.5",
     "typescript": "^6.0.2",

@@ -14,6 +14,8 @@ import { decodeHTML } from "entities";
 import GithubSlugger from "github-slugger";
 import { marked } from "marked";
 
+import { isUnpublished, parsePage } from "./page.mjs";
+import { repoPath } from "./paths.mjs";
 import { checkStandard, readStandard } from "./standard.mjs";
 import { checkTypescript } from "./typescript.mjs";
 import {
@@ -25,15 +27,6 @@ import {
 
 const markdown = /\.(md|mdc)$/i;
 
-/** What antelope-web leaves out of every docs source, relative to the docs folder: a top-level `design` folder and any Markdown file whose name holds `grill`. */
-const UNPUBLISHED_FOLDER = "design";
-const UNPUBLISHED_FILE = /grill.*\.md$/;
-
-function unpublished(base, path, entry) {
-  return entry.isDirectory()
-    ? relative(base, path) === UNPUBLISHED_FOLDER
-    : UNPUBLISHED_FILE.test(entry.name);
-}
 /** The frontmatter line that keeps a page out of the sidebar. */
 const HIDDEN_PAGE = /^navigation:[ \t]*false[ \t]*$/m;
 const fields = new Set([
@@ -45,9 +38,6 @@ const fields = new Set([
 
 /** HTML comments are declarations, never rendered anchors or navigation. */
 const HTML_COMMENT = /<!--[\s\S]*?-->/g;
-
-/** YAML frontmatter, which is metadata rather than rendered Markdown. */
-const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 
 /** Fence languages typechecked as TypeScript, and the virtual module extension each one gets. */
 const TYPESCRIPT_FENCES = new Map([
@@ -88,31 +78,6 @@ function fenceInfo(info) {
   return { language, flags };
 }
 
-/**
- * Finds the 1-based line where each code block or block of HTML opens, scanning forward so
- * fences quoted inside an outer fence or an HTML comment, or repeated verbatim, stay in order.
- * Quote markers, and list markers before a fence, are not part of the line.
- */
-function fenceLocator(text, firstLine) {
-  const lines = text.split(/\r?\n/);
-  const strip = (line) =>
-    line.replace(
-      /^(?:[\s>]|(?:[-*+]|\d{1,9}[.)])\s+(?=[`~]{3}|[-*+\d>]))*/,
-      "",
-    );
-  let cursor = 0;
-  return (token) => {
-    const raw = token.raw.replace(/\s+$/, "").split(/\r?\n/);
-    for (let index = cursor; index < lines.length; index += 1) {
-      if (strip(lines[index]) === strip(raw[0])) {
-        cursor = index + raw.length;
-        return firstLine + index;
-      }
-    }
-    return firstLine;
-  };
-}
-
 /** Records a TypeScript fence as an example unless it is marked `fragment`. */
 function collectExample(doc, token, fenceLine) {
   const { language, flags } = fenceInfo(token.lang ?? "");
@@ -126,24 +91,14 @@ function collectExample(doc, token, fenceLine) {
 }
 
 function document(path) {
-  const source = readFileSync(path, "utf8")
-    .replace(/^\uFEFF/, "")
-    .replace(/\r\n/g, "\n");
-  const frontmatter = source.match(FRONTMATTER)?.[0] ?? "";
-  const text = source.slice(frontmatter.length);
-  const firstLine = frontmatter.split("\n").length;
-  const tokens = marked.lexer(text);
-  const locate = fenceLocator(text, firstLine);
+  const page = parsePage(readFileSync(path, "utf8"));
+  const { tokens } = page;
   const doc = {
     path,
-    frontmatter,
-    text,
-    firstLine,
-    tokens,
+    ...page,
     links: [],
     anchors: new Set(),
     examples: [],
-    code: [],
     api: [],
     exports: new Set(),
     compatibility: [],
@@ -161,16 +116,9 @@ function document(path) {
         doc.exports.add(token.tokens[0].text);
       }
     }
-    if (token.type === "code") {
-      const line = locate(token);
-      collectExample(doc, token, line);
-      doc.code.push([
-        line,
-        line + token.raw.trimEnd().split(/\r?\n/).length - 1,
-      ]);
-    }
+    if (token.type === "code")
+      collectExample(doc, token, page.codeLines.get(token));
     if (token.type !== "html") return;
-    if (token.block) locate(token);
     const html = token.text.replace(HTML_COMMENT, "");
     for (const tag of html.matchAll(/<[a-z][^>]*>/gi)) {
       for (const id of attributes(tag[0], "id")) doc.anchors.add(id);
@@ -316,7 +264,10 @@ export function checkDocs({
       let entries = 0;
       for (const entry of readdirSync(path, { withFileTypes: true })) {
         const child = resolve(path, entry.name);
-        if (entry.name === "node_modules" || unpublished(base, child, entry))
+        if (
+          entry.name === "node_modules" ||
+          isUnpublished(repoPath(base, child))
+        )
           continue;
         if (entry.isDirectory() || markdown.test(entry.name)) {
           if (collect(child, base)) entries += 1;

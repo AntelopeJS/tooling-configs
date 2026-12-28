@@ -21,7 +21,12 @@ import { pnpmLockfiles } from "../guardrails/singleton-packages.ts";
 
 /** What every command of a run over the consumers has in its environment. */
 export const RUN_ENV = { CI: "true", NODE_NO_WARNINGS: "1" };
-const CHECKED_SCRIPTS = new Set(["checks:prepare", "typecheck", "lint"]);
+const CHECKED_SCRIPTS = new Set([
+  "checks:prepare",
+  "typecheck",
+  "lint",
+  "knip",
+]);
 /** The variables of the operator's environment that code of a consumer sees: none of them holds a credential. */
 const CONSUMER_VARIABLE =
   /^(?:PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|LANG|LC_\w+|TERM|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|SSL_CERT_(?:FILE|DIR)|(?:HTTPS?|ALL|NO)_PROXY)$/iu;
@@ -73,7 +78,7 @@ export function consumerEnv(checkouts: string) {
 
 type ConsumerEnv = ReturnType<typeof consumerEnv>;
 
-/** The scripts `antelopejs-checks` runs for `typecheck` and `lint`: `checks:prepare`, `typecheck`, `lint` and `lint:*`. */
+/** The scripts `antelopejs-checks` runs for `typecheck`, `lint` and `knip`: `checks:prepare`, `typecheck`, `lint`, `lint:*` and `knip`. */
 function checkScripts(dir: string): string[] {
   const manifest = parseManifest(
     readFileSync(join(dir, "package.json"), "utf8"),
@@ -130,7 +135,7 @@ async function fetchPrivate(
   return undefined;
 }
 
-/** Installs the consumer in `dir` from its lockfiles, and each nested project its `typecheck` and `lint` read. Lists the lockfiles first: that runs git with the operator's environment, and an install script could change the git config of the checkout. */
+/** Installs the consumer in `dir` from its lockfiles, and each nested project its `typecheck`, `lint` and `knip` read. Lists the lockfiles first: that runs git with the operator's environment, and an install script could change the git config of the checkout. */
 export async function install(
   dir: string,
   env: ConsumerEnv,

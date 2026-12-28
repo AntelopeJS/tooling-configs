@@ -7,11 +7,11 @@ import { marked } from "marked";
 import { parse } from "yaml";
 
 import { foreignProse } from "./language.mjs";
+import { blank, lengthFailure, withoutCode } from "./page.mjs";
 import { repoPath } from "./paths.mjs";
 
 const MODES = ["tutorial", "how-to", "reference", "explanation"];
 const REQUIRED = ["title", "description", "mode"];
-const WORD_LIMIT = 3000;
 const ENTRY_LIMIT = 12;
 const ILLUSTRATION = "illustration";
 const CAPTURES = "docs/captures.ts";
@@ -104,9 +104,6 @@ function tokenLines(doc) {
   return lines;
 }
 
-/** Replaces a span with spaces, keeping newlines so lines stay put. */
-const blank = (span) => span.replace(/[^\n]/g, " ");
-
 /** HTML `<pre>` blocks, comments and tags, link destinations, URLs and inline code spans, which may wrap but not cross a blank line: none of them is prose. */
 const nonProse = (tag) =>
   new RegExp(
@@ -117,15 +114,6 @@ const NOT_PROSE = nonProse("[^>]*");
 
 /** In YAML a `<` is often a comparison, so a frontmatter tag ends on its own line. */
 const NOT_PROSE_IN_FRONTMATTER = nonProse("[^>\\n]*");
-
-/** The page text with every code block, at any depth, blanked. */
-function withoutCode(doc) {
-  const lines = doc.text.split("\n");
-  for (const [from, to] of doc.code)
-    for (let line = from; line <= to; line += 1)
-      lines[line - doc.firstLine] = blank(lines[line - doc.firstLine] ?? "");
-  return lines.join("\n");
-}
 
 /** The page text with every code block, at any depth, and every non-prose span blanked. */
 function proseWithoutCode(doc) {
@@ -158,16 +146,6 @@ function checkHeading(doc, name, lines, fail) {
       fail(
         `${name}:${lines.get(token)}: the title comes from frontmatter, remove the body H1`,
       );
-}
-
-function checkWords(doc, name, fail) {
-  const count = withoutCode(doc)
-    .split(/\s+/)
-    .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
-  if (count > WORD_LIMIT)
-    fail(
-      `${name}: ${count} words, shorten the page to ${WORD_LIMIT} words or fewer; split it only if it covers two subjects`,
-    );
 }
 
 function checkFolders(root, folders, fail) {
@@ -302,7 +280,8 @@ export function checkStandard({ root, documents, folders, fail, valeBin }) {
       checkFrontmatter(doc, name, fail);
       checkHeading(doc, name, lines, fail);
     }
-    checkWords(doc, name, fail);
+    const long = lengthFailure(doc, name);
+    if (long) fail(long);
     checkVersionProse(doc, name, fail);
     checkImages(doc, name, outputs, root, fail);
     for (const { line } of foreignProse(withoutCode(doc)))

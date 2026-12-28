@@ -13,6 +13,7 @@ export default {
     "./src/guardrails/dependency-ranges.ts",
     "./src/module-checks/locales.ts",
     "./src/bin/sync.ts",
+    "./src/bin/check-docs-length.ts",
     "./src/bin/check-docs-version.ts",
     "./src/bin/check-exports.ts",
     "./src/bin/check-locales.ts",

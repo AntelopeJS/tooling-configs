@@ -122,7 +122,7 @@ export function parseConsumers(pages: JsonValue): string[] {
   return consumers.toSorted((a, b) => a.localeCompare(b));
 }
 
-/** The three runs over the consumers: `lint` lints each against the packed, unreleased build, `registry` reads the drift of each from the npm registry, and `rollout` lints each with the rules still in warning reporting at error. */
+/** The three runs over the consumers: `lint` typechecks, lints and runs knip in each against the packed, unreleased build, `registry` reads the drift of each from the npm registry, and `rollout` lints each with the rules still in warning reporting at error. */
 export type ConsumerMode = "lint" | "registry" | "rollout";
 
 /** What differs between the runs over the consumers. */
@@ -141,14 +141,14 @@ interface ConsumerRun {
   summary: (names: string[], total: number) => string;
 }
 
-const LINT_SKIP = CHECK_STEPS.filter(
-  (step) => step !== "typecheck" && step !== "lint",
-);
+function skipAllBut(...steps: string[]): string[] {
+  return CHECK_STEPS.filter((step) => !steps.includes(step));
+}
 
 const CONSUMER_RUNS: Record<ConsumerMode, ConsumerRun> = {
   lint: {
     args: [],
-    skip: LINT_SKIP,
+    skip: skipAllBut("typecheck", "lint", "knip"),
     env: {},
     checksRequiredContexts: true,
     failure: "violations",
@@ -166,7 +166,7 @@ const CONSUMER_RUNS: Record<ConsumerMode, ConsumerRun> = {
   },
   rollout: {
     args: [],
-    skip: LINT_SKIP,
+    skip: skipAllBut("typecheck", "lint"),
     env: { [ROLLOUT_ENV]: "error" },
     checksRequiredContexts: false,
     failure: "rule warnings",
@@ -433,7 +433,7 @@ interface ConsumerJob {
   signal: AbortSignal | undefined;
 }
 
-/** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, then the build's own `antelopejs-checks` as `CONSUMER_RUNS[mode]` sets it: for `lint`, limited to `typecheck` and `lint`, which runs `checks:prepare` and a `typecheck` that builds what `lint` reads first. */
+/** Checks one consumer in `dir` as its CI does: checkout, install, the packed build swapped in, then the build's own `antelopejs-checks` as `CONSUMER_RUNS[mode]` sets it: for `lint`, limited to `typecheck`, `lint` and `knip`, which runs `checks:prepare` and a `typecheck` that builds what the others read first. */
 async function checkConsumer(
   repo: string,
   dir: string,
