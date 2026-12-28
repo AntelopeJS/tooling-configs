@@ -19,7 +19,12 @@ export function isRuntimeFunction(node: ESTree.Node): node is RuntimeFunction {
 /** Return the statement or member a JSDoc block documenting this function is attached to. */
 function documentedNode(fn: RuntimeFunction): ESTree.Node {
 	const parent = fn.parent;
-	if ((parent.type === "Property" || parent.type === "MethodDefinition") && parent.value === fn) {
+	if (
+		(parent.type === "Property" ||
+			parent.type === "MethodDefinition" ||
+			parent.type === "PropertyDefinition") &&
+		parent.value === fn
+	) {
 		return parent;
 	}
 	let node: ESTree.Node = fn;

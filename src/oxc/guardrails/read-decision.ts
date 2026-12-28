@@ -268,7 +268,7 @@ function isLoop(node: ESTree.Node): boolean {
   );
 }
 
-/** The node an exit leaves: its function for `return` and `throw`, its loop for `continue`, its loop or switch for `break`. */
+/** The node an exit leaves: its function, or the module outside one, for `return` and `throw`, its loop for `continue`, its loop or switch for `break`. */
 function exited(exit: ESTree.Node): ESTree.Node | null {
   const leavesFunction =
     exit.type === "ReturnStatement" || exit.type === "ThrowStatement";
@@ -284,6 +284,7 @@ function exited(exit: ESTree.Node): ESTree.Node | null {
     if (!leavesFunction && isLoop(current)) return current;
     if (exit.type === "BreakStatement" && current.type === "SwitchStatement")
       return current;
+    if (leavesFunction && current.type === "Program") return current;
     current = current.parent;
   }
   return null;
@@ -319,7 +320,7 @@ function repeats(node: ESTree.Node): boolean {
 
 /**
  * Whether `site`, which follows `read` in the same function, never runs after it in one call:
- * the read is inside a `return` that `site` is outside of and no `try` around that `return` holds `site`,
+ * the read is inside a `return` that `site` is outside of and no `try` around that `return` holds `site` in its `catch` or `finally`,
  * or the two sit in arms of an `if`, a `?:` or a `switch` that no loop of the function repeats.
  */
 export function excludes(read: ESTree.Node, site: ESTree.Node): boolean {
@@ -337,7 +338,11 @@ export function excludes(read: ESTree.Node, site: ESTree.Node): boolean {
 function isTriedAround(exit: ESTree.Node, site: ESTree.Node): boolean {
   let current: ESTree.Node | null = exit.parent;
   while (current !== null && !isFunction(current)) {
-    if (current.type === "TryStatement" && within(current, site)) return true;
+    if (
+      current.type === "TryStatement" &&
+      (within(current.handler, site) || within(current.finalizer, site))
+    )
+      return true;
     current = current.parent;
   }
   return false;

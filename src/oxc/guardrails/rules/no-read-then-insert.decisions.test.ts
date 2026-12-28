@@ -11,6 +11,17 @@ const error = { messageId: "readThenInsert" };
 tester.run("antelopejs/no-read-then-insert", noReadThenInsertRule, {
   valid: [
     {
+      name: "fails on a rule that takes the block of a try for its catch: the read returns, so the insert below it in the same block never follows it",
+      code: `async function save(t, id, row) {
+  try {
+    if (id) return await t.get(id);
+    await t.insert(row);
+  } catch (error) {
+    throw error;
+  }
+}`,
+    },
+    {
       name: "fails on a rule that compares positions only: the read returns, sits in the other arm, or in a case that exits first",
       code: `async function save(t, id, row) {
   if (id !== null) return t.get(id);
@@ -308,6 +319,42 @@ async function add(model) {
   await model.insert(row);
 }`,
       errors: [called],
+    },
+    {
+      name: "fails on a rule that looks for a function around a throw: the exit leaves the module",
+      code: `const existing = await model.findByKey(key);
+if (existing) throw new Error("seeded");
+await add(model);
+async function add(model) {
+  await model.insert(row);
+}`,
+      errors: [called],
+    },
+    {
+      name: "fails on a rule that follows a callback only when its call is awaited bare: a condition, an assertion and a `!` wrap it",
+      code: `async function wrapped(model, row, once) {
+  const rows = await (withRetry(() => model.getAll()) as Promise<Row[]>);
+  if (rows.length === 0) await model.insert(row);
+}
+async function asserted(model, row) {
+  const rows = await withRetry(() => model.getAll())!;
+  if (rows.length === 0) await model.insert(row);
+}
+async function chosen(model, row, once) {
+  const rows = await (once ? withRetry(() => model.getAll()) : []);
+  if (rows.length === 0) await model.insert(row);
+}`,
+      errors: [error, error, error],
+    },
+    {
+      name: "fails on a rule that judges the first keyed row alone: the second row's key comes from the request",
+      code: `async function add(model, first, second) {
+  await model.insert([{ _id: first }, { _id: second }]);
+}
+async function run(model, request) {
+  await add(model, crypto.randomUUID(), request.id);
+}`,
+      errors: [{ messageId: "keyedInsert" }],
     },
   ],
 });

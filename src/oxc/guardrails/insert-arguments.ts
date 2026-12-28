@@ -125,11 +125,12 @@ export function keyMember(
   return bound?.type === "MemberExpression" ? bound : null;
 }
 
-/** The `_id` an inserted object literal takes from a name or a member, such as `tenantId` or `creditNote.id`, which another request can hold too. */
-export function naturalKey(
+/** The `_id` each inserted object literal takes from a name or a member, such as `tenantId` or `creditNote.id`, which another request can hold too. */
+export function naturalKeys(
   source: SourceCode,
   insert: ESTree.CallExpression,
-): ESTree.Expression | null {
+): ESTree.Expression[] {
+  const keys: ESTree.Expression[] = [];
   const [row] = insert.arguments;
   const rows =
     row?.type === "ArrayExpression"
@@ -146,8 +147,8 @@ export function naturalKey(
         value.type === "MemberExpression" ||
         (value.type === "Identifier" && !isFreshId(source, value))
       )
-        return value;
+        keys.push(value);
     }
   }
-  return null;
+  return keys;
 }

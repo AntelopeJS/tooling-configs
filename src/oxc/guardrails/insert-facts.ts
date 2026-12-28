@@ -108,7 +108,31 @@ function isInlineCallback(scope: Scope): boolean {
   );
 }
 
-/** Whether the call's value reaches an `await` or a `return`, through array elements, call arguments, `?.` or a `.then` chain, or is the body of an inline arrow. */
+function carries(parent: ESTree.Node, node: ESTree.Node): boolean {
+  switch (parent.type) {
+    case "ArrayExpression":
+    case "ChainExpression":
+    case "SpreadElement":
+    case "CallExpression":
+    case "ParenthesizedExpression":
+    case "LogicalExpression":
+    case "TSAsExpression":
+    case "TSNonNullExpression":
+    case "TSSatisfiesExpression":
+    case "TSTypeAssertion":
+      return true;
+    case "ConditionalExpression":
+      return parent.test !== node;
+    case "MemberExpression":
+      return parent.object === node;
+    case "ArrowFunctionExpression":
+      return parent.body === node;
+    default:
+      return false;
+  }
+}
+
+/** Whether the call's value reaches an `await` or a `return`, through array elements, call arguments, `?.`, conditions, parentheses, type assertions or a `.then` chain, or is the body of an inline arrow. */
 function isAwaited(call: ESTree.CallExpression): boolean {
   let node: ESTree.Node = call;
   let parent: ESTree.Node | null = node.parent;
@@ -117,13 +141,7 @@ function isAwaited(call: ESTree.CallExpression): boolean {
       return true;
     if (parent.type === "ArrowFunctionExpression" && parent.body === node)
       return isInlineCallback(parent);
-    const carries =
-      parent.type === "ArrayExpression" ||
-      parent.type === "ChainExpression" ||
-      parent.type === "SpreadElement" ||
-      parent.type === "CallExpression" ||
-      (parent.type === "MemberExpression" && parent.object === node);
-    if (!carries) return false;
+    if (!carries(parent, node)) return false;
     node = parent;
     parent = node.parent;
   }
@@ -273,30 +291,6 @@ export function receiverAt(
         receiver: `${facts.text(argument)}${target.receiver.slice(root.length)}`,
         root: rootName(argument),
       };
-}
-
-function carries(parent: ESTree.Node, node: ESTree.Node): boolean {
-  switch (parent.type) {
-    case "ArrayExpression":
-    case "ChainExpression":
-    case "SpreadElement":
-    case "CallExpression":
-    case "ParenthesizedExpression":
-    case "LogicalExpression":
-    case "TSAsExpression":
-    case "TSNonNullExpression":
-    case "TSSatisfiesExpression":
-    case "TSTypeAssertion":
-      return true;
-    case "ConditionalExpression":
-      return parent.test !== node;
-    case "MemberExpression":
-      return parent.object === node;
-    case "ArrowFunctionExpression":
-      return parent.body === node;
-    default:
-      return false;
-  }
 }
 
 /** Whether `block` waits for the value of `start` to settle, so a rejection reaches the `catch` of its `try`: an `await` in it takes the value through arrays, call arguments, members, `?.`, conditions, parentheses, type assertions, a `const` it is bound to, or the body or `return` of a callback. */

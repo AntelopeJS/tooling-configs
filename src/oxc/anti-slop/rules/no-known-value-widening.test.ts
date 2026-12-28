@@ -10,6 +10,10 @@ const prelude = "type Command = () => void; const startCommand = () => {};";
 
 tester.run("anti-slop/no-known-value-widening", noKnownValueWideningRule, {
 	valid: [
+		{
+			name: "a key argument that names the parameter it is passed to: overflows the stack of a rule that resolves it in the alias it is passed to",
+			code: 'type Table<K extends string> = Record<K, number>; type WithTotal<K extends string> = Table<K | "total">; const sums: WithTotal<"a"> = { a: 1, total: 1 };',
+		},
 		`${prelude} const commands: Record<string, Command> = {};`,
 		`${prelude} type Index<T> = Record<string, T>; const commands: Index<Command> = {};`,
 		`${prelude} class Registry { commands: Record<string, Command> = {}; }`,

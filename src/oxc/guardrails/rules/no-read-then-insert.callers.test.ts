@@ -181,6 +181,7 @@ const workspace = new RuleTester({
 export async function startJob(model, user) {
   const jobId = crypto.randomUUID();
   await model.createNewJob({ jobId, userId: user.id });
+  await model.createAssertedJob({ jobId: <string>randomUUID() });
   await model.createSharedJob({ jobId: randomUUID() });
   await model.createSharedJob({ jobId: user.lastJobId });
   await model.createHandedJob({ jobId: randomUUID() });
@@ -231,6 +232,14 @@ workspace.run(
         code: `export class ExportJobModel extends BasicDataModel(ExportJob, name) {
   async createNewJob(input) {
     await this.insert({ _id: input.jobId, userId: input.userId });
+  }
+}`,
+      },
+      {
+        name: "fails on a rule that sees a fresh id through `as` alone: another file passes it under an angle-bracket assertion",
+        code: `export class ExportJobModel extends BasicDataModel(ExportJob, name) {
+  async createAssertedJob(input) {
+    await this.insert({ _id: input.jobId });
   }
 }`,
       },

@@ -2,16 +2,11 @@ import ts from "../../typescript6.ts";
 
 import type { Route } from "./call-sites.ts";
 import { FRESH_ID } from "./insert-arguments.ts";
+import { isWrapper } from "./type-checker.ts";
 
 function unwrap(node: ts.Expression): ts.Expression {
   let current = node;
-  while (
-    ts.isParenthesizedExpression(current) ||
-    ts.isNonNullExpression(current) ||
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current)
-  )
-    current = current.expression;
+  while (isWrapper(current)) current = current.expression;
   return current;
 }
 

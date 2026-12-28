@@ -160,7 +160,8 @@ function variableKind(
       : null;
   if (
     definition.type !== "Variable" ||
-    definition.node.type !== "VariableDeclarator"
+    definition.node.type !== "VariableDeclarator" ||
+    !holdsInitializer(definition.node.id, definition.name)
   )
     return null;
   const declared = declaredKind(
@@ -179,6 +180,21 @@ function variableKind(
   )
     return declared;
   return tableKind(widened(definition.node.init), environment, depth + 1);
+}
+
+/** Whether a declaration gives `name` its whole initializer, or the rest of it, as `rest` in `const { a, ...rest } = table` is, and not one member. */
+function holdsInitializer(
+  target: ESTree.BindingPattern,
+  name: ESTree.Node,
+): boolean {
+  return (
+    target === name ||
+    (target.type === "ObjectPattern" &&
+      target.properties.some(
+        (property) =>
+          property.type === "RestElement" && property.argument === name,
+      ))
+  );
 }
 
 /** The value under `as unknown` and `as any` casts, which widen the type without changing the value. */
@@ -327,8 +343,14 @@ function configRecordKind(
     : null;
 }
 
+/** An assignment target, one inside a destructuring pattern included, or the operand of `delete`. */
 function isWrite(node: ESTree.MemberExpression): boolean {
   const parent = node.parent;
+  if (parent.type === "ArrayPattern" || parent.type === "RestElement")
+    return true;
+  if (parent.type === "AssignmentPattern") return parent.left === node;
+  if (parent.type === "Property")
+    return parent.value === node && parent.parent.type === "ObjectPattern";
   if (parent.type === "AssignmentExpression")
     return parent.left === node && parent.operator === "=";
   if (parent.type === "UnaryExpression") return parent.operator === "delete";

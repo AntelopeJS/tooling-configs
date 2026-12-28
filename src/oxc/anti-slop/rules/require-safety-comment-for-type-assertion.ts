@@ -23,8 +23,16 @@ const classMemberKinds: ReadonlySet<string> = new Set([
   "TSIndexSignature",
 ]);
 
-/** Whether `node` is a statement, a declaration or a class member. */
+/** Whether `node` is a statement, a declaration or a class member; the declaration in a loop's head belongs to the loop. */
 function isStatementLike(node: ESTree.Node): boolean {
+  if (node.type === "VariableDeclaration") {
+    const { parent } = node;
+    return !(
+      (parent.type === "ForStatement" && parent.init === node) ||
+      ((parent.type === "ForInStatement" || parent.type === "ForOfStatement") &&
+        parent.left === node)
+    );
+  }
   return (
     node.type.endsWith("Statement") ||
     node.type.endsWith("Declaration") ||
