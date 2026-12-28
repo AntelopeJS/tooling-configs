@@ -42,6 +42,7 @@ import {
   packument,
   publishedVersion,
 } from "./registry.ts";
+import { PROJECT_CONFIG } from "./module-peers.ts";
 import { runPnpm } from "./run-pnpm.ts";
 import { tracked, type TrackedManifest } from "./tracked-manifests.ts";
 
@@ -191,10 +192,8 @@ function writeAndRelock(
   return undefined;
 }
 
-const PROJECT_CONFIG = "antelope.config.ts";
-
 /** Whether `path` sits in `folder`, where `.` holds every path. */
-function within(folder: string, path: string): boolean {
+export function within(folder: string, path: string): boolean {
   return folder === "." || path.startsWith(`${folder}/`);
 }
 

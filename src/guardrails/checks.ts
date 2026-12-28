@@ -12,6 +12,7 @@ import { checkFrozenLockfiles, frozenLockRoots } from "./frozen-lockfiles.ts";
 import { checkGitIdentity, isGitCheckout } from "./git-identity.ts";
 import { checkModulePeers, hasModulePeers } from "./module-peers.ts";
 import { checkEngines, hasEngines } from "./engines.ts";
+import { checkConfigVersions, projectConfigs } from "./config-versions.ts";
 import { checkOneRange } from "./one-range.ts";
 import { checkReleaseAge, releaseAgeFolders } from "./pnpm-release-age.ts";
 import { checkPublishedTypes, typedPackages } from "./published-types.ts";
@@ -51,6 +52,7 @@ export const CHECK_STEPS = [
   "dependency:ranges",
   "dependency:one-range",
   "dependency:engines",
+  "dependency:config-versions",
   "git:identity",
   "readme:version",
   "published:types",
@@ -102,6 +104,10 @@ const OWN_STEPS = new Map<string, OwnStep>([
     "dependency:engines",
     failureOnly((root) => Promise.resolve(checkEngines(root))),
   ],
+  [
+    "dependency:config-versions",
+    failureOnly((root) => Promise.resolve(checkConfigVersions(root))),
+  ],
   ["budgets", failureOnly(checkBudgets)],
   ["test:runs", failureOnly((root) => Promise.resolve(checkTestScript(root)))],
   ["git:identity", failureOnly(checkGitIdentity)],
@@ -124,6 +130,8 @@ function hasWork(
   if (step === "dependency:ranges" || step === "dependency:one-range")
     return isGitCheckout(root) && hasDependencyRanges(root);
   if (step === "dependency:engines") return hasEngines(root);
+  if (step === "dependency:config-versions")
+    return projectConfigs(root).length > 0;
   if (step === "budgets") return isGitCheckout(root) && hasBudgetWork(root);
   if (step === "git:identity") return isGitCheckout(root);
   if (step === "readme:version") return readmeExamples(root).length > 0;
