@@ -51,6 +51,18 @@ test("the full block points to every verification skill the repository wrote ins
   assert.doesNotMatch(block, /verify-changes/);
 });
 
+test("only the full block keeps working public surface that none of our repos uses", () => {
+  const rule =
+    /Never remove a public option, export, prop, route or feature that works because none of our repos uses it\./;
+  const context = {
+    glossary: undefined,
+    verifySkills: SYNCED_VERIFY,
+    budgets: false,
+  };
+  assert.match(agentsBlock({ ...context, profile: "full" }), rule);
+  assert.doesNotMatch(agentsBlock({ ...context, profile: "template" }), rule);
+});
+
 test("a block of any profile names only commands the pack ships", () => {
   const shipped = new Set(Object.keys(manifest.bin));
   const removed = /ratchet|body-check|proof stamp|verify:lockfiles/i;
