@@ -33,38 +33,6 @@ const MINIMUM_LETTERS = 8;
 const OTHER_SCRIPT =
   /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Thai}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu;
 
-/** Blanks fenced code, line by line, keeping every newline. */
-function withoutFences(text) {
-  let fence;
-  return text
-    .split("\n")
-    .map((line) => {
-      const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
-      if (fence === undefined && marker) {
-        fence = marker;
-        return "";
-      }
-      if (fence !== undefined) {
-        if (marker && marker[0] === fence[0] && marker.length >= fence.length)
-          fence = undefined;
-        return "";
-      }
-      return line;
-    })
-    .join("\n");
-}
-
-/** Replaces what is not prose with spaces of the same length, newlines kept, so line numbers survive. */
-function blank(text) {
-  const spaces = (match) => match.replace(/[^\n]/g, " ");
-  return withoutFences(text)
-    .replace(/<!--[\s\S]*?-->/g, spaces)
-    .replace(/`[^`\n]*`/g, spaces)
-    .replace(/<[^>\n]+>/g, spaces)
-    .replace(/\]\([^)\n]*\)/g, spaces)
-    .replace(/\bhttps?:\/\/\S+/g, spaces);
-}
-
 function letterWords(paragraph) {
   return paragraph.toLowerCase().match(/\p{L}[\p{L}'’]*/gu) ?? [];
 }
@@ -84,16 +52,16 @@ function isForeignLatin(words) {
 }
 
 /**
- * Finds the paragraphs of Markdown prose that are not English, by function words and script.
- * Fences, inline code, comments, HTML tags and URLs are skipped, and so is any paragraph of fewer than five words.
+ * Finds the paragraphs of pre-blanked Markdown prose that are not English, by function words and script.
+ * Any paragraph of fewer than five words is skipped.
  * It is a heuristic for whole paragraphs, not a language detector: a sentence in another language inside an English paragraph passes.
- * @param {string} markdown
+ * @param {string} prose
  * @returns {{ line: number }[]} the 1-based line where each foreign paragraph starts
  */
-export function foreignProse(markdown) {
+export function foreignProse(prose) {
   const found = [];
   let line = 1;
-  for (const block of blank(markdown).split(/(\n[ \t]*\n)/)) {
+  for (const block of prose.split(/(\n[ \t]*\n)/)) {
     const lead = block.match(/^\s*/)[0];
     const words = letterWords(block);
     if (

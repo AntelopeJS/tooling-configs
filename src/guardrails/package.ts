@@ -136,34 +136,20 @@ export function toolingVersions() {
   const manifest = parseManifest(
     readFileSync(join(toolingRoot(), "package.json"), "utf8"),
   );
-  const dev = (name: string): string => {
-    const devDependencies = manifest.devDependencies;
-    const range =
-      devDependencies && Object.hasOwn(devDependencies, name)
-        ? devDependencies[name]
-        : undefined;
-    if (!range)
-      throw new Error(
-        `tooling-configs must declare ${name} in devDependencies.`,
-      );
-    return range;
-  };
-  const typescript = manifest.dependencies?.typescript;
-  if (!typescript)
-    throw new Error("tooling-configs must declare typescript in dependencies.");
   if (!manifest.version)
     throw new Error("tooling-configs must declare its version.");
+  const dev = packManifest.devDependencies;
   return {
-    lefthook: dev("lefthook"),
-    knip: dev("knip"),
-    tsgolint: dev("oxlint-tsgolint"),
-    oxlint: dev("oxlint"),
-    oxfmt: dev("oxfmt"),
-    typescript,
-    nodeTypes: dev("@types/node"),
+    lefthook: dev.lefthook,
+    knip: dev.knip,
+    tsgolint: dev["oxlint-tsgolint"],
+    oxlint: dev.oxlint,
+    oxfmt: dev.oxfmt,
+    typescript: packManifest.dependencies.typescript,
+    nodeTypes: dev["@types/node"],
     capture: CAPTURE_PEERS.map((name): [CapturePeer, string] => [
       name,
-      dev(name),
+      dev[name],
     ]),
     packageManager: packManifest.packageManager,
     pack: manifest.version,

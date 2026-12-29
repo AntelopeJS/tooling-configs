@@ -182,8 +182,6 @@ function keyMatch(key: ESTree.Node, source: SourceCode): KeyMatch {
 
 /** A call that takes the key as an argument, alone or on either side of `&&`. */
 function callsWithKey(test: ESTree.Node, key: KeyMatch): boolean {
-  if (test.type === "ParenthesizedExpression")
-    return callsWithKey(test.expression, key);
   if (test.type === "LogicalExpression" && test.operator === "&&")
     return callsWithKey(test.left, key) || callsWithKey(test.right, key);
   return test.type === "CallExpression" && test.arguments.some(key);

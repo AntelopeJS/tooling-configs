@@ -9,30 +9,12 @@ const IGNORE_FILE = ".gitignore";
 
 /** The file whose presence marks a repository as an AntelopeJS project, which the runtime writes files into on its first run. */
 const PROJECT_CONFIG = "antelope.config.ts";
+const LOCK = "antelope-lock/";
+const IGNORED_RUNTIME_FILES = [".mcp.json", ".codex/config.toml"] as const;
 
-/** What the AntelopeJS runtime writes on its first run into a project that does not hold it yet. */
-interface RuntimeFile {
-  /** The path as `.gitignore` lists it; a trailing `/` names a folder. */
-  path: string;
-  /** A path inside the file or folder, to ask git whether `.gitignore` leaves it out. */
-  probe: string;
-  /** What sync does for one that is neither tracked nor ignored: write the ignore entry, or only report it because the project must commit it. */
-  fix: "ignore" | "commit";
-}
-
-const RUNTIME_FILES: readonly RuntimeFile[] = [
-  { path: "antelope-lock/", probe: "antelope-lock/lock.json", fix: "commit" },
-  { path: ".mcp.json", probe: ".mcp.json", fix: "ignore" },
-  {
-    path: ".codex/config.toml",
-    probe: ".codex/config.toml",
-    fix: "ignore",
-  },
-];
-
-function tracked(root: string, path: string): boolean {
+function listed(root: string, path: string, ...flags: string[]): boolean {
   return (
-    execFileSync("git", ["ls-files", "-z", "--", path], {
+    execFileSync("git", ["ls-files", "-z", ...flags, "--", path], {
       cwd: root,
       encoding: "utf8",
     }) !== ""
@@ -45,23 +27,6 @@ function ignored(root: string, probe: string): boolean {
       cwd: root,
       stdio: "ignore",
     }).status === 0
-  );
-}
-
-/** The files of `RUNTIME_FILES` the repository at `root` neither tracks nor ignores, so a first run leaves them untracked in the work tree. */
-function loose(root: string): RuntimeFile[] {
-  return RUNTIME_FILES.filter(
-    ({ path, probe }) => !tracked(root, path) && !ignored(root, probe),
-  );
-}
-
-/** Whether a run has written a file at `path` that git does not track. */
-function written(root: string, path: string): boolean {
-  return (
-    execFileSync("git", ["ls-files", "-z", "--others", "--", path], {
-      cwd: root,
-      encoding: "utf8",
-    }) !== ""
   );
 }
 
@@ -100,14 +65,18 @@ export function runtimeFileArtifacts(
 ): RuntimeFilePlan {
   if (profile !== "template" || !existsSync(join(root, PROJECT_CONFIG)))
     return { artifacts: [], commit: [] };
-  const missing = loose(root);
-  const ignores = missing.filter(({ fix }) => fix === "ignore");
-  const commit = (hasCommit(root) ? missing : [])
-    .filter(({ path, fix }) => fix === "commit" && written(root, path))
-    .map(
-      ({ path }) =>
-        `${path} is written by the AntelopeJS runtime on first run and is neither committed nor ignored: commit it (core says commit antelope-lock/ with antelope.config.ts) or add it to ${IGNORE_FILE}`,
-    );
+  const ignores = IGNORED_RUNTIME_FILES.filter(
+    (path) => !listed(root, path) && !ignored(root, path),
+  );
+  const commit =
+    hasCommit(root) &&
+    !listed(root, LOCK) &&
+    !ignored(root, `${LOCK}lock.json`) &&
+    listed(root, LOCK, "--others")
+      ? [
+          `${LOCK} is written by the AntelopeJS runtime on first run and is neither committed nor ignored: commit it (core says commit antelope-lock/ with antelope.config.ts) or add it to ${IGNORE_FILE}`,
+        ]
+      : [];
   if (!ignores.length) return { artifacts: [], commit };
   const current = existsSync(join(root, IGNORE_FILE))
     ? readFileSync(join(root, IGNORE_FILE), "utf8")
@@ -117,10 +86,10 @@ export function runtimeFileArtifacts(
       {
         kind: "migrated",
         path: IGNORE_FILE,
-        content: `${terminated(current)}${ignores.map(({ path }) => `${path}\n`).join("")}`,
+        content: `${terminated(current)}${ignores.map((path) => `${path}\n`).join("")}`,
         mode: undefined,
         notes: ignores.map(
-          ({ path }) =>
+          (path) =>
             `${path} is written by the AntelopeJS runtime on first run and is neither committed nor ignored; sync adds it to ${IGNORE_FILE}`,
         ),
       },

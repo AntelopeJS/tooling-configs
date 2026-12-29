@@ -54,7 +54,7 @@ Node 24 (ci.yml also tests the docs action on 22.18.0), pnpm from `packageManage
 - `test (1)` to `test (16)`: the whole `node --test` suite in 16 shards.
 - `docs`: the docs action's tests and the action itself on Node 22.18.0 and 24.
 - In the merge queue and the nightly schedule, `verify`, `test` and `docs` again on Windows.
-- `ci / checks`, `checks` and `verdict` gather the jobs above. `release.yml` publishes; it runs nothing to check.
+- `ci / checks` and `verdict` gather the jobs above. `release.yml` publishes; it runs nothing to check.
 
 ## Done
 

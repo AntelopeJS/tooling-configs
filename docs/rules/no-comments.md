@@ -5,15 +5,15 @@ A comment states a constraint that no tool checks, so it drifts from the code it
 ## What it flags
 
 - A `//` or `/* */` comment.
-- A TSDoc block (`/** */`) that sits away from a declaration: inside a function body, after a blank line, or above another TSDoc block.
+- A TSDoc block (`/** */`) that sits away from a declaration: inside a function body, after a blank line, or above another TSDoc block (reported as `detachedDoc`).
 - A disable directive that names no rule, such as `// oxlint-disable-next-line` on its own.
 
 These pass:
 
 - TSDoc directly above the function, class, variable, type, enum, member or property it documents, with no blank line between them.
-- A file-level TSDoc block with `@packageDocumentation`, `@module` or `@fileoverview`.
-- In `.js`, `.mjs` and `.cjs` files, any JSDoc block with a type tag such as `@type`, `@param` or `@returns`.
-- Lint directives that name their rules, `@ts-expect-error <reason>`, `SAFETY: <reason>`, `/*! license */` blocks, `/// <reference />`, bundler hints such as `/* @__PURE__ */` and `/* webpackChunkName: "x" */`, and formatter directives such as `// prettier-ignore`.
+- A file-level TSDoc block with `@packageDocumentation`, `@module` or `@fileoverview` at the start of a file or a `.vue` script block.
+- In `.js`, `.mjs` and `.cjs` files, any JSDoc block with a type tag such as `@type`, `@param`, `@returns`, `@template` or `@typedef`.
+- Lint directives that name their rules, `@ts-expect-error <reason>`, `SAFETY: <reason>`, `/*! license */` blocks, `/// <reference />`, bundler hints such as `/* #__PURE__ */`, `/* @__PURE__ */`, `/* @vite-ignore */` and `/* webpackChunkName: "x" */`, formatter directives such as `// prettier-ignore` and `// oxfmt-ignore`, and `@vitest-environment <env>` as its own comment at the top of a file.
 
 ## Fix
 

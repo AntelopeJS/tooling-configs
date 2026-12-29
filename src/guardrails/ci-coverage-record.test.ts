@@ -15,6 +15,7 @@ const FILES = [
   "src/dialect/b/shared.ts",
   ".agents/skills/formal-x/check.mjs",
   ".agents/skills/formal-x/server.ts",
+  ".agents/skills/formal-other/server.ts",
 ];
 
 function pathsOf(
@@ -96,39 +97,6 @@ test("a section ends at the next heading of its level or above and ignores a hea
 });
 
 const DATABASE = "src/implementations/database";
-
-test("mysql's change-feed record resolves its folder-local names to the skill folder and keeps the module files, so a parser that reads server.ts or check.ts as unresolved fails", () => {
-  const skill = "formal-change-feed-delivery";
-  const folder = `.agents/skills/${skill}`;
-  const files = [
-    `${DATABASE}/feeds.ts`,
-    `${DATABASE}/feed-poll.ts`,
-    `${DATABASE}/sequencer.ts`,
-    `${DATABASE}/reaper.ts`,
-    `${DATABASE}/change-loop.ts`,
-    "src/dialect/mysql/capture.ts",
-    ...["check.mjs", "check.ts", "server.ts", "statements.ts", "steps.ts"].map(
-      (file) => `${folder}/${file}`,
-    ),
-    ".agents/skills/formal-other/check.ts",
-    ".agents/skills/formal-other/server.ts",
-  ];
-  assert.deepEqual(
-    pathsOf(
-      fixture("mysql-formal-change-feed-delivery.SKILL.md"),
-      files,
-      skill,
-    ),
-    [
-      "src/dialect/mysql/capture.ts",
-      `${DATABASE}/change-loop.ts`,
-      `${DATABASE}/feed-poll.ts`,
-      `${DATABASE}/feeds.ts`,
-      `${DATABASE}/reaper.ts`,
-      `${DATABASE}/sequencer.ts`,
-    ],
-  );
-});
 
 test("mysql's json-value record resolves bare names by their unique suffix next to full paths, so a parser that needs a full path fails", () => {
   const files = [

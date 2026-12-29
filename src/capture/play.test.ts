@@ -95,6 +95,13 @@ test("a signed-out scene opens with no session, and the scenes after it keep the
   });
 });
 
+test("a setup scene listed after a screenshot scene still runs before it", async () => {
+  const scenes = parseScenes([shot("dashboard"), SIGN_IN]);
+  assert.deepEqual(await shots(scenes), {
+    dashboard: "admin",
+  });
+});
+
 const FAILING: JsonValue[] = [{ action: "wait", selector: "missing" }];
 
 async function played(scenes: CaptureScene[]) {

@@ -87,8 +87,6 @@ function isBooleanValued(
   depth: number,
 ): boolean {
   if (depth > MAX_DEPTH) return false;
-  if (node.type === "ParenthesizedExpression")
-    return isBooleanValued(node.expression, read, depth);
   if (node.type === "Identifier") {
     const value = constValue(node, read);
     return value !== null && isBooleanValued(value, read, depth + 1);
@@ -165,8 +163,6 @@ function holds(
 ): boolean {
   if (depth > MAX_DEPTH) return false;
   switch (node.type) {
-    case "ParenthesizedExpression":
-      return holds(node.expression, outcome, read, depth);
     case "CallExpression":
       return outcome
         ? checksOwnKey(node, read)

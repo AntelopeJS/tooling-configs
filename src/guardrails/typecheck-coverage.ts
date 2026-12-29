@@ -17,8 +17,6 @@ import {
 import { ROOT_PROGRAM, tscRun, type TscRun } from "./tsc-invocation.ts";
 import { orphanProgramErrors } from "./typecheck-orphans.ts";
 
-const MAX_DEPTH = 5;
-
 type Scripts = ReadonlyMap<string, string>;
 
 interface Reached {
@@ -28,30 +26,29 @@ interface Reached {
   elsewhere: Set<string>;
 }
 
-/** The scripts `name` runs and everything `extra` commands run, to a bounded depth: through package managers and `run-s`, with the `pre<script>` hook npm and pnpm run before each. */
+/** The scripts `name` runs and everything `extra` commands run: through package managers and `run-s`, with the `pre<script>` hook npm and pnpm run before each. */
 function reach(
   scripts: Scripts,
   name: string,
   extra: readonly string[] = [],
 ): Reached {
   const reached: Reached = { local: new Set(), elsewhere: new Set() };
-  const queue: { text: string; depth: number }[] = [];
-  const enter = (script: string, depth: number): void => {
+  const queue: string[] = [];
+  const enter = (script: string): void => {
     const text = scripts.get(script);
-    if (text === undefined || depth > MAX_DEPTH || reached.local.has(script))
-      return;
+    if (text === undefined || reached.local.has(script)) return;
     reached.local.add(script);
-    enter(`pre${script}`, depth);
-    queue.push({ text, depth });
+    enter(`pre${script}`);
+    queue.push(text);
   };
-  enter(name, 0);
-  queue.push(...extra.map((text) => ({ text, depth: 0 })));
-  for (const { text, depth } of queue)
+  enter(name);
+  queue.push(...extra);
+  for (const text of queue)
     for (const step of stepsOf(text)) {
       if (step.kind !== "script") continue;
       for (const script of matchingScripts(step.names, scripts.keys()))
         if (step.targets.length) reached.elsewhere.add(script);
-        else enter(script, depth + 1);
+        else enter(script);
     }
   return reached;
 }

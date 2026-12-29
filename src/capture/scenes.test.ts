@@ -106,7 +106,7 @@ test("parseScenes refuses two scenes writing the same file", () => {
   );
 });
 
-test("selectScenes runs the setup scenes first, then the one asked for", () => {
+test("selectScenes keeps setup scenes and the one asked for", () => {
   const scenes = parseScenes([
     GUIDE,
     { id: "onboarding", route: "/", setup: true },
@@ -114,7 +114,7 @@ test("selectScenes runs the setup scenes first, then the one asked for", () => {
   ]);
   assert.deepEqual(
     selectScenes(scenes, undefined).map((scene) => scene.id),
-    ["onboarding", "dashboard-overview", "sales"],
+    ["dashboard-overview", "onboarding", "sales"],
   );
   assert.deepEqual(
     selectScenes(scenes, "sales").map((scene) => scene.id),

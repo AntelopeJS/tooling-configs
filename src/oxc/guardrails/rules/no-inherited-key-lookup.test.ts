@@ -354,5 +354,10 @@ function b(implementation: UnparsedRecord, key: string) {
       code: "function f(t: Record<string, string>, k: string, o: { a: string }) { const { a, ...rest } = t; let b: string; ({ a: b = t[k] } = o); return [a, b, rest[k]]; }",
       errors: [lookup, lookup],
     },
+    {
+      name: "parenthesized types, expressions and keys are still resolved",
+      code: "type Dict = (Record<string, string>); function f(t: Dict, k: string) { return (t)[(k as keyof typeof t)]; }",
+      errors: [lookup],
+    },
   ],
 });

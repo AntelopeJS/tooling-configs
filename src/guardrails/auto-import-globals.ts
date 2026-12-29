@@ -106,22 +106,24 @@ function importedNames(statement: ts.ImportDeclaration): string[] {
   ];
 }
 
-function declaredName(statement: ts.Statement): string | undefined {
+/** The names a top-level declaration binds. */
+export function declaredNames(statement: ts.Statement): string[] {
+  if (ts.isVariableStatement(statement))
+    return statement.declarationList.declarations.flatMap((declaration) =>
+      bindingNames(declaration.name),
+    );
   if (
-    !(
-      ts.isFunctionDeclaration(statement) ||
+    (ts.isFunctionDeclaration(statement) ||
       ts.isClassDeclaration(statement) ||
       ts.isInterfaceDeclaration(statement) ||
       ts.isTypeAliasDeclaration(statement) ||
       ts.isEnumDeclaration(statement) ||
-      ts.isModuleDeclaration(statement) ||
-      ts.isImportEqualsDeclaration(statement)
-    ) ||
-    statement.name === undefined ||
-    !ts.isIdentifier(statement.name)
+      ts.isModuleDeclaration(statement)) &&
+    statement.name !== undefined &&
+    ts.isIdentifier(statement.name)
   )
-    return undefined;
-  return statement.name.text;
+    return [statement.name.text];
+  return [];
 }
 
 /** The names a file binds at its top level, which an auto-import never shadows. */
@@ -129,12 +131,8 @@ function localNames(source: ts.SourceFile): Set<string> {
   return new Set(
     source.statements.flatMap((statement) => {
       if (ts.isImportDeclaration(statement)) return importedNames(statement);
-      if (ts.isVariableStatement(statement))
-        return statement.declarationList.declarations.flatMap((declaration) =>
-          bindingNames(declaration.name),
-        );
-      const name = declaredName(statement);
-      return name === undefined ? [] : [name];
+      if (ts.isImportEqualsDeclaration(statement)) return [statement.name.text];
+      return declaredNames(statement);
     }),
   );
 }

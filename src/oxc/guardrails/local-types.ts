@@ -46,14 +46,10 @@ export function referenceName(type: ESTree.TSTypeReference): string | null {
   return type.typeName.type === "Identifier" ? type.typeName.name : null;
 }
 
-/** Strips parentheses and non-null assertions, which change neither the value nor its prototype. */
+/** Strips non-null assertions, which change neither the value nor its prototype. */
 export function unwrapExpression(node: ESTree.Expression): ESTree.Expression {
   let current = node;
-  while (
-    current.type === "ParenthesizedExpression" ||
-    current.type === "TSNonNullExpression"
-  )
-    current = current.expression;
+  while (current.type === "TSNonNullExpression") current = current.expression;
   return current;
 }
 

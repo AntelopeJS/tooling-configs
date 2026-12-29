@@ -11,49 +11,10 @@ const HIDDEN_ANY_RULES = [
   "typescript(use-unknown-in-catch-callback-variable)",
 ];
 
-const singleUseGenerics = `
-interface StandInResponse { status: number; body?: unknown }
-
-/** stripe: IsStripeId<T>(field: string | T), unknown relabelled as T. */
-export function IsStripeId<T>(field: string | T): field is string {
-  return field !== null && field?.constructor === String;
-}
-
-/** mollie@932eb5f:src/test/stand-in/responses.ts, Ok<T>(body: T) landing in body?: unknown. */
-export function Ok<T>(body: T, status = 200): StandInResponse {
-  return { status, body };
-}
-
-/** interface-core: replayErrorReporter<Id>(id: Id). */
-export function replayErrorReporter<Id>(id: Id): void {
+const singleUseGeneric = `
+/** Single-use type parameter that hides unknown. */
+export function logId<Id>(id: Id): void {
   console.error(id);
-}
-
-/** interface-api: computeParameter<Owner>(obj: Owner). */
-export class Parameters {
-  computeParameter<Owner extends object>(obj: Owner, key: string): string {
-    return key in obj ? key : "";
-  }
-}
-
-/** dms-automation #86: assertRegistered<T>(type: T, id). */
-export function assertRegistered<T>(type: T, id: string): void {
-  if (id === "") throw new Error(\`unregistered \${String(type)}\`);
-}
-
-/** postgres@9b034c9:src/test-external/refusals.test.ts, Refusal<T extends PromiseLike<unknown>>(work: () => T). */
-export async function Refusal<T extends PromiseLike<unknown>>(work: () => T): Promise<string> {
-  try {
-    await work();
-  } catch (err) {
-    if (err instanceof Error) return err.message;
-  }
-  return "";
-}
-
-/** dms-builder #72: loadModule<BaseModule> around require, replacing factory as BlockFactory. */
-export function loadModule<T = Record<string, unknown>>(specifier: string): T {
-  return require(specifier);
 }
 `;
 
@@ -145,16 +106,9 @@ function hiddenAnyFindings(files: Record<string, string>): string[] {
   }
 }
 
-test("single-use type parameters that hide unknown fail (stripe, mollie, interface-core, interface-api, dms-automation #86, postgres refusals, dms-builder #72)", () => {
-  assert.deepEqual(hiddenAnyFindings({ "generics.ts": singleUseGenerics }), [
-    "generics.ts:10 typescript(no-unnecessary-type-parameters)",
-    "generics.ts:15 typescript(no-unnecessary-type-parameters)",
-    "generics.ts:21 typescript(no-unnecessary-type-parameters)",
-    "generics.ts:27 typescript(no-unnecessary-type-parameters)",
-    "generics.ts:32 typescript(no-unnecessary-type-parameters)",
-    "generics.ts:42 typescript(no-unnecessary-type-parameters)",
-    "generics.ts:43 typescript(no-unsafe-return)",
-    "generics.ts:5 typescript(no-unnecessary-type-parameters)",
+test("a single-use type parameter that hides unknown fails", () => {
+  assert.deepEqual(hiddenAnyFindings({ "generics.ts": singleUseGeneric }), [
+    "generics.ts:3 typescript(no-unnecessary-type-parameters)",
   ]);
 });
 

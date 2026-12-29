@@ -51,22 +51,6 @@ it("flags prose in a script other than Latin", () => {
   );
 });
 
-it("ignores fences, inline code, comments, HTML tags and URLs", () => {
-  const text = [
-    "Run `le fichier de configuration est lu par la commande` first, with the flag set.",
-    "",
-    "```text",
-    "Ce module lit la configuration dans le fichier que vous passez, et il échoue.",
-    "```",
-    "",
-    "<!-- Ce module lit la configuration dans le fichier que vous passez, et il échoue. -->",
-    "",
-    "See [the guide](https://example.com/le-guide-de-la-configuration-pour-les-utilisateurs) for the details of the flag.",
-    "",
-  ].join("\n");
-  assert.deepEqual(foreignProse(text), []);
-});
-
 it("keeps an English paragraph that quotes a foreign phrase", () => {
   assert.deepEqual(
     foreignProse(

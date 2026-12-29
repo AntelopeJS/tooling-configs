@@ -135,11 +135,7 @@ function keyList(
   depth = 0,
 ): KeyList | null {
   if (depth > 8) return null;
-  if (
-    node.type === "TSAsExpression" ||
-    node.type === "TSSatisfiesExpression" ||
-    node.type === "ParenthesizedExpression"
-  )
+  if (node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression")
     return keyList(node.expression, source, depth + 1);
   if (node.type === "Identifier") {
     const init = constInitializer(node, source);

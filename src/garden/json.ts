@@ -21,7 +21,7 @@ export function isNumber(value: JsonValue): value is number {
   return Number.isFinite(value);
 }
 
-export function isObject(value: JsonValue): value is JsonObject {
+export function isObject(value: JsonValue | undefined): value is JsonObject {
   return Object(value) === value && !Array.isArray(value);
 }
 

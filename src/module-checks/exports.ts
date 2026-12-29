@@ -4,18 +4,7 @@ import { join, relative } from "node:path";
 
 import { parseManifest, type ExportTarget } from "../guardrails/package.ts";
 import { runCommand } from "../guardrails/run-command.ts";
-import { isText } from "../oxc/guardrails/self-package.ts";
-
-/** Whether `text` is `pattern`, whose every `*` stands for the same non-empty text, as Node fills an `exports` map. */
-function matchesPattern(text: string, pattern: string): boolean {
-  if (!pattern.includes("*")) return text === pattern;
-  const [first = "", ...rest] = pattern
-    .split("*")
-    .map((part) => part.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`));
-  return new RegExp(`^${first}(.+)${rest.join(String.raw`\1`)}$`, "su").test(
-    text,
-  );
-}
+import { isText, matchesPattern } from "../oxc/guardrails/self-package.ts";
 
 /** Every file a conditional export names, under any condition. */
 function filesOf(target: ExportTarget): string[] {

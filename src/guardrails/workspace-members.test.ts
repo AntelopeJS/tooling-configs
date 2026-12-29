@@ -110,7 +110,7 @@ test("a merge key whose source is an alias to a list of maps still gives the cat
   assert.deepEqual(align(root).paths, ["member/package.json"]);
 });
 
-test("a catalog that merges itself leaves the aligner to pnpm's own error, where an aligner that follows aliases without a visited set overflows the stack", (t) => {
+test("non-string catalog entries are skipped while valid string entries still align", (t) => {
   const root = bunWorkspace(
     t,
     { workspaces: ["member"] },
@@ -119,9 +119,12 @@ test("a catalog that merges itself leaves the aligner to pnpm's own error, where
   put(
     root,
     "pnpm-workspace.yaml",
-    `packages:\n  - member\ncatalog: &a\n  <<: *a\n  "${PACK}": ^0.5.3\n`,
+    `packages:\n  - member\ncatalog:\n  "${PACK}": ^0.5.3\n  ignored-num: 42\n  ignored-null: null\n  ignored-bool: true\n`,
   );
-  assert.deepEqual(align(root).paths, ["member/package.json"]);
+  assert.deepEqual(align(root), {
+    paths: ["member/package.json"],
+    failures: [],
+  });
 });
 
 /** A pnpm workspace whose member `a` lints with `oxlint` and holds `config` as `name`. */

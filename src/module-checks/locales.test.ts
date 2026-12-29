@@ -9,7 +9,7 @@ import {
   put,
   testRepo,
 } from "../guardrails/helpers/test-repo.ts";
-import type { JsonObject } from "../oxc/guardrails/self-package.ts";
+import type { JsonObject } from "../garden/json.ts";
 
 const LOCALES = "frontend-vue/i18n/locales";
 const ENGLISH = `${LOCALES}/mail-en-GB.json`;
@@ -103,6 +103,21 @@ for (const [name, files] of [
     {
       "src/events.ts": 'export const SENT = "mail.sent";\n',
       "src/test/page.ts": 'export const other = "$mail.nope";\n',
+    },
+  ],
+  [
+    "a locale group with a toString key",
+    {
+      [ENGLISH]: catalog({
+        title: "Mail",
+        list: { count: "one | {count}" },
+        nested: { toString: "Show" },
+      }),
+      [FRENCH]: catalog({
+        title: "Courrier",
+        list: { count: "un | {count}" },
+        nested: { toString: "Afficher" },
+      }),
     },
   ],
 ] as const)

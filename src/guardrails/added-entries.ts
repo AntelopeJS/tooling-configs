@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { matchesGlob } from "node:path";
 import ts from "../typescript6.ts";
 
+import { declaredNames } from "./auto-import-globals.ts";
+
 /** A published entry's output file, relative to its revision's output root, and the package subpath it publishes. */
 export interface PublishedEntry {
   path: string;
@@ -78,34 +80,6 @@ function exportedLocalNames(source: ts.SourceFile): Set<string> {
       names.add(statement.expression.text);
   }
   return names;
-}
-
-/** The names a declaration binds: its own, or each one its destructuring pattern holds. */
-function boundNames(name: ts.BindingName): string[] {
-  return ts.isIdentifier(name)
-    ? [name.text]
-    : name.elements.flatMap((element) =>
-        ts.isBindingElement(element) ? boundNames(element.name) : [],
-      );
-}
-
-function declaredNames(statement: ts.Statement): string[] {
-  if (ts.isVariableStatement(statement))
-    return statement.declarationList.declarations.flatMap((declaration) =>
-      boundNames(declaration.name),
-    );
-  if (
-    (ts.isFunctionDeclaration(statement) ||
-      ts.isClassDeclaration(statement) ||
-      ts.isInterfaceDeclaration(statement) ||
-      ts.isTypeAliasDeclaration(statement) ||
-      ts.isEnumDeclaration(statement) ||
-      ts.isModuleDeclaration(statement)) &&
-    statement.name !== undefined &&
-    ts.isIdentifier(statement.name)
-  )
-    return [statement.name.text];
-  return [];
 }
 
 /** The names a module's import declarations bind. */

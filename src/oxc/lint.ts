@@ -234,20 +234,14 @@ function guardrailsPreset(typeAware: boolean) {
         specifier: "@antelopejs/tooling-configs/oxc/guardrails",
       },
     ],
-    rules: {
-      "antelopejs/no-unrun-query": typeAware
-        ? ruleSeverity("antelopejs/no-unrun-query")
-        : "off",
-      "antelopejs/no-unsafe-object-assign": typeAware
-        ? ruleSeverity("antelopejs/no-unsafe-object-assign")
-        : "off",
-      "antelopejs/require-tsconfig-include": typeAware
-        ? ruleSeverity("antelopejs/require-tsconfig-include")
-        : "off",
-      "antelopejs/require-tsconfig-types": typeAware
-        ? ruleSeverity("antelopejs/require-tsconfig-types")
-        : "off",
-    },
+    rules: typeAware
+      ? atRolloutSeverity(
+          "antelopejs/no-unrun-query",
+          "antelopejs/no-unsafe-object-assign",
+          "antelopejs/require-tsconfig-include",
+          "antelopejs/require-tsconfig-types",
+        )
+      : {},
     overrides: [
       {
         files: PRESET_CONFIGS.map(({ path }) => `./${path}`),
