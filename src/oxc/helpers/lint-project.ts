@@ -16,9 +16,29 @@ const guardrailsPlugin = fileURLToPath(
 const oxlint = fileURLToPath(
   new URL("../bin/oxlint", import.meta.resolve("oxlint")),
 );
-const nodeTypes = fileURLToPath(
+/** Root directory holding `@types/node`, for temporary test tsconfigs. */
+export const nodeTypes = fileURLToPath(
   new URL("..", import.meta.resolve("@types/node/package.json")),
 );
+
+/** One diagnostic reported by `oxlint -f json`. */
+export interface Diagnostic {
+  code: string;
+  message: string;
+  filename: string;
+  labels: { span: { line: number } }[];
+}
+
+/** Formats non-config oxlint diagnostics as sorted `filename:line code` entries. */
+export function findings(diagnostics: Diagnostic[]): string[] {
+  return diagnostics
+    .filter(({ filename }) => filename !== "oxlint.config.ts")
+    .map(
+      ({ code, filename, labels }) =>
+        `${filename}:${labels[0]?.span.line} ${code}`,
+    )
+    .toSorted();
+}
 
 /** Type information for the temporary project: strict, with Node's types. */
 const typeAwareTsconfig = JSON.stringify({
@@ -63,12 +83,10 @@ export default { extends: [preset]${typeAware ? ", options: { typeAware: true }"
     root,
     write,
     remove: () => rmSync(root, { recursive: true, force: true }),
-    run(directory = root, extraEnv: Record<string, string> = {}) {
-      const env = { ...process.env, ...extraEnv };
-      env.OXLINT_TSGOLINT_PATH = TSGOLINT;
+    run() {
       const result = spawnSync(process.execPath, [oxlint, "-f", "json"], {
-        cwd: directory,
-        env,
+        cwd: root,
+        env: { ...process.env, OXLINT_TSGOLINT_PATH: TSGOLINT },
         encoding: "utf8",
       });
       if (result.error !== undefined) throw result.error;

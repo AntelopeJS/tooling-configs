@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { lintProject } from "./helpers/lint-project.ts";
-
-const typeRoot = fileURLToPath(
-  new URL("..", import.meta.resolve("@types/node/package.json")),
-);
+import {
+  type Diagnostic,
+  findings,
+  lintProject,
+  nodeTypes as typeRoot,
+} from "./helpers/lint-project.ts";
 
 const OPTIONS = { strict: true, target: "es2022", module: "nodenext" };
 
@@ -15,23 +15,6 @@ const NODE_CALLS = `export function cwd(): string {
   return process.cwd();
 }
 `;
-
-interface Diagnostic {
-  code: string;
-  message: string;
-  filename: string;
-  labels: { span: { line: number } }[];
-}
-
-function findings(diagnostics: Diagnostic[]): string[] {
-  return diagnostics
-    .filter(({ filename }) => filename !== "oxlint.config.ts")
-    .map(
-      ({ code, filename, labels }) =>
-        `${filename}:${labels[0]?.span.line} ${code}`,
-    )
-    .sort();
-}
 
 interface Tsconfig {
   extends?: string;

@@ -1,7 +1,7 @@
 import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
-import { callName, testCallback } from "../shared.ts";
+import { callName, memberName, testCallback } from "../shared.ts";
 
 const PROPERTY_RUNNERS = new Set(["fc.assert", "fc.check"]);
 const NON_MOCHA_RUNNERS = new Set(["vitest", "node:test", "bun:test"]);
@@ -42,9 +42,7 @@ function isThisTimeout(node: ESTree.CallExpression): boolean {
   return (
     node.callee.type === "MemberExpression" &&
     node.callee.object.type === "ThisExpression" &&
-    !node.callee.computed &&
-    node.callee.property.type === "Identifier" &&
-    node.callee.property.name === "timeout"
+    memberName(node.callee) === "timeout"
   );
 }
 

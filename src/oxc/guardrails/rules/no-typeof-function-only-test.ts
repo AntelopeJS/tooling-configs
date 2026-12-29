@@ -1,12 +1,7 @@
 import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
-import {
-  callName,
-  isAssertion,
-  matcherChain,
-  testCallback,
-} from "../shared.ts";
+import { callName, matcherChain, testAssertionVisitors } from "../shared.ts";
 
 const functionMatchers = new Set(["toBeTypeOf", "to.be.a", "to.be.an"]);
 const typeofMatchers = new Set(["toBe", "to.equal"]);
@@ -52,13 +47,6 @@ function isFunctionCheck(node: ESTree.CallExpression): boolean {
   );
 }
 
-/** A test frame owns its callback and the assertions encountered within that callback. */
-interface TestFrame {
-  node: ESTree.CallExpression;
-  callback: ESTree.ArrowFunctionExpression | ESTree.Function;
-  assertions: boolean[];
-}
-
 /** Function existence alone is already a type-checker guarantee, not a behavioral test. */
 export const noTypeofFunctionOnlyTestRule = defineRule({
   meta: {
@@ -72,43 +60,18 @@ export const noTypeofFunctionOnlyTestRule = defineRule({
     },
   },
   createOnce(context) {
-    const frames: TestFrame[] = [];
-    function recordAssertion(
-      node: ESTree.CallExpression | ESTree.MemberExpression,
-    ) {
-      const frame = frames.at(-1);
-      if (
-        frame === undefined ||
-        node.start < frame.callback.start ||
-        node.end > frame.callback.end ||
-        !isAssertion(node)
-      )
-        return;
-      frame.assertions.push(
-        node.type === "CallExpression" && isFunctionCheck(node),
-      );
-    }
-    return {
-      before() {
-        frames.length = 0;
+    return testAssertionVisitors(
+      (): boolean[] => [],
+      (assertions, node) => {
+        assertions.push(
+          node.type === "CallExpression" && isFunctionCheck(node),
+        );
       },
-      CallExpression(node) {
-        const callback = testCallback(node);
-        if (callback !== undefined) {
-          frames.push({ node, callback, assertions: [] });
-        } else {
-          recordAssertion(node);
-        }
-      },
-      MemberExpression: recordAssertion,
-      "CallExpression:exit"(node) {
-        const frame = frames.at(-1);
-        if (frame?.node !== node) return;
-        frames.pop();
-        if (frame.assertions.length > 0 && frame.assertions.every(Boolean)) {
+      (node, assertions) => {
+        if (assertions.length > 0 && assertions.every(Boolean)) {
           context.report({ node, messageId: "functionOnly" });
         }
       },
-    };
+    );
   },
 });

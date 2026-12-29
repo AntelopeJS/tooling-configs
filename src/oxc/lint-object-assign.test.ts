@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import ts from "typescript";
 
-import { lintProject } from "./helpers/lint-project.ts";
+import {
+  findings as reportFindings,
+  lintProject,
+} from "./helpers/lint-project.ts";
 
 const RULE = "antelopejs(no-unsafe-object-assign)";
 
@@ -180,16 +183,9 @@ function findings(files: Record<string, string>): string[] {
   try {
     for (const [path, source] of Object.entries(files))
       project.write(path, source);
-    const result = project.run();
-    return result.diagnostics
-      .filter((diagnostic: { code: string }) => diagnostic.code === RULE)
-      .map(
-        (diagnostic: {
-          filename: string;
-          labels: { span: { line: number } }[];
-        }) => `${diagnostic.filename}:${diagnostic.labels[0]?.span.line}`,
-      )
-      .toSorted();
+    return reportFindings(project.run().diagnostics)
+      .filter((line) => line.endsWith(` ${RULE}`))
+      .map((line) => line.slice(0, -(RULE.length + 1)));
   } finally {
     project.remove();
   }

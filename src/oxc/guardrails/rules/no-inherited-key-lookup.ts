@@ -6,17 +6,12 @@ import {
   collectLocalTypes,
   enclosingFunction,
   parameterPredicate,
-  predicateName,
   referenceName,
   resolveVariable,
   unwrapExpression,
   type LocalTypes,
 } from "../local-types.ts";
-import {
-  isKnownKey,
-  isNeverInherited,
-  isStaticKey,
-} from "../key-provenance.ts";
+import { isKnownKey, isNeverInherited } from "../key-provenance.ts";
 import { isNullPrototype, isNullPrototypeTable } from "../null-prototype.ts";
 import {
   isModuleLiteralTable,
@@ -366,7 +361,7 @@ function isPredicateKey(node: ESTree.BinaryExpression): boolean {
   return (
     predicate !== null &&
     node.left.type === "Identifier" &&
-    predicateName(predicate) === node.left.name
+    predicate.name === node.left.name
   );
 }
 
@@ -499,7 +494,6 @@ export const noInheritedKeyLookupRule = defineRule({
         if (
           environment === null ||
           node.operator !== "in" ||
-          isStaticKey(node.left) ||
           isPredicateKey(node) ||
           isKnownKey(
             node.left,

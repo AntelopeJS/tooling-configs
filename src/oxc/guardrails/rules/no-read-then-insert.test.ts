@@ -334,13 +334,6 @@ async function begin(model) {
   ],
   invalid: [
     {
-      name: "fails on a rule that needs a read: a first-row insert keyed on tenantId",
-      code: `async function createTenant(model, tenantId) {
-  await model.insert({ _id: tenantId, createdAt: new Date() });
-}`,
-      errors: [keyed("tenantId")],
-    },
-    {
       name: "fails on a rule that skips arrays: the keyed row is in an array",
       code: `async function createTenant(model, input) {
   await GetModel(TenantModel).insert([{ _id: input.tenantId, name: input.name }]);

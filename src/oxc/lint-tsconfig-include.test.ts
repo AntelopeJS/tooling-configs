@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { lintProject } from "./helpers/lint-project.ts";
-
-const nodeTypes = fileURLToPath(
-  new URL("..", import.meta.resolve("@types/node/package.json")),
-);
+import { findings, lintProject, nodeTypes } from "./helpers/lint-project.ts";
 
 const OPTIONS = {
   strict: true,
@@ -39,23 +34,6 @@ const NODE_SCRIPT = `export function home() {
 /** A real \`any\` that every program reports. */
 const REAL_ANY = `export const parsed: string = JSON.parse('"x"');
 `;
-
-interface Diagnostic {
-  code: string;
-  filename: string;
-  labels: { span: { line: number } }[];
-}
-
-/** The findings in the files a test writes. The helper's `oxlint.config.ts` imports the preset's source, not the synced template, which `lint-synced-skills.test.ts` lints. */
-function findings(diagnostics: Diagnostic[]): string[] {
-  return diagnostics
-    .filter(({ filename }) => filename !== "oxlint.config.ts")
-    .map(
-      ({ code, filename, labels }) =>
-        `${filename}:${labels[0]?.span.line} ${code}`,
-    )
-    .sort();
-}
 
 function packageWithTests() {
   const project = lintProject(true);

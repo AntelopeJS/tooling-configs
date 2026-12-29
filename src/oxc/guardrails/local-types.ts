@@ -7,7 +7,17 @@ export interface LocalTypes {
   interfaces: Map<string, ESTree.TSInterfaceDeclaration[]>;
 }
 
-type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
+/** A function declaration, expression, or arrow function node. */
+export type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
+
+/** Whether `node` is a function declaration, expression, or arrow function. */
+export function isFunction(node: ESTree.Node): node is FunctionNode {
+  return (
+    node.type === "FunctionDeclaration" ||
+    node.type === "FunctionExpression" ||
+    node.type === "ArrowFunctionExpression"
+  );
+}
 
 /** Collects top-level and exported type declarations; local ones inside functions are not resolved. */
 export function collectLocalTypes(program: ESTree.Program): LocalTypes {
@@ -65,34 +75,20 @@ export function resolveVariable(
 export function enclosingFunction(node: ESTree.Node): FunctionNode | null {
   let current: ESTree.Node | null = node.parent;
   while (current !== null) {
-    if (
-      current.type === "ArrowFunctionExpression" ||
-      current.type === "FunctionDeclaration" ||
-      current.type === "FunctionExpression"
-    )
-      return current;
+    if (isFunction(current)) return current;
     current = current.parent;
   }
   return null;
 }
 
-/** The predicate a function's return type declares, when it names a parameter (`x is T`, `asserts x is T`). */
+/** The predicate a function's return type declares, with the parameter name it narrows (`x is T`, `asserts x is T`). */
 export function parameterPredicate(
   fn: FunctionNode,
-): ESTree.TSTypePredicate | null {
+): { node: ESTree.TSTypePredicate; name: string } | null {
   const predicate = fn.returnType?.typeAnnotation;
   return predicate?.type === "TSTypePredicate" &&
     predicate.parameterName.type === "Identifier"
-    ? predicate
-    : null;
-}
-
-/** The parameter name a predicate narrows, or null for `this` predicates. */
-export function predicateName(
-  predicate: ESTree.TSTypePredicate,
-): string | null {
-  return predicate.parameterName.type === "Identifier"
-    ? predicate.parameterName.name
+    ? { node: predicate, name: predicate.parameterName.name }
     : null;
 }
 

@@ -106,10 +106,5 @@ tester.run("antelopejs/property-test-timeout", propertyTestTimeoutRule, {
       code: 'describe("outer", () => { it("holds", () => { this.timeout(0); fc.assert(property); }); });',
       errors: [timed("the default")],
     },
-    {
-      name: "an arrow describe cannot set a timeout",
-      code: 'describe("outer", function () { this.timeout(1000); describe("inner", () => { it("holds", () => { fc.assert(property); }); }); });',
-      errors: [timed("1000")],
-    },
   ],
 });

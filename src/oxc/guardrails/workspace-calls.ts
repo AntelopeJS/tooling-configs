@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { minimatch } from "minimatch";
 import ts from "../../typescript6.ts";
 
@@ -8,7 +8,7 @@ import { passesFresh } from "./fresh-arguments.ts";
 import { isCaught } from "./imported-catch.ts";
 import { INSERT_METHOD } from "./insert-arguments.ts";
 import { TEST_FILE_GLOBS } from "./shared.ts";
-import { programConfig, project } from "./tsconfig-program.ts";
+import { normalize, programConfig, project } from "./tsconfig-program.ts";
 
 /** An insert a function of another file makes with no tolerant catch around it, into `receiver`: under its parameter at `parameter` when one roots it, `suffix` being the rest of the receiver, such as `.table` in `model.table.insert(row)`. */
 export interface RemoteInsert {
@@ -23,10 +23,6 @@ const WORKSPACE_MARKERS = ["pnpm-workspace.yaml", ".git"];
 
 const parsed = new Map<string, ts.SourceFile>();
 const workspaces = new Map<string, readonly string[]>();
-
-function normalize(file: string): string {
-  return resolve(file).replaceAll("\\", "/");
-}
 
 function parse(path: string, text: string): ts.SourceFile {
   const known = parsed.get(path);
@@ -44,12 +40,10 @@ function readText(path: string): string | undefined {
   }
 }
 
-function isExported(node: ts.Node): boolean {
+function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
   return (
     ts.canHaveModifiers(node) &&
-    (ts.getModifiers(node) ?? []).some(
-      (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-    )
+    (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === kind)
   );
 }
 
@@ -60,7 +54,8 @@ function declaredFunction(
   exported: boolean,
 ): ts.FunctionLikeDeclaration | undefined {
   for (const statement of file.statements) {
-    if (exported && !isExported(statement)) continue;
+    if (exported && !hasModifier(statement, ts.SyntaxKind.ExportKeyword))
+      continue;
     if (ts.isFunctionDeclaration(statement) && statement.name?.text === name)
       return statement.body ? statement : undefined;
     if (!ts.isVariableStatement(statement)) continue;
@@ -326,15 +321,6 @@ function callsOf(
   return handed ? null : calls;
 }
 
-function isDefaultExport(node: ts.Node): boolean {
-  return (
-    ts.canHaveModifiers(node) &&
-    (ts.getModifiers(node) ?? []).some(
-      (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
-    )
-  );
-}
-
 /** Adds to `names` the names an import or an export of one of them binds, as `make` in `import { createJob as make }`, and tells whether `source` exports one as its default, which an importer may bind to any name. */
 function addAliases(source: ts.SourceFile, names: Set<string>): boolean {
   let exportsDefault = false;
@@ -349,7 +335,7 @@ function addAliases(source: ts.SourceFile, names: Set<string>): boolean {
       (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
       node.name !== undefined &&
       names.has(node.name.text) &&
-      isDefaultExport(node)
+      hasModifier(node, ts.SyntaxKind.DefaultKeyword)
     )
       exportsDefault = true;
     ts.forEachChild(node, visit);

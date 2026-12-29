@@ -7,9 +7,7 @@ const tester = new RuleTester({
   languageOptions: { parserOptions: { lang: "ts" } },
 });
 
-const keyed = (key: string) => ({
-  message: `Insert keyed on _id: ${key} races any concurrent writer of the same key: catch the duplicate and read the row back, or upsert with { conflict: "update" }.`,
-});
+const keyed = (key: string) => ({ messageId: "keyedInsert", data: { key } });
 
 tester.run(
   "antelopejs/no-read-then-insert callers of a keyed insert",

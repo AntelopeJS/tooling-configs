@@ -3,8 +3,12 @@ import ts from "../../typescript6.ts";
 
 import { isFresh } from "./fresh-arguments.ts";
 import { keyMember } from "./insert-arguments.ts";
-import { isWrapper, typeQuestion, type TypedFile } from "./type-checker.ts";
-import { lintedSource } from "./vue-script.ts";
+import {
+  askLinted,
+  isWrapper,
+  typeQuestion,
+  type TypedFile,
+} from "./type-checker.ts";
 import { isTestFile, workspaceRoot } from "./workspace-calls.ts";
 
 /** A property as its declarations name it, whichever symbol an access resolves to: a union, an instantiated generic or a mapped type gives each access a symbol of its own over the same declarations. */
@@ -244,14 +248,8 @@ export function isStoredFresh(
   key: ESTree.Expression,
 ): boolean {
   const member = keyMember(source, key);
-  const linted =
-    member === null ? undefined : lintedSource(filename, source.text);
-  const [start, end] = member?.range ?? [0, 0];
   return (
-    linted !== undefined &&
-    storesFresh(filename, linted.text, [
-      start + linted.offset,
-      end + linted.offset,
-    ]) === true
+    member !== null &&
+    askLinted(storesFresh, filename, source.text, member.range) === true
   );
 }

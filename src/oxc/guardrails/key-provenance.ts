@@ -35,7 +35,7 @@ const ITERATING_METHODS = new Set([
 const ACCUMULATING_METHODS = new Set(["reduce", "reduceRight"]);
 
 /** A literal, a template without substitutions, or a `typeof` result: never an `Object.prototype` key. */
-export function isStaticKey(key: ESTree.Node): boolean {
+function isStaticKey(key: ESTree.Node): boolean {
   if (key.type === "Literal") return true;
   if (key.type === "UnaryExpression") return key.operator === "typeof";
   return key.type === "TemplateLiteral" && key.expressions.length === 0;

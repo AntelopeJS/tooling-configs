@@ -2,7 +2,7 @@ import { relative, resolve } from "node:path";
 
 import { defineRule } from "@oxlint/plugins";
 
-import type { ESTree, SourceCode, Scope } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
 import { resolveVariable } from "../local-types.ts";
 import { memberName } from "../shared.ts";
 import { calleeName, type PathContext, staticPaths } from "../static-path.ts";
@@ -35,37 +35,31 @@ function isFsRequire(node: ESTree.Expression): boolean {
 function isFsNamespace(source: SourceCode, node: ESTree.Expression): boolean {
   if (isFsRequire(node)) return true;
   if (node.type !== "Identifier") return false;
-  let scope: Scope | null = source.getScope(node);
-  while (scope !== null) {
-    const binding = scope.set.get(node.name);
-    if (binding !== undefined) {
-      return binding.defs.some((definition) => {
-        if (definition.node.type === "TSImportEqualsDeclaration") {
-          const reference = definition.node.moduleReference;
-          return (
-            reference.type === "TSExternalModuleReference" &&
-            fsModules.has(reference.expression.value)
-          );
-        }
-        if (definition.type === "ImportBinding") {
-          return (
-            (definition.node.type !== "ImportSpecifier" ||
-              (definition.node.imported.type === "Identifier" &&
-                definition.node.imported.name === "default")) &&
-            definition.parent?.type === "ImportDeclaration" &&
-            fsModules.has(definition.parent.source.value)
-          );
-        }
+  return (
+    resolveVariable(source, node)?.defs.some((definition) => {
+      if (definition.node.type === "TSImportEqualsDeclaration") {
+        const reference = definition.node.moduleReference;
         return (
-          definition.node.type === "VariableDeclarator" &&
-          definition.node.init !== null &&
-          isFsRequire(definition.node.init)
+          reference.type === "TSExternalModuleReference" &&
+          fsModules.has(reference.expression.value)
         );
-      });
-    }
-    scope = scope.upper;
-  }
-  return false;
+      }
+      if (definition.type === "ImportBinding") {
+        return (
+          (definition.node.type !== "ImportSpecifier" ||
+            (definition.node.imported.type === "Identifier" &&
+              definition.node.imported.name === "default")) &&
+          definition.parent?.type === "ImportDeclaration" &&
+          fsModules.has(definition.parent.source.value)
+        );
+      }
+      return (
+        definition.node.type === "VariableDeclarator" &&
+        definition.node.init !== null &&
+        isFsRequire(definition.node.init)
+      );
+    }) ?? false
+  );
 }
 
 const HELPER = /(?:^|\/)(?:fixtures|helpers|locales)\//u;

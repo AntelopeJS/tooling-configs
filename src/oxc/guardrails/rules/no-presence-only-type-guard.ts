@@ -4,16 +4,14 @@ import type { Context, ESTree } from "@oxlint/plugins";
 import {
   collectLocalTypes,
   parameterPredicate,
-  predicateName,
   referenceName,
   unwrapExpression,
+  type FunctionNode,
   type LocalTypes,
 } from "../local-types.ts";
 import { isHasOwnPropertyCall } from "../key-provenance.ts";
 import { callName, memberName } from "../shared.ts";
 import { argumentParameters } from "../../anti-slop/shared/function-parameters.ts";
-
-type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
 
 /** Declared members by name; `null` for a method, whose value must be checked too. */
 type Members = Map<string, ESTree.TSType | null>;
@@ -166,16 +164,14 @@ function isWide(type: ESTree.TSType | undefined): boolean {
 
 function frameFor(fn: FunctionNode): Frame | null {
   const predicate = parameterPredicate(fn);
-  const name = predicate === null ? null : predicateName(predicate);
-  const narrowed = predicate?.typeAnnotation?.typeAnnotation;
-  if (predicate === null || name === null || narrowed === undefined)
-    return null;
+  const narrowed = predicate?.node.typeAnnotation?.typeAnnotation;
+  if (predicate === null || narrowed === undefined) return null;
   return {
-    name,
-    predicate,
+    name: predicate.name,
+    predicate: predicate.node,
     narrowed,
-    parameter: parameterType(fn, name),
-    aliases: new Set([name]),
+    parameter: parameterType(fn, predicate.name),
+    aliases: new Set([predicate.name]),
     reads: [],
     dynamicReads: [],
     presence: [],
@@ -187,7 +183,8 @@ function guardDeclarations(
 ): Map<string, ESTree.TSType> {
   const guards = new Map<string, ESTree.TSType>();
   const record = (name: string, fn: FunctionNode) => {
-    const narrowed = parameterPredicate(fn)?.typeAnnotation?.typeAnnotation;
+    const narrowed =
+      parameterPredicate(fn)?.node.typeAnnotation?.typeAnnotation;
     if (narrowed !== undefined) guards.set(name, narrowed);
   };
   for (const statement of program.body) {

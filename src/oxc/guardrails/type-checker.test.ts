@@ -62,17 +62,11 @@ test("a file that the programs of tsconfigs in different directories, each decla
 });
 
 test("a component whose script switches between lang tsx and lang ts in one process, with the same script view, is typed as JSX, then as TypeScript, then as JSX again (fails if the parse cache keeps one kind per path and throws when it changes, or a cached program is reused for the same text in another kind)", () => {
-  const root = mkdtempSync(join(tmpdir(), "antelope-typed-file-"));
+  const repo = packagesOf({
+    app: { module: "esnext", files: { "X.vue": COMPONENTS.tsx } },
+  });
   try {
-    mkdirSync(join(root, "app"));
-    writeFileSync(
-      join(root, "tsconfig.json"),
-      JSON.stringify({
-        compilerOptions: { strict: true, jsx: "preserve", types: [] },
-        include: ["app/**/*.vue"],
-      }),
-    );
-    const component = join(root, "app/X.vue");
+    const component = repo.path("app/X.vue");
     const variants = [COMPONENTS.tsx, COMPONENTS.ts, COMPONENTS.tsx].map(
       (text) => {
         writeFileSync(component, text);
@@ -85,7 +79,7 @@ test("a component whose script switches between lang tsx and lang ts in one proc
       ts.LanguageVariant.JSX,
     ]);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    repo.remove();
   }
 });
 
