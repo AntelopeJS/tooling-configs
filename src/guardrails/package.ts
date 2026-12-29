@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import packManifest from "../../package.json" with { type: "json" };
 import { admits } from "../garden/semver.ts";
+import { ciProfile } from "./ci-profile.ts";
 
 /** A `package.json` `exports` value: a path, `null` to hide a subpath, a list of fallbacks, or a map of subpaths or conditions. */
 export type ExportTarget =
@@ -77,6 +78,14 @@ export function parseManifest(text: string): Manifest {
   if (manifest === null || Array.isArray(manifest))
     throw new Error("package.json must contain an object.");
   return manifest;
+}
+
+/** The integration branch of the CI profile of the package at `root`, or undefined when it has none. */
+export function integrationBranchOf(root: string): string | undefined {
+  const path = join(root, "package.json");
+  if (!existsSync(path)) return undefined;
+  return ciProfile(parseManifest(readFileSync(path, "utf8")).name)
+    .integrationBranch;
 }
 
 export function packageManager(manifest: Manifest): PackageManager {

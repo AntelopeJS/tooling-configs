@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
+import { delimiter } from "node:path";
 import test from "node:test";
 
 import { parseJson } from "../garden/json.ts";
-import { parseRequiredContexts } from "../guardrails/ci-gate-ruleset.ts";
+import {
+  parseRequiredContexts,
+  readRequiredContexts,
+} from "../guardrails/ci-gate-ruleset.ts";
 import { fixture } from "../guardrails/helpers/ci-text.ts";
+import { writeTool } from "../guardrails/helpers/shell.ts";
 import { commit, put, testRepo } from "../guardrails/helpers/test-repo.ts";
+import { tempDir } from "../helpers/temp-dir.ts";
 import { lostCheckVerdict, reportLines } from "./consumers.ts";
 
 /** What `GET /repos/{owner}/{repo}/rules/branches/main` answers for a repo whose ruleset requires `contexts`, beside a rule of another type. */
@@ -83,4 +89,37 @@ test("a ruleset that cannot be read fails the consumer, which a release that pas
     reportLines(verdict === undefined ? [] : [verdict]).join("\n"),
     /could not be read with gh/u,
   );
+});
+
+/** Puts a `gh` first on PATH for this test: the default branch is `main`, and each branch of `rules` answers its own. */
+function ghWithRules(t: test.TestContext, rules: Record<string, string>): void {
+  const directory = tempDir(t, "antelope-gh-");
+  writeTool(
+    directory,
+    "gh",
+    `const args = process.argv.slice(2);
+process.stdout.write(args[0] === "repo" ? "main\\n" : ${JSON.stringify(rules)}[args[1].split("/").at(-1)]);`,
+  );
+  const path = process.env.PATH ?? "";
+  process.env.PATH = `${directory}${delimiter}${path}`;
+  t.after(() => {
+    process.env.PATH = path;
+  });
+}
+
+test("the required checks of a repo with an integration branch are read there, and of any other on its default branch, which reading one branch for both would not", (t) => {
+  ghWithRules(t, {
+    main: ruleset("ci / checks"),
+    develop: ruleset("ci / checks", "feature-flag-line"),
+  });
+  const required = (name: string) => {
+    const root = testRepo(t);
+    put(root, "package.json", JSON.stringify({ name }));
+    return [...(readRequiredContexts(root) ?? [])];
+  };
+  assert.deepEqual(required("@antelopejs-private/cloud"), [
+    "ci / checks",
+    "feature-flag-line",
+  ]);
+  assert.deepEqual(required("@antelopejs/dms"), ["ci / checks"]);
 });

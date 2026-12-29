@@ -6,7 +6,7 @@ import { readRequiredContexts } from "../guardrails/ci-gate-ruleset.ts";
 import { CI_PATH } from "../guardrails/ci-workflow.ts";
 import { syncRepository } from "../guardrails/sync.ts";
 
-/** The checks the rulesets of the default branch of the repo checked out in `dir` require, or undefined when they cannot be read. */
+/** The checks required on the branch CI gates in the repo checked out in `dir`, or undefined when they cannot be read. */
 export type ReadRequired = (dir: string) => ReadonlySet<string> | undefined;
 
 function ciText(dir: string): string {
@@ -54,7 +54,7 @@ export function requiredContextProblems(
   const required = read(dir);
   if (required === undefined)
     return [
-      "The required checks of its default branch could not be read with gh. Sign in with a token that reads repository rules.",
+      "The required checks of its integration branch, or default branch without one, could not be read with gh. Sign in with a token that reads repository rules.",
     ];
   const after = syncedCi(dir);
   if ("problems" in after)

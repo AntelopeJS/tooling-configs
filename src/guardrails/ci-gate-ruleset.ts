@@ -9,6 +9,7 @@ import {
   str,
 } from "../garden/json.ts";
 import { gh } from "./gh.ts";
+import { integrationBranchOf } from "./package.ts";
 import { VERDICT_CONTEXT, VERDICT_JOB_ID } from "./ci-verdict.ts";
 import { CI_PATH } from "./ci-workflow.ts";
 
@@ -34,7 +35,7 @@ export function legacyVerdictAdvisories(
 ): string[] {
   return required.has(VERDICT_JOB_ID)
     ? [
-        `Ruleset: the default branch requires ${VERDICT_JOB_ID}, which ${CI_PATH} no longer reports: its ${VERDICT_JOB_ID} job calls ci-verdict.yml and reports ${VERDICT_CONTEXT}. Require ${VERDICT_CONTEXT} in place of ${VERDICT_JOB_ID} before merging, or no pull request merges.`,
+        `Ruleset: the gated branch requires ${VERDICT_JOB_ID}, which ${CI_PATH} no longer reports: its ${VERDICT_JOB_ID} job calls ci-verdict.yml and reports ${VERDICT_CONTEXT}. Require ${VERDICT_CONTEXT} in place of ${VERDICT_JOB_ID} before merging, or no pull request merges.`,
       ]
     : [];
 }
@@ -53,21 +54,24 @@ export function parseRequiredContexts(rules: JsonValue): Set<string> {
 }
 
 /**
- * The checks the default branch's rulesets require, read through `gh`, or undefined when `gh` is missing, signed out
- * or cannot read the repository.
+ * The checks required by the rulesets of the branch CI gates in the repository at `root`: the integration branch of its
+ * CI profile, else its default branch. Read through `gh`, or undefined when `gh` is missing, signed out or cannot read
+ * the repository.
  */
 export function readRequiredContexts(root: string): Set<string> | undefined {
-  const branch = gh(
-    [
-      "repo",
-      "view",
-      "--json",
-      "defaultBranchRef",
-      "--jq",
-      ".defaultBranchRef.name",
-    ],
-    root,
-  )?.trim();
+  const branch =
+    integrationBranchOf(root) ??
+    gh(
+      [
+        "repo",
+        "view",
+        "--json",
+        "defaultBranchRef",
+        "--jq",
+        ".defaultBranchRef.name",
+      ],
+      root,
+    )?.trim();
   if (!branch) return undefined;
   const rules = gh(
     [

@@ -3,7 +3,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   rmSync,
 } from "node:fs";
@@ -23,14 +22,13 @@ import {
   WARNING_DAYS,
   warningRules,
 } from "../oxc/rollout.ts";
-import { ciProfile } from "../guardrails/ci-profile.ts";
+import { integrationBranchOf } from "../guardrails/package.ts";
 import {
   type ReadRequired,
   requiredContextProblems,
 } from "./required-contexts.ts";
 import { ORG, PACKAGE } from "./discovery.ts";
-import { consumerEnv, install, parseManifest, RUN_ENV } from "./install.ts";
-import { optStr } from "../garden/json.ts";
+import { consumerEnv, install, RUN_ENV } from "./install.ts";
 
 /** The environment variable that sets how many consumers a run checks at once when `--concurrency` is not given. */
 export const CONCURRENCY_ENV = "ANTELOPEJS_CONSUMERS_CONCURRENCY";
@@ -322,13 +320,6 @@ async function checkout(
   if (cloned.status !== 0) return cloned;
   const branch = integrationBranchOf(dir);
   return branch === undefined ? cloned : clone(["--branch", branch]);
-}
-
-function integrationBranchOf(dir: string): string | undefined {
-  const path = join(dir, "package.json");
-  if (!existsSync(path)) return undefined;
-  const manifest = parseManifest(readFileSync(path, "utf8"));
-  return ciProfile(optStr(manifest, "name")).integrationBranch;
 }
 
 async function trackedFiles(
