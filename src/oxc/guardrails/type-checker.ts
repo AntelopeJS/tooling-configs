@@ -1,8 +1,7 @@
-import { resolve } from "node:path";
 import ts from "../../typescript6.ts";
 
-import { programConfig, project } from "./tsconfig-program.ts";
-import { isTsx, scriptView } from "./vue-script.ts";
+import { normalize, programConfig, project } from "./tsconfig-program.ts";
+import { isTsx, lintedSource, scriptView } from "./vue-script.ts";
 
 /** A linted file as the TypeScript program of its tsconfig types it. */
 export interface TypedFile {
@@ -35,10 +34,6 @@ function registryFor(settings: ts.CompilerOptions): ts.DocumentRegistry {
 /** `options` without `pathsBasePath`, the directory of the config that declares `paths`, which TypeScript adds to the key of a parse in {@link documents} though it changes no parse. The programs of configs that keep `paths` in different directories, as the tsconfig Nuxt generates for each site does, then share the files they all read. */
 function registrySettings(options: ts.CompilerOptions): ts.CompilerOptions {
   return { ...options, pathsBasePath: undefined };
-}
-
-function normalize(file: string): string {
-  return resolve(file).replaceAll("\\", "/");
 }
 
 function isVue(path: string): boolean {
@@ -265,6 +260,25 @@ export function typeQuestion<N extends ts.Node, A extends Plain>({
     const node = typed && nodeAt(typed.sourceFile, { range }, matches);
     return node && answer(typed, node);
   };
+}
+
+/** Answers `ask` for `range` in a linted file, shifting the range into a Vue component's script view when oxlint passes the script alone. */
+export function askLinted<A>(
+  ask: AskType<A>,
+  filename: string,
+  text: string,
+  [start, end]: readonly [number, number],
+): A | undefined {
+  const linted = lintedSource(filename, text);
+  return (
+    linted &&
+    ask(filename, linted.text, [start + linted.offset, end + linted.offset])
+  );
+}
+
+/** The members of a union type, or the type itself as a single-element list. */
+export function unionMembers(type: ts.Type): readonly ts.Type[] {
+  return type.isUnion() ? type.types : [type];
 }
 
 /** Whether `node` is the parentheses, `as`, `<T>`, `satisfies` or `!` around an expression, which change no value. */

@@ -2,7 +2,7 @@ import { relative } from "node:path";
 
 import { defineRule } from "@oxlint/plugins";
 
-import { automaticTypes, programConfig } from "../tsconfig-program.ts";
+import { programConfig, project } from "../tsconfig-program.ts";
 
 const TYPE_LINTED = /\.[cm]?[jt]sx?$/u;
 
@@ -25,7 +25,7 @@ export const requireTsconfigTypesRule = defineRule({
         if (!TYPE_LINTED.test(context.filename)) return;
         const config = programConfig(context.filename);
         if (config === undefined) return;
-        const packages = automaticTypes(config);
+        const packages = project(config)?.automaticTypes ?? [];
         if (packages.length === 0) return;
         context.report({
           node,

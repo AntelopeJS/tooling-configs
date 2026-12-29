@@ -1,10 +1,9 @@
 import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
-import { minimatch } from "minimatch";
-import { relative } from "node:path";
 import { enclosingPackage } from "../self-package.ts";
-import { TEST_FILE_GLOBS } from "../shared.ts";
+import { valueImportVisitors } from "../shared.ts";
+import { isTestFile } from "../workspace-calls.ts";
 
 function packageNameOf(specifier: string): string | undefined {
   if (
@@ -33,12 +32,6 @@ function isGuarded(node: ESTree.Node): boolean {
   return false;
 }
 
-/** A test runs only where the development install has the optional package, so the import cannot throw there. */
-function isTestPath(directory: string, file: string): boolean {
-  const path = relative(directory, file).replaceAll("\\", "/");
-  return TEST_FILE_GLOBS.some((glob) => minimatch(path, glob));
-}
-
 /** A value import of a package the importing package lists under `optionalDependencies` loads at module load, which throws when the install skipped it. Test files and helpers are skipped. */
 export const noOptionalDependencyValueImportRule = defineRule({
   meta: {
@@ -58,55 +51,12 @@ export const noOptionalDependencyValueImportRule = defineRule({
       if (name === undefined) return;
       const owner = enclosingPackage(context.filename);
       if (!owner?.manifest.optionalDependencyNames.includes(name)) return;
-      if (isTestPath(owner.directory, context.filename)) return;
+      if (isTestFile(owner.directory, context.filename)) return;
       context.report({ node, messageId: "valueImport", data: { name } });
     }
     function checkLazy(node: ESTree.Node, specifier: string): void {
       if (!isGuarded(node)) check(node, specifier);
     }
-    return {
-      ImportDeclaration(node) {
-        if (
-          node.importKind === "type" ||
-          (node.specifiers.length > 0 &&
-            node.specifiers.every(
-              (specifier) =>
-                specifier.type === "ImportSpecifier" &&
-                specifier.importKind === "type",
-            ))
-        )
-          return;
-        check(node, node.source.value);
-      },
-      ExportNamedDeclaration(node) {
-        if (node.source && node.exportKind !== "type")
-          check(node, node.source.value);
-      },
-      ExportAllDeclaration(node) {
-        if (node.exportKind !== "type") check(node, node.source.value);
-      },
-      TSImportEqualsDeclaration(node) {
-        const reference = node.moduleReference;
-        if (
-          node.importKind !== "type" &&
-          reference.type === "TSExternalModuleReference"
-        )
-          check(node, reference.expression.value);
-      },
-      ImportExpression(node) {
-        if (node.source.type === "Literal" && !("regex" in node.source))
-          checkLazy(node, String(node.source.value));
-      },
-      CallExpression(node) {
-        const [argument] = node.arguments;
-        if (
-          node.callee.type === "Identifier" &&
-          node.callee.name === "require" &&
-          argument?.type === "Literal" &&
-          !("regex" in argument)
-        )
-          checkLazy(node, String(argument.value));
-      },
-    };
+    return valueImportVisitors(check, checkLazy);
   },
 });

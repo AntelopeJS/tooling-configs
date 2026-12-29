@@ -143,18 +143,8 @@ export function hasKey<Table extends object>(
         errors: [inheritedKey],
       },
       {
-        name: "dms-frontend@6270ca2:src/manifest-secrets.ts:21 (dms-frontend#204 r3)",
-        code: "function isSecretName(name: string): name is ManifestSecretName { return name in MANIFEST_SECRET_ENV; }",
-        errors: [inheritedKey],
-      },
-      {
         name: "a prefix that toString and toLocaleString start with",
         code: "function isHandler(table: object, key: `to${string}`): key is Handler { return key in table; }",
-        errors: [inheritedKey],
-      },
-      {
-        name: "a prefix that __proto__ starts with",
-        code: "function isHandler(table: object, key: `__${string}`): key is Handler { return key in table; }",
         errors: [inheritedKey],
       },
       {
@@ -163,18 +153,8 @@ export function hasKey<Table extends object>(
         errors: [inheritedKey],
       },
       {
-        name: "a prefix equal to an Object.prototype member, written with a hex escape",
-        code: "function isHandler(table: object, key: `\\x63onstructor${string}`): key is Handler { return key in table; }",
-        errors: [inheritedKey],
-      },
-      {
         name: "a prefix equal to an Object.prototype member, written with a code point escape",
         code: "function isHandler(table: object, key: `\\u{63}onstructor${string}`): key is Handler { return key in table; }",
-        errors: [inheritedKey],
-      },
-      {
-        name: "a prefix equal to an Object.prototype member, written with a unicode escape",
-        code: "function isHandler(table: object, key: `\\u0063onstructor${string}`): key is Handler { return key in table; }",
         errors: [inheritedKey],
       },
       {

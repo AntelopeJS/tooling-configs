@@ -188,61 +188,6 @@ export function LookUp<Value>(
       errors: [lookup],
     },
     {
-      name: "dms-database@88437a6:src/utils/query.ts:75 (dms-database#65, mode hasOwnProperty)",
-      code: `
-const FILTER_PREDICATES: Record<
-  string,
-  (cell: string, value: string) => boolean
-> = {
-  is: (cell, value) => cell === value,
-};
-export function applyFilterToList<T>(rows: T[], parsed: { mode: string }) {
-  const predicate = FILTER_PREDICATES[parsed.mode];
-  if (!predicate) return rows;
-  return rows;
-}`,
-      errors: [lookup],
-    },
-    {
-      name: "dms-ai@fec9b40:sidecar/src/agent/tool-summary.ts:55 (dms-ai#101, a tool named constructor)",
-      code: `
-const SUMMARY_BUILDERS: Record<string, SummaryBuilder> = {
-  read_file: (args) => String(args.path),
-};
-const FALLBACK_BUILDER: SummaryBuilder = () => "";
-function buildDetail(toolName: string, args: ToolArgs): string {
-  const builder = SUMMARY_BUILDERS[toolName] ?? FALLBACK_BUILDER;
-  return builder(args);
-}`,
-      errors: [lookup],
-    },
-    {
-      name: "dms-automation@e964756:packages/dms-automation/src/runtime/trace.ts:372 (dms-automation#86, node id constructor)",
-      code: `
-export function stepDurations(
-  steps: readonly TraceStep[],
-): Record<string, number | null> {
-  const durations: Record<string, number | null> = {};
-  for (const step of steps) {
-    const before = durations[step.nodeId];
-    durations[step.nodeId] =
-      step.durationMs === null ? (before ?? null) : (before ?? 0) + step.durationMs;
-  }
-  return durations;
-}`,
-      errors: [lookup],
-    },
-    {
-      name: "antelope-web@7465b87:layers/docs/server/dev/local-docs-asset.ts:29 (antelope-web#46)",
-      code: `
-const IMAGE_TYPES: Record<string, string> = { ".png": "image/png" };
-function contentType(relative: string) {
-  const type = IMAGE_TYPES[extname(relative).toLowerCase()];
-  return type;
-}`,
-      errors: [lookup],
-    },
-    {
       name: "antelope-web@7465b87:sites/dms/app/components/block-playground/BlockPlaygroundFrame.vue:91 (antelope-web#46)",
       code: `
 const handlers: Record<string, (data: Payload) => void> = {

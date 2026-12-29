@@ -3,8 +3,7 @@ import ts from "../../../typescript6.ts";
 
 import { callName } from "../shared.ts";
 import { literalFits, valueTypes } from "../literal-fit.ts";
-import { typeQuestion } from "../type-checker.ts";
-import { lintedSource } from "../vue-script.ts";
+import { askLinted, typeQuestion, unionMembers } from "../type-checker.ts";
 
 const UNTYPED = ts.TypeFlags.Any | ts.TypeFlags.Unknown;
 const MAX_DEPTH = 4;
@@ -13,10 +12,6 @@ const MAX_DEPTH = 4;
 type Write =
   | { kind: "untypedSource" }
   | { kind: "untypedField" | "mistypedField"; name: string };
-
-function members(type: ts.Type): readonly ts.Type[] {
-  return type.isUnion() ? type.types : [type];
-}
 
 /** Whether `type` is `any`, or holds `any` in a union, an intersection or the elements of an array or tuple, as in `any[]`. */
 function holdsAny(checker: ts.TypeChecker, type: ts.Type, depth = 0): boolean {
@@ -94,7 +89,7 @@ function typeVerdict(
     return "untypedField";
   const written =
     optional && !exactOptional
-      ? members(type).filter(
+      ? unionMembers(type).filter(
           (member) => !(member.flags & ts.TypeFlags.Undefined),
         )
       : [type];
@@ -185,7 +180,7 @@ function sourceWrites(
 ): Write[] {
   const { checker } = check;
   const writes = new Map<string, Write>();
-  for (const member of members(checker.getTypeAtLocation(source))) {
+  for (const member of unionMembers(checker.getTypeAtLocation(source))) {
     if (
       untyped(member) ||
       (untypedKeys(checker, member) && hasTypedField(checker, target))
@@ -251,14 +246,12 @@ export const noUnsafeObjectAssignRule = defineRule({
           node.arguments.length < 2
         )
           return;
-        const linted = lintedSource(context.filename, context.sourceCode.text);
-        const [start, end] = node.range;
-        const writes =
-          linted &&
-          unsafeWrites(context.filename, linted.text, [
-            start + linted.offset,
-            end + linted.offset,
-          ]);
+        const writes = askLinted(
+          unsafeWrites,
+          context.filename,
+          context.sourceCode.text,
+          node.range,
+        );
         writes?.forEach((source, index) => {
           for (const write of source)
             context.report({

@@ -1,5 +1,5 @@
 import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
-import { resolveVariable } from "./local-types.ts";
+import { isFunction, resolveVariable } from "./local-types.ts";
 import { memberName } from "./shared.ts";
 
 /** A condition that runs one branch or another: `if`, `?:`, or the right side of `&&`, `||` and `??`. */
@@ -248,14 +248,6 @@ function lastStatement(statement: ESTree.Node | null): ESTree.Node | null {
   if (statement?.type === "BlockStatement")
     return lastStatement(statement.body.at(-1) ?? null);
   return statement;
-}
-
-function isFunction(node: ESTree.Node): boolean {
-  return (
-    node.type === "FunctionDeclaration" ||
-    node.type === "FunctionExpression" ||
-    node.type === "ArrowFunctionExpression"
-  );
 }
 
 function isLoop(node: ESTree.Node): boolean {

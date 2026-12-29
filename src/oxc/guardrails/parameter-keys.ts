@@ -3,8 +3,7 @@ import ts from "../../typescript6.ts";
 
 import { resolveVariable, unwrapExpression } from "./local-types.ts";
 import { isNullPrototypeTable } from "./null-prototype.ts";
-import { typeQuestion } from "./type-checker.ts";
-import { lintedSource } from "./vue-script.ts";
+import { askLinted, typeQuestion, unionMembers } from "./type-checker.ts";
 
 /** The key types that name no key outside the ones they list: string literals, and the primitives that never convert to the name of an `Object.prototype` property. */
 const CLOSED_KEY =
@@ -20,8 +19,7 @@ const CLOSED_KEY =
 /** Whether a key declared `declared` has a union member outside {@link CLOSED_KEY}, each type parameter standing for its base constraint and one with no constraint for any value. */
 function isOpenKeyType(checker: ts.TypeChecker, declared: ts.Type): boolean {
   const type = checker.getBaseConstraintOfType(declared) ?? declared;
-  const members = type.isUnion() ? type.types : [type];
-  return members.some((member) => (member.flags & CLOSED_KEY) === 0);
+  return unionMembers(type).some((member) => (member.flags & CLOSED_KEY) === 0);
 }
 
 /**
@@ -64,7 +62,7 @@ const PLAIN_STRING =
 
 /** Whether `type` is `string`, alone or with `undefined` or `null`. */
 function isPlainStringType(type: ts.Type): boolean {
-  const members = type.isUnion() ? type.types : [type];
+  const members = unionMembers(type);
   return (
     members.some((member) => (member.flags & ts.TypeFlags.String) !== 0) &&
     members.every((member) => (member.flags & PLAIN_STRING) !== 0)
@@ -110,15 +108,7 @@ function declarationOf(
   source: SourceCode,
   filename: string,
 ): ReturnType<typeof declaredKey> {
-  const linted = lintedSource(filename, source.text);
-  const [start, end] = key.range;
-  return (
-    linted &&
-    declaredKey(filename, linted.text, [
-      start + linted.offset,
-      end + linted.offset,
-    ])
-  );
+  return askLinted(declaredKey, filename, source.text, key.range);
 }
 
 /** Whether a destructured binding sits in a parameter or variable pattern that carries a type annotation, as `name` in `([name, config]: Entry)`. */

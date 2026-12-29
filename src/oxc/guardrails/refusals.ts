@@ -4,8 +4,12 @@ import ts from "../../typescript6.ts";
 import { enclosingPackage } from "./self-package.ts";
 import { argumentParameters } from "../anti-slop/shared/function-parameters.ts";
 import { resolveVariable, unwrapExpression } from "./local-types.ts";
-import { isWrapper, typeQuestion } from "./type-checker.ts";
-import { lintedSource } from "./vue-script.ts";
+import {
+  askLinted,
+  isWrapper,
+  typeQuestion,
+  unionMembers,
+} from "./type-checker.ts";
 
 const DMS_PACKAGE = /^(@[^/]+\/)?(interface-)?dms(-|$)/;
 
@@ -72,13 +76,10 @@ function staticValue(
     node.type === "TSSatisfiesExpression"
   )
     return staticValue(node.expression, source, seen);
-  const expression = node;
-  if (expression.type === "Literal") return literalValue(expression);
-  if (expression.type === "TemplateLiteral")
-    return templateValue(expression, source, seen);
-  if (expression.type !== "Identifier" || seen.has(expression.name))
-    return null;
-  const [definition] = resolveVariable(source, expression)?.defs ?? [];
+  if (node.type === "Literal") return literalValue(node);
+  if (node.type === "TemplateLiteral") return templateValue(node, source, seen);
+  if (node.type !== "Identifier" || seen.has(node.name)) return null;
+  const [definition] = resolveVariable(source, node)?.defs ?? [];
   if (
     definition?.type !== "Variable" ||
     definition.parent?.type !== "VariableDeclaration" ||
@@ -87,7 +88,7 @@ function staticValue(
     definition.node.init === null
   )
     return null;
-  seen.add(expression.name);
+  seen.add(node.name);
   return staticValue(definition.node.init, source, seen);
 }
 
@@ -135,8 +136,7 @@ const allowedLiterals = typeQuestion({
   matches: ts.isExpression,
   mayAsk: mayReachRefusal,
   answer({ checker }, expression) {
-    const type = checker.getTypeAtLocation(expression);
-    const members = type.isUnion() ? type.types : [type];
+    const members = unionMembers(checker.getTypeAtLocation(expression));
     return {
       strings: members.flatMap((member) =>
         member.isStringLiteral() ? [member.value] : [],
@@ -153,14 +153,11 @@ function literalsOf(
   node: ESTree.Node,
   context: RefusalContext,
 ): ReturnType<typeof allowedLiterals> {
-  const linted = lintedSource(context.filename, context.sourceCode.text);
-  const [start, end] = node.range;
-  return (
-    linted &&
-    allowedLiterals(context.filename, linted.text, [
-      start + linted.offset,
-      end + linted.offset,
-    ])
+  return askLinted(
+    allowedLiterals,
+    context.filename,
+    context.sourceCode.text,
+    node.range,
   );
 }
 
@@ -173,14 +170,6 @@ function literalTypes(
     text,
     exact: true,
   }));
-}
-
-/** The numbers a status expression can hold, each read from a number literal type, as an `as const` or imported `const` status has. */
-function statusTypes(
-  status: ESTree.Node,
-  context: RefusalContext,
-): readonly number[] {
-  return literalsOf(status, context)?.numbers ?? [];
 }
 
 /** The texts a refusal message can hold: its static value, otherwise, when `typed` allows it, each string literal its type allows, as a member of an `as const` object read from this file or another one has. Empty when neither tells. */
@@ -230,14 +219,13 @@ type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
 
 /** The expressions a message can come from: both branches of a `?:`, both sides of `||`, `??` and `&&`. */
 function messageLeaves(node: ESTree.Node): ESTree.Node[] {
-  const expression =
+  if (
     node.type === "ParenthesizedExpression" ||
     node.type === "TSNonNullExpression" ||
     node.type === "TSAsExpression" ||
     node.type === "TSSatisfiesExpression"
-      ? node.expression
-      : node;
-  if (expression !== node) return messageLeaves(expression);
+  )
+    return messageLeaves(node.expression);
   if (node.type === "ConditionalExpression")
     return [
       ...messageLeaves(node.consequent),
@@ -338,7 +326,7 @@ export function refusalVisitors(
     const code = staticValue(status, context.sourceCode);
     const codes =
       code === null
-        ? statusTypes(status, context)
+        ? (literalsOf(status, context)?.numbers ?? [])
         : code.kind === "number"
           ? [code.value]
           : [];

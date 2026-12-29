@@ -4,11 +4,14 @@ import { defineRule } from "@oxlint/plugins";
 import ts from "../../../typescript6.ts";
 
 import type { ESTree } from "@oxlint/plugins";
+import {
+  enclosingFunction,
+  isFunction,
+  type FunctionNode,
+} from "../local-types.ts";
 import { memberName } from "../shared.ts";
-import { isWrapper, typeQuestion } from "../type-checker.ts";
+import { isWrapper, typeQuestion, unionMembers } from "../type-checker.ts";
 import { argumentParameters } from "../../anti-slop/shared/function-parameters.ts";
-
-type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression;
 
 const PACKAGE = "node_modules/@antelopejs/interface-database";
 const INTERFACE_DATABASE = `/${PACKAGE}/`;
@@ -39,20 +42,6 @@ function installsInterfaceDatabase(directory: string): boolean {
     (parent !== directory && installsInterfaceDatabase(parent));
   installs.set(directory, found);
   return found;
-}
-
-function isFunction(node: ESTree.Node): node is FunctionNode {
-  return (
-    node.type === "FunctionDeclaration" ||
-    node.type === "FunctionExpression" ||
-    node.type === "ArrowFunctionExpression"
-  );
-}
-
-function enclosingFunction(node: ESTree.Node): FunctionNode | null {
-  for (let current = node.parent; current !== null; current = current.parent)
-    if (isFunction(current)) return current;
-  return null;
 }
 
 /** Whether `call` hands its arguments to a promise that awaits what they return: `then`, `catch` or `finally`. */
@@ -129,10 +118,6 @@ function isHolder(type: ts.Type): boolean {
   );
 }
 
-function members(type: ts.Type): readonly ts.Type[] {
-  return type.isUnion() ? type.types : [type];
-}
-
 /** The values an array, a tuple or a holder keeps in its properties and index signatures, which awaiting it leaves as they are. */
 function heldValues(checker: ts.TypeChecker, type: ts.Type): ts.Type[] {
   if (checker.isArrayType(type) || checker.isTupleType(type)) {
@@ -155,7 +140,7 @@ function holdsHeldQuery(
   visited: Set<ts.Type>,
 ): boolean {
   return heldValues(checker, type).some((value) =>
-    members(value).some((member) => {
+    unionMembers(value).some((member) => {
       if (isQuery(checker, member)) return !isTable(checker, member);
       if (visited.has(member)) return false;
       visited.add(member);
@@ -167,7 +152,7 @@ function holdsHeldQuery(
 /** Whether an awaiting caller receives an unrun query from a value of `type`: the query itself, possibly behind a promise, or a query other than a table that arrays, tuples, object literals and project-declared object types keep. */
 function holdsQuery(checker: ts.TypeChecker, type: ts.Type): boolean {
   const visited = new Set<ts.Type>();
-  return members(checker.getAwaitedType(type) ?? type).some(
+  return unionMembers(checker.getAwaitedType(type) ?? type).some(
     (member) =>
       isQuery(checker, member) || holdsHeldQuery(checker, member, visited),
   );

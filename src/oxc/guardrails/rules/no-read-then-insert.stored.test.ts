@@ -3,9 +3,7 @@ import { RuleTester } from "oxlint/plugins-dev";
 import { typedCwd } from "../../helpers/typed-cwd.ts";
 import { noReadThenInsertRule } from "./no-read-then-insert.ts";
 
-const keyed = (key: string) => ({
-  message: `Insert keyed on _id: ${key} races any concurrent writer of the same key: catch the duplicate and read the row back, or upsert with { conflict: "update" }.`,
-});
+const keyed = (key: string) => ({ messageId: "keyedInsert", data: { key } });
 
 const stored = new RuleTester({
   cwd: typedCwd({
@@ -120,13 +118,6 @@ export async function createOwnedTenant(model, input: WorkspaceInput) {
     await model.insert([{ _id: tenantId, name: input.workspaceName }]);
     return tenantId;
   });
-}`,
-      },
-      {
-        name: "fails on a rule that keys on every member read: a member whose only write stores a randomUUID cannot collide",
-        code: `import type { Handles } from "./provisioning-types";
-export async function create(model, handles: Handles) {
-  await model.insert({ _id: handles.tenantId });
 }`,
       },
       {

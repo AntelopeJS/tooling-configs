@@ -38,6 +38,11 @@ const projects = new Map<string, Project | undefined>();
 
 const resolutionCaches = new Map<string, ts.ModuleResolutionCache>();
 
+/** Resolves `file` to an absolute forward-slash path, matching TypeScript's parsed config file lists. */
+export function normalize(file: string): string {
+  return resolve(file).replaceAll("\\", "/");
+}
+
 function configAbove(directory: string): string | undefined {
   for (let current = directory; ; current = dirname(current)) {
     const config = CONFIG_NAMES.map((name) => join(current, name)).find(
@@ -110,7 +115,7 @@ function listing(
  * where tsgolint reads it in its inferred program.
  */
 export function programConfig(file: string): string | undefined {
-  const path = resolve(file).replaceAll("\\", "/");
+  const path = normalize(file);
   const visited = new Set<string>();
   let directory = dirname(path);
   for (;;) {
@@ -165,13 +170,4 @@ export function resolves(
       mode,
     ).resolvedModule !== undefined
   );
-}
-
-/**
- * The `@types` packages tsc loads into `config`'s program only because it lists no
- * `compilerOptions.types`. oxlint-tsgolint runs TypeScript 7, where `types` defaults
- * to none, so its program loads none of them.
- */
-export function automaticTypes(config: string): readonly string[] {
-  return project(config)?.automaticTypes ?? [];
 }

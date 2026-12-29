@@ -100,3 +100,115 @@ export function testCallback(node: ESTree.CallExpression) {
   }
   return undefined;
 }
+
+function isInCallback(
+  node: ESTree.Node,
+  call: ESTree.CallExpression,
+  callback: ESTree.ArrowFunctionExpression | ESTree.Function,
+): boolean {
+  for (
+    let current = node.parent;
+    current !== null && current !== call;
+    current = current.parent
+  )
+    if (current === callback) return true;
+  return false;
+}
+
+/** Visitors that track executable test callbacks, record assertions inside the active callback, and report on exit. */
+export function testAssertionVisitors<State>(
+  initial: () => State,
+  onAssertion: (
+    state: State,
+    node: ESTree.CallExpression | ESTree.MemberExpression,
+  ) => void,
+  onExit: (node: ESTree.CallExpression, state: State) => void,
+) {
+  const frames: Array<{
+    node: ESTree.CallExpression;
+    callback: ESTree.ArrowFunctionExpression | ESTree.Function;
+    state: State;
+  }> = [];
+  function recordAssertion(
+    node: ESTree.CallExpression | ESTree.MemberExpression,
+  ) {
+    const frame = frames.at(-1);
+    if (
+      frame !== undefined &&
+      isAssertion(node) &&
+      isInCallback(node, frame.node, frame.callback)
+    )
+      onAssertion(frame.state, node);
+  }
+  return {
+    before() {
+      frames.length = 0;
+    },
+    CallExpression(node: ESTree.CallExpression) {
+      const callback = testCallback(node);
+      if (callback !== undefined) {
+        frames.push({ node, callback, state: initial() });
+      } else {
+        recordAssertion(node);
+      }
+    },
+    MemberExpression: recordAssertion,
+    "CallExpression:exit"(node: ESTree.CallExpression) {
+      const frame = frames.at(-1);
+      if (frame?.node !== node) return;
+      frames.pop();
+      onExit(node, frame.state);
+    },
+  };
+}
+
+/** Visitors that invoke `onStatic` for each value import or re-export and `onDynamic` for each literal `import()` or `require()`. */
+export function valueImportVisitors(
+  onStatic: (node: ESTree.Node, specifier: string) => void,
+  onDynamic: (node: ESTree.Node, specifier: string) => void = onStatic,
+) {
+  return {
+    ImportDeclaration(node: ESTree.ImportDeclaration) {
+      if (
+        node.importKind === "type" ||
+        (node.specifiers.length > 0 &&
+          node.specifiers.every(
+            (specifier) =>
+              specifier.type === "ImportSpecifier" &&
+              specifier.importKind === "type",
+          ))
+      )
+        return;
+      onStatic(node, node.source.value);
+    },
+    ExportNamedDeclaration(node: ESTree.ExportNamedDeclaration) {
+      if (node.source && node.exportKind !== "type")
+        onStatic(node, node.source.value);
+    },
+    ExportAllDeclaration(node: ESTree.ExportAllDeclaration) {
+      if (node.exportKind !== "type") onStatic(node, node.source.value);
+    },
+    TSImportEqualsDeclaration(node: ESTree.TSImportEqualsDeclaration) {
+      const reference = node.moduleReference;
+      if (
+        node.importKind !== "type" &&
+        reference.type === "TSExternalModuleReference"
+      )
+        onStatic(node, reference.expression.value);
+    },
+    ImportExpression(node: ESTree.ImportExpression) {
+      if (node.source.type === "Literal" && !("regex" in node.source))
+        onDynamic(node, String(node.source.value));
+    },
+    CallExpression(node: ESTree.CallExpression) {
+      const [argument] = node.arguments;
+      if (
+        node.callee.type === "Identifier" &&
+        node.callee.name === "require" &&
+        argument?.type === "Literal" &&
+        !("regex" in argument)
+      )
+        onDynamic(node, String(argument.value));
+    },
+  };
+}

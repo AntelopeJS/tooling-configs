@@ -9,7 +9,7 @@ import {
   type Scope,
 } from "./call-sites.ts";
 import { INSERT_METHOD, isUpsert } from "./insert-arguments.ts";
-import { resolveVariable } from "./local-types.ts";
+import { isFunction, resolveVariable } from "./local-types.ts";
 import {
   calledFunction,
   type Conditional,
@@ -74,12 +74,7 @@ export function contains(outer: Range, inner: Range): boolean {
 }
 
 export function isScope(node: ESTree.Node): node is Scope {
-  return (
-    node.type === "Program" ||
-    node.type === "FunctionDeclaration" ||
-    node.type === "FunctionExpression" ||
-    node.type === "ArrowFunctionExpression"
-  );
+  return node.type === "Program" || isFunction(node);
 }
 
 export function enclosingScope(node: ESTree.Node): Scope | null {
