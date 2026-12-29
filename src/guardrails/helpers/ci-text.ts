@@ -32,6 +32,16 @@ export function syncCi(text: string, plan: CiPlan = {}) {
   );
 }
 
+/** The rewritten ci.yml text for `text` under `plan`. */
+export function rewrite(text: string, plan: CiPlan = {}): string {
+  return syncCi(text, plan).content;
+}
+
+/** The `Runner:` advisories among `advisories`. */
+export function runnerAdvisories(advisories: readonly string[]): string[] {
+  return advisories.filter((note) => note.startsWith("Runner:"));
+}
+
 /** The parsed `jobs` of the workflow `text`. */
 export function jobsOf(text: string): Record<string, JobView> {
   return parseDocument(text).toJS().jobs;

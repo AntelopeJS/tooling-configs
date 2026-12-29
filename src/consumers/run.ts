@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { runCli } from "../guardrails/cli.ts";
+import { abortOnSignals, runCli } from "../guardrails/cli.ts";
 import { warningRules } from "../oxc/rollout.ts";
 import {
   CONCURRENCY_ENV,
@@ -21,12 +21,6 @@ import {
   type Verdict,
 } from "./consumers.ts";
 import { acquireLock } from "./lock.ts";
-
-const SIGNAL_EXIT = new Map<NodeJS.Signals, number>([
-  ["SIGHUP", 129],
-  ["SIGINT", 130],
-  ["SIGTERM", 143],
-]);
 
 function defaultDirectory(): string {
   const cache = process.env["XDG_CACHE_HOME"];
@@ -93,15 +87,7 @@ async function checkAllConsumers(): Promise<number> {
     : discovered;
   const root = fileURLToPath(new URL("../..", import.meta.url));
   const release = await acquireLock(dir);
-  const controller = new AbortController();
-  let interrupted: number | undefined;
-  for (const [name, code] of SIGNAL_EXIT)
-    process.on(name, () => {
-      if (controller.signal.aborted) return;
-      interrupted = code;
-      controller.abort(name);
-    });
-  const { signal } = controller;
+  const { signal, exitCode } = abortOnSignals();
   let mode: ConsumerMode = "lint";
   if (values.registry) mode = "registry";
   if (values.rollout) mode = "rollout";
@@ -114,7 +100,7 @@ async function checkAllConsumers(): Promise<number> {
   } finally {
     release();
   }
-  if (verdicts === undefined) return interrupted ?? 1;
+  if (verdicts === undefined) return exitCode();
   const today = new Date().toISOString().slice(0, 10);
   const lines =
     mode === "rollout"

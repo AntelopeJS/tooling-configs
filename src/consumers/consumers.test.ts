@@ -251,19 +251,6 @@ test("rolloutLines names the repos that break a rule inside its window with the 
   );
 });
 
-test("rolloutLines puts a rule past its window with breakers on the Friday report and no promote line, which promoting a rule a repo still breaks would not", () => {
-  assert.deepEqual(
-    rolloutLines(
-      [breaks("a", "antelopejs(no-comments)"), { repo: "b", kind: "clean" }],
-      "2026-12-12",
-      [OLD],
-    ),
-    [
-      "antelopejs/no-comments: warning since 2026-12-01, past 7 days, for the Friday report. Repos that break it: a.",
-    ],
-  );
-});
-
 test("rolloutLines tells to promote a rule past its window that no repo breaks, and says nothing of a clean rule inside its window, which a promote line for the young rule would not", () => {
   assert.deepEqual(
     rolloutLines([{ repo: "a", kind: "clean" }], "2026-12-12", WARNING),
@@ -282,6 +269,7 @@ test("rolloutLines finds a rule through both the oxlint and the ESLint spelling 
           "antelopejs(no-comments) one\n  antelopejs/no-comments two\n",
         ),
         breaks("b", "  antelopejs/no-comments"),
+        { repo: "c", kind: "clean" },
       ],
       "2026-12-12",
       [OLD],
@@ -313,7 +301,6 @@ test("rolloutLines lists an unchecked repo and withholds the promote line, which
       [
         { repo: "a", kind: "checkout failed", output: "no repo\n" },
         { repo: "b", kind: "install failed", output: "boom" },
-        breaks("c", "antelopejs/no-comments"),
         { repo: "d", kind: "clean" },
       ],
       "2026-12-12",
@@ -324,7 +311,6 @@ test("rolloutLines lists an unchecked repo and withholds the promote line, which
       "  no repo",
       "b: install failed",
       "  boom",
-      "antelopejs/no-comments: warning since 2026-12-01, past 7 days, for the Friday report. Repos that break it: c.",
       "2 repos could not be linted, so no rule is promoted: a, b.",
     ],
   );

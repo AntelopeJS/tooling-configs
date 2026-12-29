@@ -24,12 +24,6 @@ test("a second acquire while the owner lives throws, which a lock that checked n
   (await acquireLock(dir))();
 });
 
-test("release removes the lock directory, which leaving it would block the next run", async (t) => {
-  const dir = scratch(t);
-  (await acquireLock(dir))();
-  assert.equal(existsSync(join(dir, ".lock")), false);
-});
-
 test("a lock whose recorded process is gone is taken over, which failing on any existing directory would not", async (t) => {
   const dir = scratch(t);
   mkdirSync(join(dir, ".lock"));

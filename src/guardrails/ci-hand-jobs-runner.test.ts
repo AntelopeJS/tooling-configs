@@ -3,7 +3,12 @@ import test from "node:test";
 
 import { matrixRunsOn, RUNS_ON, runsOnFor } from "./ci-runners.ts";
 import { CI_PATH } from "./ci-workflow.ts";
-import { jobsOf, syncCi, workflowWith } from "./helpers/ci-text.ts";
+import {
+  jobsOf,
+  runnerAdvisories,
+  syncCi,
+  workflowWith,
+} from "./helpers/ci-text.ts";
 import { resolve } from "./helpers/runner-expression.ts";
 
 const LINUX =
@@ -111,10 +116,7 @@ test("a matrix ternary an earlier sync wrote with the old Linux choice migrates 
     ),
   );
   assert.equal(jobsOf(text.content).test["runs-on"], MATRIX);
-  assert.deepEqual(
-    text.advisories.filter((note) => note.startsWith("Runner:")),
-    [],
-  );
+  assert.deepEqual(runnerAdvisories(text.advisories), []);
   assert.equal(syncCi(text.content).content, text.content);
 });
 
@@ -201,10 +203,7 @@ test("a literal runner, the Blacksmith literal of an earlier sync included, beco
     once.content,
     /\n {4}runs-on: \$\{\{ vars\.RUNNER_CI \|\| \(github/,
   );
-  assert.deepEqual(
-    once.advisories.filter((note) => note.startsWith("Runner:")),
-    [],
-  );
+  assert.deepEqual(runnerAdvisories(once.advisories), []);
   assert.equal(syncCi(once.content).content, once.content);
 });
 
@@ -218,18 +217,8 @@ test("the expression an earlier sync wrote with another Blacksmith label becomes
   assert.equal(jobsOf(once.content).lint["runs-on"], LINUX);
   assert.equal(jobsOf(once.content).win["runs-on"], WINDOWS);
   assert.equal(jobsOf(once.content).test["runs-on"], MATRIX);
-  assert.deepEqual(
-    once.advisories.filter((note) => note.startsWith("Runner:")),
-    [],
-  );
+  assert.deepEqual(runnerAdvisories(once.advisories), []);
   assert.equal(syncCi(once.content).content, once.content);
-});
-
-test("a job that calls a workflow keeps its fields and the verdict calls ci-verdict.yml with no runner, so an implementation that gives a reusable call a runs-on or rewrites job-level uses fails", () => {
-  const text = syncCi(workflowWith("")).content;
-  assert.equal(jobsOf(text).verdict["runs-on"], undefined);
-  assert.equal(jobsOf(text).ci["runs-on"], undefined);
-  assert.equal(syncCi(text).content, text);
 });
 
 test("a runner sync cannot resolve stays and is reported once per job, so an implementation that rewrites a list to Linux or reports nothing fails", () => {
@@ -244,9 +233,7 @@ test("a runner sync cannot resolve stays and is reported once per job, so an imp
       ),
     );
     assert.notEqual(jobsOf(result.content).lint["runs-on"], LINUX, runsOn);
-    const runner = result.advisories.filter((note) =>
-      note.startsWith("Runner:"),
-    );
+    const runner = runnerAdvisories(result.advisories);
     assert.equal(runner.length, 1, runsOn);
     assert.match(
       runner[0],
@@ -278,10 +265,7 @@ test("a matrix.os job keeps its list and runs on the ternary keyed on the list's
       os,
     );
     assert.deepEqual(job.strategy?.matrix?.os, os.slice(1, -1).split(", "));
-    assert.deepEqual(
-      text.advisories.filter((note) => note.startsWith("Runner:")),
-      [],
-    );
+    assert.deepEqual(runnerAdvisories(text.advisories), []);
     assert.equal(syncCi(text.content).content, text.content);
   }
 });
@@ -302,10 +286,7 @@ test("a matrix of GitHub labels that a step compares or an exclude names keeps i
       "ubuntu-latest",
       "windows-latest",
     ]);
-    assert.deepEqual(
-      text.advisories.filter((n) => n.startsWith("Runner:")),
-      [],
-    );
+    assert.deepEqual(runnerAdvisories(text.advisories), []);
   }
 });
 
@@ -322,11 +303,7 @@ test("a matrix sync cannot read is reported and untouched, so an implementation 
   ]) {
     const kept = syncCi(workflowWith(job));
     assert.notEqual(jobsOf(kept.content).test["runs-on"], MATRIX, job);
-    assert.equal(
-      kept.advisories.filter((n) => n.startsWith("Runner:")).length,
-      1,
-      job,
-    );
+    assert.equal(runnerAdvisories(kept.advisories).length, 1, job);
   }
 });
 

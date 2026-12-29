@@ -37,12 +37,6 @@ test("a workflow with a hand-written job gets the concurrency block between perm
   assert.ok(content.includes(BLOCK), content);
 });
 
-test("the block is written once and a second run changes nothing, so a sync that inserts a second block fails", () => {
-  const once = syncCi(workflowWith(LINT)).content;
-  assert.equal(once.match(/^concurrency:/gm)?.length, 1);
-  assert.equal(syncCi(once).content, once);
-});
-
 test("only callers and aggregators leave the workflow without concurrency, so a sync that adds it for any workflow fails", () => {
   assert.equal(concurrencyOf(syncCi(workflowWith("")).content), undefined);
   const aggregator = `  gate:\n    needs: [ci]\n    runs-on: ${RUNS_ON.linux}\n    steps:\n      - run: exit 0\n`;

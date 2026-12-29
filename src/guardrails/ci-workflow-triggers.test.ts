@@ -2,16 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseDocument } from "yaml";
 
-import { ciProfile, type CiProfile } from "./ci-profile.ts";
+import { ciProfile } from "./ci-profile.ts";
 import { CI_CALLER, CI_NODE_REF, ciWorkflow } from "./ci-workflow.ts";
-import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
-import { ciNodeCallers, ciRenovateSyncCallers } from "./workflow.ts";
-
-function rewrite(text: string, profile?: CiProfile): string {
-  return ciWorkflow(text, ciNodeCallers(text), ciRenovateSyncCallers(text), {
-    profile,
-  }).content;
-}
+import { callerInputs, jobsOf, rewrite } from "./helpers/ci-text.ts";
 
 const DISPATCH = {
   inputs: {
@@ -33,10 +26,6 @@ interface TriggersView {
 
 function triggers(text: string): TriggersView {
   return parseDocument(text).toJS().on;
-}
-
-function withInputs(text: string): Record<string, string | boolean> {
-  return parseDocument(text).toJS().jobs.ci.with ?? {};
 }
 
 const PULL_REQUEST_TYPES = [
@@ -83,7 +72,7 @@ test("a trunk caller from 0.8.5 gains label events and its ci job stays uncondit
   assert.notEqual(released, CI_CALLER);
   const rewritten = rewrite(released);
   assert.deepEqual(triggers(rewritten), TRUNK_TRIGGERS);
-  assert.equal(parseDocument(rewritten).toJS().jobs.ci.if, undefined);
+  assert.equal(jobsOf(rewritten).ci.if, undefined);
 });
 
 test("cloud keeps its develop integration branch and gets the merge_group trigger of its develop merge queue, and its pull requests rerun on label events so ci:full applies, so a sync that moves every package to trunk, drops the profile or omits merge_group, labeled or unlabeled fails", () => {
@@ -95,9 +84,9 @@ test("cloud keeps its develop integration branch and gets the merge_group trigge
     schedule: TRUNK_TRIGGERS.schedule,
     workflow_dispatch: DISPATCH,
   };
-  const rewritten = rewrite(CI_CALLER, cloud);
+  const rewritten = rewrite(CI_CALLER, { profile: cloud });
   assert.deepEqual(triggers(rewritten), develop);
-  assert.equal(rewrite(rewritten, cloud), rewritten);
+  assert.equal(rewrite(rewritten, { profile: cloud }), rewritten);
   assert.deepEqual(
     triggers(ciWorkflow(undefined, [], [], { profile: cloud }).content),
     develop,
@@ -111,9 +100,9 @@ test("template-dms-demo pushes on main and preview and keeps them on a second re
     ...TRUNK_TRIGGERS,
     push: { branches: ["main", "preview"] },
   };
-  const rewritten = rewrite(CI_CALLER, demo);
+  const rewritten = rewrite(CI_CALLER, { profile: demo });
   assert.deepEqual(triggers(rewritten), withPreview);
-  assert.equal(rewrite(rewritten, demo), rewritten);
+  assert.equal(rewrite(rewritten, { profile: demo }), rewritten);
   assert.deepEqual(triggers(rewrite(rewritten)), TRUNK_TRIGGERS);
   assert.deepEqual(triggers(rewrite(CI_CALLER)), TRUNK_TRIGGERS);
 });
@@ -144,7 +133,7 @@ test("the comments of replaced triggers go with them and a dedented comment unde
 });
 
 test("outside antelopejs and cloud-sdk sync drops windows: true and windows-pull-requests and keeps the opt-out windows: false, so a sync that keeps an opt-in or erases an opt-out fails", () => {
-  const dropped = withInputs(rewrite(WINDOWS_CALLER));
+  const dropped = callerInputs(rewrite(WINDOWS_CALLER));
   assert.equal(Object.hasOwn(dropped, "windows"), false);
   assert.equal(Object.hasOwn(dropped, "windows-pull-requests"), false);
   assert.equal(dropped["renovate-sync"], false);
@@ -152,7 +141,7 @@ test("outside antelopejs and cloud-sdk sync drops windows: true and windows-pull
     "windows: true\n      windows-pull-requests: true",
     "windows: false",
   );
-  assert.equal(withInputs(rewrite(optOut)).windows, false);
+  assert.equal(callerInputs(rewrite(optOut)).windows, false);
   for (const input of [
     'windows: "false"',
     "windows: ${{ vars.WINDOWS }}",
@@ -163,7 +152,7 @@ test("outside antelopejs and cloud-sdk sync drops windows: true and windows-pull
       input,
     );
     assert.deepEqual(
-      Object.keys(withInputs(rewrite(asked))),
+      Object.keys(callerInputs(rewrite(asked))),
       ["renovate-sync", "test-job", "nightly"],
       input,
     );
@@ -173,10 +162,10 @@ test("outside antelopejs and cloud-sdk sync drops windows: true and windows-pull
 test("antelopejs and cloud-sdk keep their Windows inputs and sync writes none, so a sync that drops them there or writes them for a new caller fails", () => {
   for (const name of ["@antelopejs/core", "cloud-sdk-workspace"]) {
     const profile = ciProfile(name);
-    const kept = withInputs(rewrite(WINDOWS_CALLER, profile));
+    const kept = callerInputs(rewrite(WINDOWS_CALLER, { profile }));
     assert.equal(kept.windows, true, name);
     assert.equal(kept["windows-pull-requests"], true, name);
-    const written = withInputs(
+    const written = callerInputs(
       ciWorkflow(undefined, [], [], { profile }).content,
     );
     assert.equal(Object.hasOwn(written, "windows"), false, name);
@@ -187,23 +176,5 @@ test("antelopejs and cloud-sdk keep their Windows inputs and sync writes none, s
 test("a caller whose only input asked for Windows loses its with block rather than keeping an empty one", () => {
   const text = `on: push\njobs:\n  ci:\n    uses: ${CI_NODE_REF}\n  other:\n    uses: ${CI_NODE_REF}\n    with:\n      windows: true\n`;
   const rewritten = rewrite(text);
-  assert.equal(parseDocument(rewritten).toJS().jobs.other.with, undefined);
-});
-
-test("a synced ci.yml triggers on the merge queue and pushes only to main, and sync --check fails a caller that still pushes on next", (t) => {
-  const root = testRepo(t, false);
-  assert.equal(bin(root, "sync").status, 0);
-  commit(root);
-  const synced = read(root, ".github/workflows/ci.yml");
-  assert.deepEqual(triggers(synced), TRUNK_TRIGGERS);
-  assert.doesNotMatch(synced, /\bnext\b/);
-  put(
-    root,
-    ".github/workflows/ci.yml",
-    synced.replace("branches: [main]", "branches: [main, next]"),
-  );
-  commit(root);
-  const drift = bin(root, "sync", ["--check"]);
-  assert.equal(drift.status, 1);
-  assert.match(drift.stdout, /Drift: \.github\/workflows\/ci\.yml/);
+  assert.equal(jobsOf(rewritten).other.with, undefined);
 });

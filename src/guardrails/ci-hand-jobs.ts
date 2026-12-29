@@ -104,7 +104,6 @@ export interface Settled {
   advisories: string[];
 }
 
-/** Whether `node` is a scalar holding a string. */
 function isTextScalar(node: unknown): node is Scalar<string> {
   return isScalar(node) && isText(node.value);
 }

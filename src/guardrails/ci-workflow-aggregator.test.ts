@@ -1,24 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseDocument } from "yaml";
 
 import {
   CI_RENOVATE_SYNC_REF,
   RELEASE_APP_SECRETS_YAML,
 } from "./ci-maintenance.ts";
-import { CI_NODE_REF, ciTriggers, ciWorkflow } from "./ci-workflow.ts";
+import { CI_NODE_REF, ciTriggers } from "./ci-workflow.ts";
 import { NIGHTLY_INPUT, verdictJob } from "./ci-verdict.ts";
+import { jobsOf, rewrite } from "./helpers/ci-text.ts";
 import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
-import { ciNodeCallers, ciRenovateSyncCallers } from "./workflow.ts";
 import { RUNS_ON } from "./ci-runners.ts";
 
-function rewrite(text: string): string {
-  return ciWorkflow(text, ciNodeCallers(text), ciRenovateSyncCallers(text))
-    .content;
-}
-
 function jobIds(text: string): string[] {
-  return Object.keys(parseDocument(text).toJS().jobs);
+  return Object.keys(jobsOf(text));
 }
 
 const AGGREGATOR = `  checks:

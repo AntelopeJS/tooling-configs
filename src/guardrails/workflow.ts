@@ -47,10 +47,20 @@ export function sharedWorkflowCall(file: string): RegExp {
   return new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}@\\S+$`);
 }
 
-const CI_NODE_PATTERN =
-  /^AntelopeJS\/\.github\/\.github\/workflows\/ci-node\.yml@\S+$/;
-const CI_RENOVATE_SYNC_PATTERN =
-  /^AntelopeJS\/\.github\/\.github\/workflows\/ci-renovate-sync\.yml@\S+$/;
+const CI_NODE_PATTERN = sharedWorkflowCall("ci-node.yml");
+const CI_RENOVATE_SYNC_PATTERN = sharedWorkflowCall("ci-renovate-sync.yml");
+
+const WORKFLOWS = ".github/workflows";
+
+/** Relative `.github/workflows/*.yml` and `.yaml` paths under `root`, sorted. */
+export function workflowFiles(root: string): string[] {
+  const directory = join(root, WORKFLOWS);
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .sort()
+    .map((name) => `${WORKFLOWS}/${name}`);
+}
 
 /** The shared workflows the trunk-based flow retires: a caller file whose jobs all call them is deleted, a file with any other job only stops being pinned. */
 const RETIRED_SHARED_WORKFLOWS = ["next-sync.yml", "stale.yml"] as const;
@@ -78,17 +88,12 @@ export function retiredWorkflowArtifacts(
   root: string,
   keepNextSync: boolean,
 ): PlannedArtifact[] {
-  const directory = join(root, ".github/workflows");
-  if (!existsSync(directory)) return [];
   const call = retiredCall(
     RETIRED_SHARED_WORKFLOWS.filter(
       (file) => !(keepNextSync && file === "next-sync.yml"),
     ),
   );
-  return readdirSync(directory)
-    .filter((name) => /\.ya?ml$/.test(name))
-    .sort()
-    .map((name) => `.github/workflows/${name}`)
+  return workflowFiles(root)
     .filter((path) => callsOnly(readFileSync(join(root, path), "utf8"), call))
     .map((path): PlannedArtifact => ({ kind: "remove", path }));
 }
@@ -98,12 +103,7 @@ export function sharedRefArtifacts(
   root: string,
   planned: ReadonlySet<string>,
 ): PlannedArtifact[] {
-  const directory = join(root, ".github/workflows");
-  if (!existsSync(directory)) return [];
-  return readdirSync(directory)
-    .filter((name) => /\.ya?ml$/.test(name))
-    .sort()
-    .map((name) => `.github/workflows/${name}`)
+  return workflowFiles(root)
     .filter((path) => !planned.has(path))
     .map((path): PlannedArtifact => {
       const current = readFileSync(join(root, path), "utf8");
@@ -118,12 +118,8 @@ export const MISSING_CHECKS_WORKFLOW =
   "No workflow in .github/workflows runs pnpm run checks. Add a step running `pnpm run checks` (or `pnpm checks`), or a job using AntelopeJS/.github/.github/workflows/ci-node.yml@<ref>.";
 
 export function hasChecksWorkflow(root: string): boolean {
-  const directory = join(root, ".github/workflows");
-  if (!existsSync(directory)) return false;
-  for (const file of readdirSync(directory).filter((name) =>
-    /\.ya?ml$/.test(name),
-  )) {
-    const document = parseDocument(readFileSync(join(directory, file), "utf8"));
+  for (const file of workflowFiles(root)) {
+    const document = parseDocument(readFileSync(join(root, file), "utf8"));
     if (document.errors.length) continue;
     const jobs = document.get("jobs", true);
     if (!isMap(jobs)) continue;

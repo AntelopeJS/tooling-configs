@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { RUNS_ON } from "./ci-runners.ts";
-import { jobsOf, syncCi, workflowWith } from "./helpers/ci-text.ts";
+import {
+  jobsOf,
+  runnerAdvisories,
+  syncCi,
+  workflowWith,
+} from "./helpers/ci-text.ts";
 import { resolve } from "./helpers/runner-expression.ts";
 
 const LINUX = RUNS_ON.linux;
@@ -13,8 +18,16 @@ function matrixJob(runsOn: string, matrix: string): string {
   return `${SELECT}  backend:\n    needs: select\n    runs-on: ${runsOn}\n    strategy:\n      matrix:\n${matrix}    steps:\n      - run: pnpm test\n`;
 }
 
-function runnerAdvisories(advisories: readonly string[]): string[] {
-  return advisories.filter((note) => note.startsWith("Runner:"));
+function assertMatrixLeftAlone(workflow: string, why: RegExp): void {
+  const result = syncCi(workflow);
+  assert.equal(
+    jobsOf(result.content).backend["runs-on"],
+    "${{ matrix.os }}",
+    workflow,
+  );
+  const advisories = runnerAdvisories(result.advisories);
+  assert.equal(advisories.length, 1, workflow);
+  assert.match(advisories[0], why, workflow);
 }
 
 const PUBLIC_LABEL = { linux: "ubuntu-latest", windows: "windows-latest" };
@@ -77,15 +90,10 @@ test("a matrix whose include sync cannot read is left alone with the reason, and
       /os is generated/,
     ],
   ] as const) {
-    const text = syncCi(workflowWith(matrixJob("${{ matrix.os }}", matrix)));
-    assert.equal(
-      jobsOf(text.content).backend["runs-on"],
-      "${{ matrix.os }}",
-      matrix,
+    assertMatrixLeftAlone(
+      workflowWith(matrixJob("${{ matrix.os }}", matrix)),
+      why,
     );
-    const advisories = runnerAdvisories(text.advisories);
-    assert.equal(advisories.length, 1, matrix);
-    assert.match(advisories[0], why, matrix);
   }
   const literal = syncCi(
     workflowWith(
@@ -231,15 +239,10 @@ test("an os key spelled in another case, in an include item or the matrix itself
       /merge key/,
     ],
   ] as const) {
-    const text = syncCi(workflowWith(matrixJob("${{ matrix.os }}", matrix)));
-    assert.equal(
-      jobsOf(text.content).backend["runs-on"],
-      "${{ matrix.os }}",
-      matrix,
+    assertMatrixLeftAlone(
+      workflowWith(matrixJob("${{ matrix.os }}", matrix)),
+      why,
     );
-    const advisories = runnerAdvisories(text.advisories);
-    assert.equal(advisories.length, 1, matrix);
-    assert.match(advisories[0], why, matrix);
   }
 });
 
@@ -318,14 +321,6 @@ test("a matrix or include item key that is an alias, or an include key spelled i
       /Include/,
     ],
   ] as const) {
-    const result = syncCi(text);
-    assert.equal(
-      jobsOf(result.content).backend["runs-on"],
-      "${{ matrix.os }}",
-      text,
-    );
-    const advisories = runnerAdvisories(result.advisories);
-    assert.equal(advisories.length, 1, text);
-    assert.match(advisories[0], why, text);
+    assertMatrixLeftAlone(text, why);
   }
 });

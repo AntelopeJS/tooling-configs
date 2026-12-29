@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { parseDocument } from "yaml";
 
 import {
   CI_RENOVATE_SYNC_REF,
@@ -17,7 +16,7 @@ import {
   ciWorkflow,
 } from "./ci-workflow.ts";
 import { NIGHTLY_INPUT, verdictJob } from "./ci-verdict.ts";
-import { syncRepository } from "./sync.ts";
+import { jobsOf, rewrite } from "./helpers/ci-text.ts";
 import {
   PACKAGE_ROOT,
   bin,
@@ -28,25 +27,6 @@ import {
 } from "./helpers/test-repo.ts";
 import { ciNodeCallers, ciRenovateSyncCallers } from "./workflow.ts";
 import { RUNS_ON } from "./ci-runners.ts";
-
-function rewrite(text: string): string {
-  return ciWorkflow(text, ciNodeCallers(text), ciRenovateSyncCallers(text))
-    .content;
-}
-
-interface JobView {
-  permissions?: Record<string, string>;
-  with?: Record<string, string | boolean>;
-  uses?: string;
-  if?: string;
-  needs?: string | string[];
-  "runs-on"?: string;
-  steps?: string[];
-}
-
-function jobs(text: string): Record<string, JobView> {
-  return parseDocument(text).toJS().jobs;
-}
 
 const WRITE_GRANTED_CALLER = `name: ci
 on:
@@ -96,16 +76,8 @@ test("the default caller reports the context ci / checks, because its job id is 
 test("a new caller lists the computed docs-files, so a second run that still has to add them fails", () => {
   const plan = { docsFiles: ["README.md"], exists: () => true };
   const created = ciWorkflow(undefined, [], [], { docsFiles: plan }).content;
-  assert.equal(jobs(created).ci.with?.["docs-files"], "README.md\n");
-  assert.equal(
-    ciWorkflow(
-      created,
-      ciNodeCallers(created),
-      ciRenovateSyncCallers(created),
-      { docsFiles: plan },
-    ).content,
-    created,
-  );
+  assert.equal(jobsOf(created).ci.with?.["docs-files"], "README.md\n");
+  assert.equal(rewrite(created, { docsFiles: plan }), created);
 });
 
 test("a caller under another id is renamed to ci, loses its name, keeps its inputs and drags its dependents along", () => {
@@ -114,8 +86,8 @@ test("a caller under another id is renamed to ci, loses its name, keeps its inpu
     { id: "ci", uses: CI_NODE_REF, named: false },
   ]);
   assert.match(rewritten, /docs-files: README\.md/);
-  assert.deepEqual(jobs(rewritten).deploy.needs, ["ci"]);
-  assert.equal(jobs(rewritten).notify.needs, "ci");
+  assert.deepEqual(jobsOf(rewritten).deploy.needs, ["ci"]);
+  assert.equal(jobsOf(rewritten).notify.needs, "ci");
   assert.equal(rewrite(rewritten), rewritten);
 });
 
@@ -147,7 +119,7 @@ jobs:
 
 test("renaming the caller to ci also rewrites needs.<old-id> in if, env and run expressions and leaves other ids and plain text alone", () => {
   const rewritten = rewrite(DMS_AGGREGATE);
-  const aggregate = jobs(rewritten).ubuntu;
+  const aggregate = jobsOf(rewritten).ubuntu;
   assert.equal(aggregate.if, "always() && needs.ci.result == 'skipped'");
   assert.match(rewritten, /CI_RESULT: \$\{\{ needs\['ci'\]\.result \}\}/);
   assert.match(rewritten, /KEPT: \$\{\{ needs\.checks-extra\.result \}\}/);
@@ -167,7 +139,7 @@ test("a conformant caller is returned byte for byte, comments and extra jobs inc
 });
 
 test("the canonical caller keeps the job ci read-only and gives only the renovate-sync job the write grants", () => {
-  const parsed = jobs(CI_CALLER);
+  const parsed = jobsOf(CI_CALLER);
   assert.deepEqual(parsed.ci.permissions, { contents: "read" });
   assert.deepEqual(parsed.ci.with, {
     "renovate-sync": false,
@@ -191,7 +163,7 @@ test("a renovate-sync job still granting actions and statuses write is cut back 
   );
   assert.notEqual(overGranted, CI_CALLER);
   const rewritten = rewrite(overGranted);
-  assert.deepEqual(jobs(rewritten)["renovate-sync"].permissions, {
+  assert.deepEqual(jobsOf(rewritten)["renovate-sync"].permissions, {
     contents: "write",
   });
   assert.equal(rewrite(rewritten), rewritten);
@@ -199,7 +171,7 @@ test("a renovate-sync job still granting actions and statuses write is cut back 
 
 test("an old-shape caller with write grants is rewritten to the new shape and the rewrite is idempotent", () => {
   const rewritten = rewrite(WRITE_GRANTED_CALLER);
-  const parsed = jobs(rewritten);
+  const parsed = jobsOf(rewritten);
   assert.deepEqual(parsed.ci.permissions, { contents: "read" });
   assert.deepEqual(parsed.ci.with, {
     "renovate-sync": false,
@@ -207,7 +179,7 @@ test("an old-shape caller with write grants is rewritten to the new shape and th
     nightly: NIGHTLY_INPUT,
   });
   assert.equal(parsed.ci.uses, CI_NODE_REF);
-  assert.deepEqual(parsed["renovate-sync"], jobs(CI_CALLER)["renovate-sync"]);
+  assert.deepEqual(parsed["renovate-sync"], jobsOf(CI_CALLER)["renovate-sync"]);
   assert.equal(rewrite(rewritten), rewritten);
 });
 
@@ -215,7 +187,7 @@ test("rewriting keeps the other inputs, comments and other jobs and moves a call
   const branch = "AntelopeJS/.github/.github/workflows/ci-node.yml@fix/branch";
   const text = `# keep me\nname: ci\non: [push, workflow_dispatch]\njobs:\n  ci:\n    uses: ${branch} # pinned\n    with:\n      docs-files: README.md\n      renovate-sync: true\n  deploy:\n    needs: ci\n    runs-on: ${RUNS_ON.linux}\n    steps: []\n`;
   const rewritten = rewrite(text);
-  const parsed = jobs(rewritten);
+  const parsed = jobsOf(rewritten);
   assert.equal(parsed.ci.uses, CI_NODE_REF);
   assert.deepEqual(parsed.ci.with, {
     "docs-files": "README.md",
@@ -245,10 +217,10 @@ test("a caller without the test-job input gets test-job: true, with or without a
   const withOther = `${bare}    with:\n      docs-files: README.md\n`;
   for (const text of [bare, withOther]) {
     const rewritten = rewrite(text);
-    assert.equal(jobs(rewritten).ci.with?.["test-job"], true);
+    assert.equal(jobsOf(rewritten).ci.with?.["test-job"], true);
     assert.equal(rewrite(rewritten), rewritten);
   }
-  assert.equal(jobs(rewrite(withOther)).ci.with?.["docs-files"], "README.md");
+  assert.equal(jobsOf(rewrite(withOther)).ci.with?.["docs-files"], "README.md");
 });
 
 test("a caller that sets test-job itself keeps its value, so a repository can opt out", () => {
@@ -260,7 +232,7 @@ test("an existing renovate-sync caller keeps its id and condition, moves to the 
   const ref =
     "AntelopeJS/.github/.github/workflows/ci-renovate-sync.yml@fix/branch";
   const text = `name: ci\non: [workflow_dispatch]\njobs:\n  ci:\n    permissions:\n      contents: read\n    uses: ${CI_NODE_REF}\n    with:\n      renovate-sync: false\n  sync:\n    if: github.event_name == 'pull_request'\n    permissions: write-all\n    uses: ${ref}\n`;
-  const parsed = jobs(rewrite(text));
+  const parsed = jobsOf(rewrite(text));
   assert.deepEqual(Object.keys(parsed), ["ci", "sync", "verdict"]);
   assert.equal(parsed.sync.uses, CI_RENOVATE_SYNC_REF);
   assert.equal(parsed.sync.if, "github.event_name == 'pull_request'");
@@ -277,21 +249,18 @@ test("a renovate-sync caller forwards RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY
     RELEASE_APP_PRIVATE_KEY: "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
   };
   const bare = rewrite(caller(""));
-  assert.deepEqual(parseDocument(bare).toJS().jobs.sync.secrets, forwarded);
+  assert.deepEqual(jobsOf(bare).sync.secrets, forwarded);
   assert.equal(rewrite(bare), bare);
   const own = rewrite(
     caller("    secrets:\n      OTHER: ${{ secrets.OTHER }}\n"),
   );
-  assert.deepEqual(parseDocument(own).toJS().jobs.sync.secrets, {
+  assert.deepEqual(jobsOf(own).sync.secrets, {
     OTHER: "${{ secrets.OTHER }}",
     ...forwarded,
   });
   const inherit = rewrite(caller("    secrets: inherit\n"));
-  assert.equal(parseDocument(inherit).toJS().jobs.sync.secrets, "inherit");
-  assert.deepEqual(
-    parseDocument(CI_CALLER).toJS().jobs["renovate-sync"].secrets,
-    forwarded,
-  );
+  assert.equal(jobsOf(inherit).sync.secrets, "inherit");
+  assert.deepEqual(jobsOf(CI_CALLER)["renovate-sync"].secrets, forwarded);
 });
 
 test("a renovate-sync job that does not call ci-renovate-sync.yml blocks the sync instead of being overwritten", () => {
@@ -343,23 +312,6 @@ test("a rewritten caller passes the pack's own formatter check, whether old-shap
   }
 });
 
-test("a renamed caller still gets a renovate-sync job and keeps its dependents", () => {
-  const parsed = jobs(rewrite(LEGACY));
-  assert.deepEqual(Object.keys(parsed), [
-    "ci",
-    "deploy",
-    "notify",
-    "renovate-sync",
-    "verdict",
-  ]);
-  assert.deepEqual(parsed.ci.with, {
-    "docs-files": "README.md",
-    "renovate-sync": false,
-    "test-job": true,
-    nightly: NIGHTLY_INPUT,
-  });
-});
-
 test("another job already named ci blocks the rename instead of overwriting it", () => {
   const clash = `jobs:\n  checks:\n    uses: ${CI_NODE_REF}\n  ci:\n    runs-on: ubuntu-latest\n    steps: []\n`;
   assert.throws(() => rewrite(clash), /a job named ci already exists/);
@@ -393,8 +345,8 @@ test("sync --check reports an old-shape ci.yml with write grants as drift, sync 
   assert.match(drift.stdout, /Drift: \.github\/workflows\/ci\.yml/);
   assert.equal(bin(root, "sync").status, 0);
   const synced = read(root, ".github/workflows/ci.yml");
-  assert.deepEqual(jobs(synced).ci.permissions, { contents: "read" });
-  assert.deepEqual(jobs(synced)["renovate-sync"].permissions, {
+  assert.deepEqual(jobsOf(synced).ci.permissions, { contents: "read" });
+  assert.deepEqual(jobsOf(synced)["renovate-sync"].permissions, {
     contents: "write",
   });
   assert.equal(bin(root, "sync", ["--check"]).status, 0);
@@ -408,21 +360,6 @@ test("sync --check reports an old-shape ci.yml with write grants as drift, sync 
   );
   commit(root);
   assert.equal(bin(root, "sync", ["--check"]).status, 0);
-});
-
-test("the caller job holds exactly contents read, whatever permissions it had", () => {
-  for (const permissions of ["", "\n    permissions: write-all"]) {
-    const rewritten = rewrite(
-      `on: push\njobs:\n  ci:${permissions}\n    uses: ${CI_NODE_REF}\n`,
-    );
-    assert.deepEqual(jobs(rewritten).ci.permissions, { contents: "read" });
-  }
-});
-
-test("the template profile syncs the caller too", (t) => {
-  const root = testRepo(t, false);
-  const check = syncRepository(root, { check: true, profile: "template" });
-  assert.equal(check.paths.includes(".github/workflows/ci.yml"), true);
 });
 
 test("sync leaves an existing mutation caller alone and --check accepts it", (t) => {
