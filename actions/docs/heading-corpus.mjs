@@ -51,4 +51,5 @@ export const TITLE_CASE_HEADINGS = [
   "Get PR Metadata",
   "Claude Code Setup",
   "Using AI Agents",
+  "Configure Claude In Codex",
 ];

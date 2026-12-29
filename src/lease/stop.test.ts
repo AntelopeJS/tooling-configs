@@ -156,6 +156,29 @@ test(
   },
 );
 
+async function underParent(t: test.TestContext, parent: string) {
+  const root = scratch(t);
+  const worktree = gitInit(join(root, "w"));
+  const env = externalEnv(join(root, ".home"));
+  const printed = await leasedEnv(worktree, env);
+  const started = startCaptured(
+    process.execPath,
+    ["-e", parent, ...LEASE_ARGV, "run", "--", process.execPath, "-e", TREE],
+    { cwd: worktree, env, detached: true },
+  );
+  reap(t, started.child.pid ?? 0, true);
+  const [run = 0, kid = 0] = pidsOf(await firstLine(started));
+  reap(t, run, false);
+  reap(t, kid, false);
+  return {
+    worktree,
+    env,
+    dir: String(printed.ANTELOPEJS_LEASE_DIR),
+    started,
+    pids: [run, kid],
+  };
+}
+
 test(
   "down --stop stops the child of a run whose leader already exited (fails when it finds a run's processes through the run's own pid or group leader, which is gone)",
   { timeout: 30_000, skip: STOP_UNSUPPORTED },
@@ -164,19 +187,8 @@ test(
     const worktree = gitInit(join(root, "w"));
     const env = externalEnv(join(root, ".home"));
     const printed = await leasedEnv(worktree, env);
-    const started = startCaptured(
-      LEASE_ARGV[0] ?? "",
-      [
-        ...LEASE_ARGV.slice(1),
-        "run",
-        "--",
-        process.execPath,
-        "-e",
-        LEAVE_CHILD,
-      ],
-      { cwd: worktree, env, detached: true },
-    );
-    const kid = Number(await firstLine(started));
+    const { started, line } = await startRun(t, worktree, env, LEAVE_CHILD);
+    const kid = Number(line);
     reap(t, kid, false);
     await started.done;
     const seen = see([kid]);
@@ -192,37 +204,16 @@ test(
   "down --stop counts a run that exited but that its parent never reaped as gone (fails when a zombie counts as alive, as a kill(-pid, 0) group probe does, so down reports it still running after SIGKILL and keeps the lease)",
   { timeout: 30_000, skip: STOP_UNSUPPORTED },
   async (t) => {
-    const root = scratch(t);
-    const worktree = gitInit(join(root, "w"));
-    const env = externalEnv(join(root, ".home"));
-    const printed = await leasedEnv(worktree, env);
-    const started = startCaptured(
-      process.execPath,
-      [
-        "-e",
-        UNREAPING_PARENT,
-        ...LEASE_ARGV,
-        "run",
-        "--",
-        process.execPath,
-        "-e",
-        TREE,
-      ],
-      { cwd: worktree, env, detached: true },
-    );
-    reap(t, started.child.pid ?? 0, true);
-    const [run = 0, kid = 0] = pidsOf(await firstLine(started));
-    reap(t, run, false);
-    reap(t, kid, false);
-    const seen = see([run, kid]);
+    const { worktree, env, dir, pids } = await underParent(t, UNREAPING_PARENT);
+    const seen = see(pids);
     const outcome = await lease(["down", "--stop"], worktree, env);
     assert.equal(outcome.code, 0, outcome.stderr);
     assert.deepEqual(
       stoppedPids(outcome.stdout),
-      [run, kid].toSorted((a, b) => a - b),
+      pids.toSorted((a, b) => a - b),
     );
     assert.deepEqual(running(seen), []);
-    assert.equal(existsSync(String(printed.ANTELOPEJS_LEASE_DIR)), false);
+    assert.equal(existsSync(dir), false);
   },
 );
 
@@ -230,38 +221,20 @@ test(
   "down --stop stops the child of a run that does not lead its process group, as a run started from a script does (fails when it signals a non-leading run alone, leaving its child behind)",
   { timeout: 30_000, skip: STOP_UNSUPPORTED },
   async (t) => {
-    const root = scratch(t);
-    const worktree = gitInit(join(root, "w"));
-    const env = externalEnv(join(root, ".home"));
-    const printed = await leasedEnv(worktree, env);
-    const started = startCaptured(
-      process.execPath,
-      [
-        "-e",
-        WAITING_PARENT,
-        ...LEASE_ARGV,
-        "run",
-        "--",
-        process.execPath,
-        "-e",
-        TREE,
-      ],
-      { cwd: worktree, env, detached: true },
+    const { worktree, env, dir, started, pids } = await underParent(
+      t,
+      WAITING_PARENT,
     );
-    reap(t, started.child.pid ?? 0, true);
-    const [run = 0, kid = 0] = pidsOf(await firstLine(started));
-    reap(t, run, false);
-    reap(t, kid, false);
-    const seen = see([run, kid]);
+    const seen = see(pids);
     const outcome = await lease(["down", "--stop"], worktree, env);
     assert.equal(outcome.code, 0, outcome.stderr);
     assert.deepEqual(
       stoppedPids(outcome.stdout),
-      [run, kid].toSorted((a, b) => a - b),
+      pids.toSorted((a, b) => a - b),
     );
     await started.done;
     assert.deepEqual(running(seen), []);
-    assert.equal(existsSync(String(printed.ANTELOPEJS_LEASE_DIR)), false);
+    assert.equal(existsSync(dir), false);
   },
 );
 

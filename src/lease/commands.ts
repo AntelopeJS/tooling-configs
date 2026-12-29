@@ -65,7 +65,7 @@ export async function run(
   return launch(command, leaseEnv(lease, env, as));
 }
 
-function stateLabel(state: LeaseState): string {
+export function stateLabel(state: LeaseState): string {
   if (state.kind === "unreadable") return `${state.kind}:${state.code}`;
   return state.kind === "stale" || state.kind === "orphaned"
     ? `${state.kind}:${state.reason}`

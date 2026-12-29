@@ -233,7 +233,6 @@ export function checkDocs({
   root = process.cwd(),
   files,
   project = "",
-  standard,
   valeBin,
 }) {
   root = realpathSync(root);
@@ -303,7 +302,7 @@ export function checkDocs({
     });
   }
   checkOwnVersions(documents, context);
-  if (standard ?? readStandard(root)) {
+  if (readStandard(root)) {
     checkStandard({
       root,
       documents,

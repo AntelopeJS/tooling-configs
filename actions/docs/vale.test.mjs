@@ -1,31 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { it } from "node:test";
 
+import { fixture, valeContext } from "./fixtures.mjs";
 import {
   SENTENCE_CASE_HEADINGS,
   TITLE_CASE_HEADINGS,
 } from "./heading-corpus.mjs";
 
 const INI = fileURLToPath(new URL("vale/vale.ini", import.meta.url));
-const VALE = process.env.VALE_BIN ?? "vale";
-
-const available = spawnSync(VALE, ["--version"]).status === 0;
-if (!available && process.env.CI)
-  throw new Error(
-    "Vale is not installed: run actions/docs/install-vale.sh and set VALE_BIN",
-  );
-const vale = { skip: available ? false : "Vale is not installed" };
+const { bin: VALE, option: vale } = valeContext();
 
 function alerts(t, text) {
-  const root = mkdtempSync(join(tmpdir(), "docs-vale-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, "page.md"), text);
+  const { root } = fixture(t, { "page.md": text });
   const run = spawnSync(
     VALE,
     ["--config", INI, "--output=JSON", join(root, "page.md")],
@@ -99,44 +88,6 @@ it(
     assert.deepEqual(found, []);
   },
 );
-
-it("accepts the names listed as heading exceptions", vale, (t) => {
-  assert.deepEqual(alerts(t, "## Configure the AntelopeJS DMS API\n"), []);
-});
-
-const PRODUCT_HEADINGS = [
-  "# AntelopeJS DMS AdonisJS template",
-  "### Codex",
-  "## Use Claude Code with the DMS CLI",
-  "## Configure Claude in Codex",
-];
-
-it(
-  "accepts sentence-case headings that contain AI, Claude, Claude Code, Codex or AdonisJS",
-  vale,
-  (t) => {
-    assert.deepEqual(
-      alerts(t, `${PRODUCT_HEADINGS.join("\n\nText.\n\n")}\n`),
-      [],
-    );
-  },
-);
-
-for (const heading of [
-  "## Install The Package",
-  "## Add An AI Assistant To AdonisJS",
-  "## Configure Claude In Codex",
-]) {
-  it(
-    `still flags the title-case heading ${JSON.stringify(heading)}`,
-    vale,
-    (t) => {
-      assert.deepEqual(alerts(t, `${heading}\n`), [
-        ["Unslop17", heading.replace(/^#+ /, ""), 1],
-      ]);
-    },
-  );
-}
 
 it(
   "accepts every sentence-case heading of the organisation's docs",

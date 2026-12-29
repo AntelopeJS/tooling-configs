@@ -203,7 +203,6 @@ export async function stopOwn(
   id: LeaseId,
   report: (line: string) => void,
 ): Promise<void> {
-  assertStopSupported();
   const marker = leaseMarker(id);
   const stopper =
     process.platform === "win32" ? WINDOWS_STOPPER : linuxStopper();

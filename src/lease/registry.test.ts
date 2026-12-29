@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { stateLabel } from "./commands.ts";
 import type { ParsedRecord } from "./protocol.ts";
 import { leaseId } from "./protocol.ts";
 import {
@@ -31,11 +32,7 @@ function present(inode: number, birth: number): LeaseFacts["git"] {
 }
 
 function label(parsed: ParsedRecord | undefined, facts: LeaseFacts): string {
-  const state = leaseState(parsed, facts);
-  if (state.kind === "unreadable") return `${state.kind}:${state.code}`;
-  return state.kind === "stale" || state.kind === "orphaned"
-    ? `${state.kind}:${state.reason}`
-    : state.kind;
+  return stateLabel(leaseState(parsed, facts));
 }
 
 test("leaseState reads a .git entry with the recorded inode but a new birth time as recreated (fails when identity is the .git inode alone, which ext4 often hands to the next checkout at the same path)", () => {

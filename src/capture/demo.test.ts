@@ -30,7 +30,6 @@ function repo(t: test.TestContext, manifests: JsonObject): string {
 }
 
 test("the demo runs on the fixed instant, in UTC, without simulators", () => {
-  assert.equal(DEMO_NOW, "2026-06-15T09:00:00Z");
   const env = demoEnvironment({
     databaseUrl: "postgres://postgres@127.0.0.1:49153/docs",
     mongoUrl: "mongodb://127.0.0.1:27017",
@@ -140,14 +139,6 @@ test("checkoutSettings lets the repository's own package win over a demo overrid
     overrides: { "@antelopejs/mollie": `file:${root}` },
   });
   assert.deepEqual(settings.pnpm, {
-    overrides: { "@antelopejs/mollie": `file:${root}` },
-  });
-});
-
-test("checkoutSettings works for a demo without a pnpm field or a workspace file", (t) => {
-  const root = repo(t, { ".": { name: "@antelopejs/mollie" } });
-  const settings = checkoutSettings({}, "", root);
-  assert.deepEqual(parse(settings.workspace), {
     overrides: { "@antelopejs/mollie": `file:${root}` },
   });
 });

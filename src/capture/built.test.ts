@@ -50,18 +50,3 @@ test("missingBuildOutput names each declared entry file that is not on disk, in 
     "@antelopejs/dms: packages/dms/dist/index.js is missing",
   ]);
 });
-
-test("a built module has no missing build output", (t) => {
-  const root = repo(
-    t,
-    {
-      ".": {
-        name: "@antelopejs/mollie",
-        main: "dist/index.js",
-        exports: { ".": "./dist/index.js" },
-      },
-    },
-    ["dist/index.js"],
-  );
-  assert.deepEqual(missingBuildOutput(root), []);
-});

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   readFileSync,
@@ -69,7 +69,7 @@ const TYPESCRIPT_7_FILES = {
 };
 
 /** A checkout whose `typescript` is the TypeScript 7 entry. */
-export function typescript7Fixture(t, text, files = {}) {
+export function typescript7Fixture(t, text) {
   return fixture(t, {
     "README.md": text,
     "package.json": '{"type":"module"}',
@@ -79,8 +79,21 @@ export function typescript7Fixture(t, text, files = {}) {
       include: ["src/**/*.ts"],
     }),
     ...TYPESCRIPT_7_FILES,
-    ...files,
   });
+}
+
+/** Resolves the Vale binary and `node:test` skip option, throwing in CI when Vale is missing. */
+export function valeContext() {
+  const bin = process.env.VALE_BIN ?? "vale";
+  const available = spawnSync(bin, ["--version"]).status === 0;
+  if (!available && process.env.CI)
+    throw new Error(
+      "Vale is not installed: run actions/docs/install-vale.sh and set VALE_BIN",
+    );
+  return {
+    bin,
+    option: { skip: available ? false : "Vale is not installed" },
+  };
 }
 
 /** Zips a one-line file named `name` with PowerShell and returns the zip bytes; Windows only. */

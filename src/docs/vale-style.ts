@@ -50,11 +50,9 @@ function renderCheck(check: UnslopCheck): string {
 }
 
 /** Every generated file of the Vale configuration, by path relative to the `vale` folder. */
-export function valeFiles(
-  rules: readonly UnslopRule[] = UNSLOP_RULES,
-): Map<string, string> {
+export function valeFiles(): Map<string, string> {
   const files = new Map<string, string>([["vale.ini", VALE_INI]]);
-  for (const rule of rules) {
+  for (const rule of UNSLOP_RULES) {
     if (rule.check)
       files.set(
         `styles/${VALE_STYLE}/Unslop${String(rule.id).padStart(2, "0")}.yml`,

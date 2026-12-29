@@ -21,13 +21,11 @@ function groupAlive(pid: number): boolean {
   }
 }
 
-/** Kills the process `pid` and everything it started, since Windows has no process groups to signal; whether it found the process. */
-function killTree(pid: number): boolean {
-  return (
-    spawnSync("taskkill", ["/pid", String(pid), "/t", "/f"], {
-      stdio: "ignore",
-    }).status === 0
-  );
+/** Kills the process `pid` and everything it started, since Windows has no process groups to signal. */
+function killTree(pid: number): void {
+  spawnSync("taskkill", ["/pid", String(pid), "/t", "/f"], {
+    stdio: "ignore",
+  });
 }
 
 function signalGroup(

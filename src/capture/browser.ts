@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import type sharp from "sharp";
+import sharp from "sharp";
 
 import { DEMO_NOW } from "./demo.ts";
 import type { RawImage } from "./compare.ts";
@@ -13,8 +13,6 @@ const STEP_TIMEOUT_MS = 30_000;
 /** Longer than the 1 s interval at which a relative time such as "Updated 12 s ago" redraws. */
 const REDRAW_MS = 1100;
 const READY: ReadyOptions = { timeoutMs: 60_000, quietMs: 500, pollMs: 50 };
-
-export type Sharp = typeof sharp;
 
 declare global {
   /** Set in a captured page: puts `Date.now()` back on the frozen instant, for the shot. */
@@ -291,11 +289,11 @@ export function playwrightScenes(
 }
 
 /** Lossless WebP, so decoding what was written gives back the pixels that were captured. */
-export function encodeWebp(sharp: Sharp, png: Buffer): Promise<Buffer> {
+export function encodeWebp(png: Buffer): Promise<Buffer> {
   return sharp(png).webp({ lossless: true }).toBuffer();
 }
 
-export async function decode(sharp: Sharp, image: Buffer): Promise<RawImage> {
+export async function decode(image: Buffer): Promise<RawImage> {
   const { data, info } = await sharp(image)
     .ensureAlpha()
     .raw()
