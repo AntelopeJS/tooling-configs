@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CHECK_STEPS } from "../guardrails/checks.ts";
+import { commit, git, put } from "../guardrails/helpers/test-repo.ts";
 import { checkConsumers } from "./consumers.ts";
 import { consumerMachine } from "./helpers/consumer-machine.ts";
 
@@ -113,5 +114,24 @@ test(
         .map(({ files }) => files.split(" ").at(-1)),
       ["sidecar", "pnpm-lock.yaml"],
     );
+  },
+);
+
+test(
+  "a consumer with an integration branch is checked on that branch, which checking its default branch would not",
+  POSIX,
+  async (t) => {
+    const { dir, source, calls } = consumerMachine(t);
+    put(source, "package.json", '{"name":"@antelopejs-private/cloud"}');
+    commit(source);
+    git(source, ["switch", "-qc", "develop"]);
+    put(source, "only-on-develop", "");
+    commit(source);
+    git(source, ["switch", "-q", "-"]);
+    await checkConsumers(["alpha"], dir, "unused.tgz", "registry", {
+      concurrency: 1,
+    });
+    const installed = calls().find(({ args }) => args.startsWith("install"));
+    assert.match(installed?.files ?? "", /only-on-develop/u);
   },
 );

@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
 } from "node:fs";
@@ -22,6 +23,7 @@ import {
   WARNING_DAYS,
   warningRules,
 } from "../oxc/rollout.ts";
+import { ciProfile, INTEGRATION_BRANCHES } from "../guardrails/ci-profile.ts";
 import {
   type ReadRequired,
   requiredContextProblems,
@@ -71,8 +73,17 @@ interface GitCredentials {
   env: NodeJS.ProcessEnv;
 }
 
-const QUERY =
-  "query($endCursor: String, $org: String!, $manifest: String!) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) { ... on Blob { text } } } } } }";
+const BLOB = "{ ... on Blob { text } }";
+/** One manifest per integration branch, each under the alias {@link manifestAlias} gives it. */
+const INTEGRATION_MANIFESTS = INTEGRATION_BRANCHES.map(
+  (branch) =>
+    `${manifestAlias(branch)}: object(expression: ${JSON.stringify(`${branch}:package.json`)}) ${BLOB}`,
+).join(" ");
+const QUERY = `query($endCursor: String, $org: String!, $manifest: String!) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) ${BLOB} ${INTEGRATION_MANIFESTS} } } } }`;
+
+function manifestAlias(branch: string): string {
+  return `packageJson${INTEGRATION_BRANCHES.indexOf(branch)}`;
+}
 
 type Failure =
   | "violations"
@@ -95,9 +106,18 @@ function dependsOnPackage(manifest: Record<string, JsonValue>): boolean {
   });
 }
 
+/** The manifest of the repo in `node` under `alias`, empty when it has none there. */
+function nodeManifest(
+  node: Record<string, JsonValue>,
+  alias: string,
+): Record<string, JsonValue> {
+  return parseManifest(optStr(optChild(node, alias) ?? {}, "text"));
+}
+
 /**
- * The repos in the pages of the org query that depend on the package and have a `lint` script, sorted by name. The
- * package's own repo is left out. Throws when none is left, so a run that checked nothing never looks clean.
+ * The repos in the pages of the org query that depend on the package and have a `lint` script, sorted by name, each
+ * read on the integration branch of its CI profile when it has one, else on its default branch. The package's own repo
+ * is left out. Throws when none is left, so a run that checked nothing never looks clean.
  */
 export function parseConsumers(pages: JsonValue): string[] {
   const consumers = list(pages, "pages").flatMap((page) => {
@@ -106,9 +126,12 @@ export function parseConsumers(pages: JsonValue): string[] {
       "repositories",
     );
     return children(repositories, "nodes").flatMap((node) => {
-      const manifest = parseManifest(
-        optStr(optChild(node, "packageJson") ?? {}, "text"),
-      );
+      const onDefault = nodeManifest(node, "packageJson");
+      const branch = ciProfile(optStr(onDefault, "name")).integrationBranch;
+      const manifest =
+        branch === undefined
+          ? onDefault
+          : nodeManifest(node, manifestAlias(branch));
       const lint = optStr(optChild(manifest, "scripts") ?? {}, "lint");
       if (lint === undefined || !dependsOnPackage(manifest)) return [];
       if (optStr(manifest, "name") === PACKAGE) return [];
@@ -295,7 +318,7 @@ function run(
   });
 }
 
-/** Every consumer of the org, found with one paginated GraphQL query through `gh`. */
+/** Every consumer of the org, found with one paginated GraphQL query through `gh`, as {@link parseConsumers} reads it. */
 export async function discoverConsumers(): Promise<string[]> {
   const result = await run(
     "gh",
@@ -355,7 +378,11 @@ async function gitCredentials(): Promise<GitCredentials> {
     : { args: [], env: {} };
 }
 
-/** Clones `name` into `dir` anew: code of the consumer ran in an earlier checkout and could have changed its git config, which git obeys while it holds the token. */
+/**
+ * Clones `name` into `dir` anew: code of the consumer ran in an earlier checkout and could have changed its git config,
+ * which git obeys while it holds the token. When the CI profile of the clone's package names an integration branch,
+ * clones that branch instead.
+ */
 async function checkout(
   dir: string,
   name: string,
@@ -363,15 +390,37 @@ async function checkout(
   signal: AbortSignal | undefined,
 ): Promise<CommandResult> {
   const url = `https://github.com/${ORG}/${name}.git`;
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dirname(dir), { recursive: true });
-  return run(
-    "git",
-    [...credentials.args, "clone", "--depth", "1", "--quiet", url, dir],
-    dirname(dir),
-    credentials.env,
-    signal,
-  );
+  const clone = (branch: string[]) => {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dirname(dir), { recursive: true });
+    return run(
+      "git",
+      [
+        ...credentials.args,
+        "clone",
+        "--depth",
+        "1",
+        "--quiet",
+        ...branch,
+        url,
+        dir,
+      ],
+      dirname(dir),
+      credentials.env,
+      signal,
+    );
+  };
+  const cloned = await clone([]);
+  if (cloned.status !== 0) return cloned;
+  const branch = integrationBranchOf(dir);
+  return branch === undefined ? cloned : clone(["--branch", branch]);
+}
+
+function integrationBranchOf(dir: string): string | undefined {
+  const path = join(dir, "package.json");
+  if (!existsSync(path)) return undefined;
+  const manifest = parseManifest(readFileSync(path, "utf8"));
+  return ciProfile(optStr(manifest, "name")).integrationBranch;
 }
 
 async function trackedFiles(
