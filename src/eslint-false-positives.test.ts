@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 
 import { ESLint } from "eslint";
 
 import { antelopeNuxtConfig } from "./eslint.ts";
+import { scratchFiles } from "./helpers/scratch-files.ts";
 
 const OVERLOADS = `function pick(value: string): string;
 function pick(value: number): number;
@@ -18,13 +16,10 @@ const Size: Size = { width: pick(0) };
 `;
 
 async function lintNuxtLayer(files: Record<string, string>) {
-  const root = mkdtempSync(join(tmpdir(), "antelope-eslint-"));
+  const scratch = scratchFiles(files);
   try {
-    for (const [name, source] of Object.entries(files)) {
-      writeFileSync(join(root, name), source);
-    }
     const eslint = new ESLint({
-      cwd: root,
+      cwd: scratch.root,
       overrideConfigFile: true,
       overrideConfig: await antelopeNuxtConfig(),
     });
@@ -33,12 +28,12 @@ async function lintNuxtLayer(files: Record<string, string>) {
       .flatMap((result) =>
         result.messages.map(
           (message) =>
-            `${result.filePath.slice(root.length + 1)}:${message.line} ${message.ruleId ?? message.message}`,
+            `${result.filePath.slice(scratch.root.length + 1)}:${message.line} ${message.ruleId ?? message.message}`,
         ),
       )
       .toSorted();
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    scratch.remove();
   }
 }
 

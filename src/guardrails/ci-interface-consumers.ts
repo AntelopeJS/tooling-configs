@@ -1,17 +1,13 @@
 import { isMap, isScalar, type Document, type YAMLMap } from "yaml";
 
 import { addJob, callersOf, grant } from "./ci-maintenance.ts";
+import { normalizeDirectory } from "./release-workflow.ts";
 import { sharedWorkflow, sharedWorkflowCall } from "./workflow.ts";
 
 const INTERFACE_CONSUMERS_ID = "interface-consumers";
 const INTERFACE_CONSUMERS_REF = sharedWorkflow("interface-consumers.yml");
 const DIRECTORY_INPUT = "interface-directory";
 const CALL = { call: sharedWorkflowCall("interface-consumers.yml") };
-
-function normalizeDirectory(directory: string): string {
-  const trimmed = directory.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
-  return trimmed === "" ? "." : trimmed;
-}
 
 function callerDirectory(job: YAMLMap): string | undefined {
   const inputs = job.get("with", true);

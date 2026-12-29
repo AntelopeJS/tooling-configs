@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseDocument } from "yaml";
 
 import { CI_CALLER, CI_NODE_REF, ciWorkflow } from "./ci-workflow.ts";
 import { callsVerdictWorkflow, verdictNotes } from "./ci-verdict.ts";
-import { fixture } from "./helpers/ci-text.ts";
+import { fixture, jobsOf, rewrite, type JobView } from "./helpers/ci-text.ts";
 import {
   PACKAGE_ROOT,
   bin,
@@ -13,40 +12,10 @@ import {
   read,
   testRepo,
 } from "./helpers/test-repo.ts";
-import { ciNodeCallers, ciRenovateSyncCallers } from "./workflow.ts";
-
-interface JobView {
-  needs?: string | string[];
-  if?: string;
-  with?: Record<string, string | boolean>;
-  steps?: unknown[];
-  uses?: string;
-  permissions?: Record<string, string>;
-}
-
-interface WorkflowView {
-  on: {
-    workflow_dispatch?: {
-      inputs?: {
-        nightly?: { description: string; type: string; default: boolean };
-      };
-    };
-  };
-  jobs: Record<string, JobView>;
-}
-
-function rewrite(text: string): string {
-  return ciWorkflow(text, ciNodeCallers(text), ciRenovateSyncCallers(text))
-    .content;
-}
-
-function view(text: string): WorkflowView {
-  return parseDocument(text).toJS();
-}
 
 /** What keeps the verdict of `text` from covering the file: each job it does not need, and an `if` other than !cancelled(). */
 function uncovered(text: string): string[] {
-  const { jobs } = view(text);
+  const jobs = jobsOf(text);
   const verdict = jobs.verdict;
   if (!verdict) return ["no verdict job"];
   const needs = [verdict.needs ?? []].flat();
@@ -78,7 +47,7 @@ const E2E = `  e2e:
 test("a new caller gets a verdict job needing ci and renovate-sync with if: ${{ !cancelled() }}, so a sync that leaves the Renovate sync a result the merge queue merges past fails", () => {
   const created = ciWorkflow(undefined, [], []).content;
   assert.deepEqual(uncovered(created), []);
-  assert.deepEqual(Object.keys(view(created).jobs), [
+  assert.deepEqual(Object.keys(jobsOf(created)), [
     "ci",
     "renovate-sync",
     "verdict",
@@ -90,7 +59,7 @@ test("a caller forwards the nightly dispatch input to ci-node.yml, so a sync tha
   const rewritten = rewrite(
     `on: push\njobs:\n  ci:\n    uses: ${CI_NODE_REF}\n`,
   );
-  const { jobs } = view(rewritten);
+  const jobs = jobsOf(rewritten);
   assert.equal(jobs.ci.with?.nightly, "${{ inputs.nightly == true }}");
   assert.equal(rewrite(rewritten), rewritten);
 });
@@ -104,7 +73,7 @@ test("a verdict that misses a repository job is replaced by the thin call needin
   const rewritten = rewrite(partial);
   assert.deepEqual(uncovered(rewritten), []);
   assert.deepEqual(
-    view(rewritten).jobs.verdict,
+    jobsOf(rewritten).verdict,
     thinVerdict(["ci", "renovate-sync", "e2e"]),
   );
   assert.equal(rewrite(rewritten), rewritten);
@@ -122,7 +91,7 @@ test("a verdict with a name, env, runs-on and steps becomes the thin call in the
       - run: echo own
 ${E2E.replace("  e2e:", "  e2e-after:")}`;
   const rewritten = rewrite(inline);
-  const { jobs } = view(rewritten);
+  const jobs = jobsOf(rewritten);
   assert.deepEqual(Object.keys(jobs), [
     "ci",
     "renovate-sync",
@@ -274,7 +243,7 @@ function caller(extra: string): string {
 }
 
 function verdictWith(text: string): Record<string, string | boolean> {
-  return view(rewrite(text)).jobs.verdict?.with ?? {};
+  return jobsOf(rewrite(text)).verdict?.with ?? {};
 }
 
 const DMS = caller(

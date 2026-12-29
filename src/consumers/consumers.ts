@@ -182,11 +182,18 @@ function utcDay(date: string): number {
   return Date.parse(`${date}T00:00:00Z`) / DAY_MS;
 }
 
-function indentedOutput(verdict: { repo: string; output: string }): string[] {
-  return verdict.output
-    .trimEnd()
-    .split("\n")
-    .map((line) => `  ${line}`);
+function verdictLines(verdict: {
+  repo: string;
+  kind: Failure;
+  output: string;
+}): string[] {
+  return [
+    `${verdict.repo}: ${verdict.kind}`,
+    ...verdict.output
+      .trimEnd()
+      .split("\n")
+      .map((line) => `  ${line}`),
+  ];
 }
 
 /**
@@ -218,10 +225,7 @@ export function rolloutLines(
       (verdict.kind === "rule warnings" && !found.size);
     if (isUnchecked) {
       unchecked.push(verdict.repo);
-      lines.push(
-        `${verdict.repo}: ${verdict.kind}`,
-        ...indentedOutput(verdict),
-      );
+      lines.push(...verdictLines(verdict));
     }
     for (const rule of found) breakers.get(rule)?.push(verdict.repo);
   }
@@ -260,11 +264,7 @@ export function reportLines(
   const lines = verdicts.flatMap((verdict) => {
     if (verdict.kind === "clean") return [];
     names.push(verdict.repo);
-    const output = verdict.output.trimEnd().split("\n");
-    return [
-      `${verdict.repo}: ${verdict.kind}`,
-      ...output.map((line) => `  ${line}`),
-    ];
+    return verdictLines(verdict);
   });
   if (!names.length) return [];
   lines.push(CONSUMER_RUNS[mode].summary(names, verdicts.length));

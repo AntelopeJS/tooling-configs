@@ -20,7 +20,6 @@ export function neededIds(job: YAMLMap): string[] {
   );
 }
 
-/** Whether `value` is a string. */
 export function isText(value: unknown): value is string {
   return String(value) === value;
 }

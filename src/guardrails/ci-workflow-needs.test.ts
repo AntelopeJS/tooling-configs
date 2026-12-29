@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseDocument } from "yaml";
 
 import { CANCEL_IN_PROGRESS } from "./ci-hand-jobs.ts";
 import { RUNS_ON } from "./ci-runners.ts";
@@ -8,13 +7,9 @@ import {
   CI_RENOVATE_SYNC_REF,
   RELEASE_APP_SECRETS_YAML,
 } from "./ci-maintenance.ts";
-import {
-  CI_CALLER,
-  CI_NODE_REF,
-  ciTriggers,
-  ciWorkflow,
-} from "./ci-workflow.ts";
+import { CI_CALLER, CI_NODE_REF, ciTriggers } from "./ci-workflow.ts";
 import { NIGHTLY_INPUT, verdictJob } from "./ci-verdict.ts";
+import { jobsOf, rewrite } from "./helpers/ci-text.ts";
 import {
   PACKAGE_ROOT,
   bin,
@@ -23,17 +18,11 @@ import {
   read,
   syncedRepo,
 } from "./helpers/test-repo.ts";
-import { ciNodeCallers, ciRenovateSyncCallers } from "./workflow.ts";
 
 const DMS_545_STALE_GATE = read(
   PACKAGE_ROOT,
   "src/guardrails/fixtures/dms-545-d5638a92-stale-gate-needs.txt",
 );
-
-function rewrite(text: string): string {
-  return ciWorkflow(text, ciNodeCallers(text), ciRenovateSyncCallers(text))
-    .content;
-}
 
 const DMS_22ED5906_GATE = `name: ci
 ${ciTriggers}permissions:
@@ -149,10 +138,7 @@ test("the dms 22ed5906 gate on checks is renamed to ci with its needs.checks ref
   const synced = read(root, ".github/workflows/ci.yml");
   assert.match(synced, /needs\.ci\.result == 'skipped'/);
   assert.doesNotMatch(synced, /needs\.checks/);
-  assert.deepEqual(parseDocument(synced).toJS().jobs.ubuntu.needs, [
-    "ci",
-    "backend",
-  ]);
+  assert.deepEqual(jobsOf(synced).ubuntu.needs, ["ci", "backend"]);
   commit(root);
   assert.equal(bin(root, "sync", ["--check"]).status, 0);
 });

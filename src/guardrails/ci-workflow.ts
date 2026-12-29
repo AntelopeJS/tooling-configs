@@ -157,19 +157,6 @@ function setHeader(
   return triggers || concurrency;
 }
 
-function skipsRenovateSync(job: YAMLMap): boolean {
-  const inputs = job.get("with", true);
-  return isMap(inputs) && inputs.get("renovate-sync") === false;
-}
-
-function skipRenovateSync(document: Document, job: YAMLMap): boolean {
-  if (skipsRenovateSync(job)) return false;
-  const inputs = job.get("with", true);
-  if (isMap(inputs)) inputs.set("renovate-sync", false);
-  else job.set("with", document.createNode({ "renovate-sync": false }));
-  return true;
-}
-
 function setTestJob(
   document: Document,
   job: YAMLMap,
@@ -440,7 +427,7 @@ export function ciWorkflow(
     renameCaller(document, { key: pair.key, value: pair.value }, caller) ||
     changed;
   changed = grant(document, pair.value, { contents: "read" }) || changed;
-  changed = skipRenovateSync(document, pair.value) || changed;
+  changed = setInput(document, pair.value, "renovate-sync", false) || changed;
   changed =
     setCallerInputs(document, pair.value, placeholderTests, plan) || changed;
   const header = setHeader(document, profile, template);

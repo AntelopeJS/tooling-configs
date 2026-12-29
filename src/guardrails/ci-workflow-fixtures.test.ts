@@ -224,7 +224,25 @@ test("dms: the formal and formal-generated jobs calling local workflows keep eve
     skills: DMS_SKILLS.map((name) => ({ name, markdown: "" })),
     files: [],
   };
-  const before = fixture("dms-ci.yml");
+  const before = `name: ci
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  ci:
+    uses: AntelopeJS/.github/.github/workflows/ci-node.yml@v2
+    with:
+      module-locks: true
+  formal:
+    needs: ci
+    if: always()
+    uses: ./.github/workflows/formal.yml
+  formal-generated:
+    needs: ci
+    if: always()
+    uses: ./.github/workflows/formal-generated.yml
+`;
   const once = syncCi(before, { formal });
   assert.equal(callerInputs(once.content)["formal-checks"], undefined);
   assert.ok(jobsOf(once.content).formal.uses);

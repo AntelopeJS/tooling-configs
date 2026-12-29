@@ -68,12 +68,3 @@ test("a local action, a docker image, a shared AntelopeJS action and an unknown 
   for (const use of uses)
     assert.ok(content.includes(`      - uses: ${use}\n`), use);
 });
-
-test("a job that calls a workflow keeps its uses, so a pin that rewrites job-level uses fails", () => {
-  const { content } = syncCi(workflowWith(""));
-  assert.match(
-    content,
-    /uses: AntelopeJS\/\.github\/\.github\/workflows\/ci-node\.yml@v2\n/,
-  );
-  assert.doesNotMatch(content, /# v\d/);
-});

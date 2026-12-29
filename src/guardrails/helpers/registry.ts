@@ -1,5 +1,6 @@
 import type { TestContext } from "node:test";
 
+import { useEnv } from "../../consumers/helpers/orb.ts";
 import { listen } from "./http-server.ts";
 
 const RELEASE_SUFFIX = "/latest";
@@ -66,16 +67,5 @@ export async function stubRegistry(
 
 /** Points this process's registry reads at `url` until the test ends. */
 export function useRegistry(t: TestContext, url: string): void {
-  const saved = {
-    npm_config_registry: process.env.npm_config_registry,
-    NPM_CONFIG_REGISTRY: process.env.NPM_CONFIG_REGISTRY,
-  };
-  process.env.npm_config_registry = url;
-  process.env.NPM_CONFIG_REGISTRY = url;
-  t.after(() => {
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  });
+  useEnv(t, { npm_config_registry: url, NPM_CONFIG_REGISTRY: url });
 }

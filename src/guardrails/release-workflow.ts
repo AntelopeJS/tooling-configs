@@ -1,10 +1,11 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isScalar, isSeq, parseDocument, type YAMLMap } from "yaml";
 
 import { parseManifest } from "./package.ts";
 import type { PlannedArtifact } from "./sync.ts";
-import { sharedWorkflow } from "./workflow.ts";
+import { sharedWorkflow, workflowFiles } from "./workflow.ts";
+import { neededIds } from "./workflow-needs.ts";
 
 const WORKFLOWS = ".github/workflows";
 export const RELEASE_PATH = `${WORKFLOWS}/release.yml`;
@@ -69,7 +70,8 @@ export function nextSyncArtifacts(
     : [{ kind: "write", path: NEXT_SYNC_PATH, content, mode: undefined }];
 }
 
-function normalizeDirectory(path: string): string {
+/** Normalizes a relative package directory path, returning `.` for the repository root. */
+export function normalizeDirectory(path: string): string {
   return path.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "") || ".";
 }
 
@@ -119,16 +121,6 @@ function droppedInputs(job: YAMLMap): string[] {
   );
 }
 
-function needsOf(job: YAMLMap): string[] {
-  const needs: unknown = job.get("needs", true);
-  if (isScalar(needs)) return [String(needs.value)];
-  return isSeq(needs)
-    ? needs.items.flatMap((item) =>
-        isScalar(item) ? [String(item.value)] : [],
-      )
-    : [];
-}
-
 function addPackage(
   found: ReleaseCallers,
   release: ReleasePackage,
@@ -156,7 +148,7 @@ function readCallers(file: string, text: string, found: ReleaseCallers): void {
   if (!callers.length) return;
   found.files.set(file, text);
   const needed = new Set(
-    callers.flatMap(({ value }) => (isMap(value) ? needsOf(value) : [])),
+    callers.flatMap(({ value }) => (isMap(value) ? neededIds(value) : [])),
   );
   for (const { key, value } of jobs.items) {
     if (!isMap(value)) continue;
@@ -208,12 +200,7 @@ function releaseCallers(root: string): ReleaseCallers {
     dropped: [],
     errors: [],
   };
-  const directory = join(root, WORKFLOWS);
-  if (!existsSync(directory)) return found;
-  for (const name of readdirSync(directory)
-    .filter((file) => /\.ya?ml$/.test(file))
-    .sort()) {
-    const file = `${WORKFLOWS}/${name}`;
+  for (const file of workflowFiles(root)) {
     readCallers(file, readFileSync(join(root, file), "utf8"), found);
   }
   found.packages.sort((a, b) => a.directory.localeCompare(b.directory));
