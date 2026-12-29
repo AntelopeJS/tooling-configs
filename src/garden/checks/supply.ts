@@ -3,7 +3,7 @@ import { gt, valid } from "semver";
 import { perRepo, type Check } from "../check.ts";
 import { GardenContext, type GardenRepo } from "../context.ts";
 import type { PullRequest } from "../decode.ts";
-import { object, optStr, type JsonValue } from "../json.ts";
+import { child, object, optStr, type JsonValue } from "../json.ts";
 import { tagVersion } from "../npm.ts";
 import { finding, type Finding } from "../types.ts";
 
@@ -13,9 +13,12 @@ const ADVISORY_AFTER = 7 * 24 * HOUR;
 const CRITICAL_AFTER = 48 * HOUR;
 const GROWTH_LIMIT = 1.2;
 
-async function published(context: GardenContext, repo: GardenRepo) {
-  return (await context.packages(repo)).filter(
-    ({ name, private: hidden }) => name !== undefined && !hidden,
+async function published(
+  context: GardenContext,
+  repo: GardenRepo,
+): Promise<string[]> {
+  return (await context.packages(repo)).flatMap(({ name, private: hidden }) =>
+    name !== undefined && !hidden ? [name] : [],
   );
 }
 
@@ -76,22 +79,17 @@ async function stuck(
 }
 
 function versions(packument: JsonValue): string[] {
-  return Object.keys(
-    object(object(packument, "packument").versions ?? {}, "versions"),
-  );
+  return Object.keys(child(object(packument, "packument"), "versions"));
 }
 
 function tarball(packument: JsonValue, version: string): string | undefined {
-  const byVersion = object(
-    object(packument, "packument").versions ?? {},
-    "versions",
+  return optStr(
+    child(
+      child(child(object(packument, "packument"), "versions"), version),
+      "dist",
+    ),
+    "tarball",
   );
-  const entry = Object.hasOwn(byVersion, version)
-    ? byVersion[version]
-    : undefined;
-  return entry === undefined
-    ? undefined
-    : optStr(object(object(entry, version).dist ?? {}, "dist"), "tarball");
 }
 
 async function size(
@@ -136,21 +134,13 @@ async function grown(
   repo: GardenRepo,
 ): Promise<Finding[]> {
   const findings: Finding[] = [];
-  for (const manifest of await published(context, repo)) {
-    const measured =
-      manifest.name === undefined
-        ? undefined
-        : await size(context, manifest.name);
-    if (
-      manifest.name === undefined ||
-      measured === undefined ||
-      measured.ratio <= GROWTH_LIMIT
-    )
-      continue;
+  for (const name of await published(context, repo)) {
+    const measured = await size(context, name);
+    if (measured === undefined || measured.ratio <= GROWTH_LIMIT) continue;
     findings.push(
       finding(
-        { repo: repo.name, check: "package-size", subject: manifest.name },
-        `${manifest.name}@${measured.newest} is ${Math.round((measured.ratio - 1) * 100)}% larger than ${measured.current}.`,
+        { repo: repo.name, check: "package-size", subject: name },
+        `${name}@${measured.newest} is ${Math.round((measured.ratio - 1) * 100)}% larger than ${measured.current}.`,
         `The newest tarball is within 20% of latest.`,
       ),
     );

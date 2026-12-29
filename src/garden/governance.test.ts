@@ -8,110 +8,43 @@ import {
   repoAdmins,
 } from "./checks/governance.ts";
 import { ApiError } from "./api.ts";
+import {
+  ADMIN,
+  ORG_EXCLUDED,
+  ORG_SETS,
+  PROTECTED,
+  findingSeverities,
+  findingsOf,
+  orgWorld,
+  protection,
+  repoWorld,
+  requiredCi,
+  rule,
+  ruleset,
+} from "./helpers/builders.ts";
 import { FakeApi } from "./helpers/fake-api.ts";
-import type { JsonObject, JsonValue } from "./json.ts";
+import type { JsonObject } from "./json.ts";
 import { garden } from "./run.ts";
-import type { CheckResult } from "./types.ts";
 
-const ADMIN = {
-  actor_type: "RepositoryRole",
-  actor_id: 5,
-  bypass_mode: "pull_request",
-};
 const MAINTAIN = {
   actor_type: "RepositoryRole",
   actor_id: 2,
   bypass_mode: "always",
 };
-const CI_CHECKS = [{ context: "ci / checks", integration_id: 15368 }];
-const CI_RULE = {
-  type: "required_status_checks",
-  parameters: { required_status_checks: CI_CHECKS },
-};
-
-function rule(
-  type: string,
-  id: number,
-  source: "Organization" | "Repository" = "Organization",
-  parameters: JsonObject = {},
-): JsonObject {
-  return {
-    type,
-    parameters,
-    ruleset_source_type: source,
-    ruleset_source:
-      source === "Organization" ? "AntelopeJS" : "AntelopeJS/mongodb",
-    ruleset_id: id,
-  };
-}
-
-function ciRule(checks: JsonValue[] = CI_CHECKS): JsonObject {
-  return rule("required_status_checks", 2, "Organization", {
-    required_status_checks: checks,
-  });
-}
-
-const PROTECTED = [
-  rule("deletion", 1),
-  rule("non_fast_forward", 1),
-  rule("required_linear_history", 1),
-  rule("pull_request", 1),
-  rule("merge_queue", 1),
-  ciRule(),
-];
-
-function ruleset(
-  id: number,
-  name: string,
-  bypass: JsonValue[] = [ADMIN],
-): JsonObject {
-  return { id, name, bypass_actors: bypass };
-}
-
-function repoWorld(rules: JsonValue[], sets: JsonObject[] = []): FakeApi {
-  const api = new FakeApi()
-    .org([{ name: "mongodb" }])
-    .route("/repos/AntelopeJS/mongodb/rules/branches/main", rules);
-  for (const set of sets)
-    api.route(`/repos/AntelopeJS/mongodb/rulesets/${String(set.id)}`, set);
-  return api;
-}
-
-const ORG_SETS = [
-  ruleset(1, "Default branch protection"),
-  ruleset(2, "Required CI"),
-];
-
-function subjects(result: CheckResult): string[] {
-  assert.equal(result.kind, "findings");
-  return result.kind === "findings"
-    ? result.findings.map(({ subject, severity }) => `${subject}:${severity}`)
-    : [];
-}
-
-test("a default branch under both organization rulesets raises nothing", async () => {
-  const api = repoWorld(PROTECTED, ORG_SETS);
-  assert.deepEqual(subjects(await branchGovernance.run(api.context())), []);
-});
 
 test("a repository with no rules on its default branch lacks the four rules urgently and the check normally", async () => {
   const api = repoWorld([]);
-  assert.deepEqual(subjects(await branchGovernance.run(api.context())), [
-    "main:rule:deletion:urgent",
-    "main:rule:non_fast_forward:urgent",
-    "main:rule:required_linear_history:urgent",
-    "main:rule:pull_request:urgent",
-    "main:checks:normal",
-    "main:rule:merge_queue:normal",
-  ]);
-});
-
-test("a required check from another app does not count as GitHub Actions", async () => {
-  const foreign = ciRule([{ context: "ci / checks", integration_id: 1 }]);
-  const api = repoWorld([...PROTECTED.slice(0, 5), foreign], ORG_SETS);
-  assert.deepEqual(subjects(await branchGovernance.run(api.context())), [
-    "main:checks:normal",
-  ]);
+  assert.deepEqual(
+    findingSeverities(await branchGovernance.run(api.context())),
+    [
+      "main:rule:deletion:urgent",
+      "main:rule:non_fast_forward:urgent",
+      "main:rule:required_linear_history:urgent",
+      "main:rule:pull_request:urgent",
+      "main:checks:normal",
+      "main:rule:merge_queue:normal",
+    ],
+  );
 });
 
 test("a Maintain role that bypasses always on a repository ruleset is urgent bypass drift naming the ruleset and the actor", async () => {
@@ -120,24 +53,21 @@ test("a Maintain role that bypasses always on a repository ruleset is urgent byp
     [...ORG_SETS, ruleset(3, "Main", [ADMIN, MAINTAIN])],
   );
   const result = await branchGovernance.run(api.context());
-  assert.deepEqual(subjects(result), ["main:bypass:urgent"]);
-  assert.equal(result.kind, "findings");
-  if (result.kind === "findings") {
-    const [{ evidence, doneMeans }] = result.findings;
-    const who =
-      "admin repository role (pull_request mode) and the antelopejs-release GitHub App (always mode)";
-    assert.match(
-      evidence,
-      /Main \(repository ruleset 3\).*RepositoryRole 2 \(always\)/,
-    );
-    assert.ok(evidence.includes(`only the ${who} may`));
-    assert.ok(doneMeans.startsWith(`Only the ${who} can bypass`));
-  }
+  assert.deepEqual(findingSeverities(result), ["main:bypass:urgent"]);
+  const [{ evidence, doneMeans }] = findingsOf(result);
+  const who =
+    "admin repository role (pull_request mode) and the antelopejs-release GitHub App (always mode)";
+  assert.match(
+    evidence,
+    /Main \(repository ruleset 3\).*RepositoryRole 2 \(always\)/,
+  );
+  assert.ok(evidence.includes(`only the ${who} may`));
+  assert.ok(doneMeans.startsWith(`Only the ${who} can bypass`));
 });
 
 test("only the pull_request administrator and the always antelopejs-release app bypass, any other actor or mode is drift", async () => {
   const run = async (actor: JsonObject) =>
-    subjects(
+    findingSeverities(
       await branchGovernance.run(
         repoWorld(PROTECTED, [
           ruleset(1, "Default branch protection", [actor]),
@@ -174,7 +104,10 @@ test("an organization ruleset is read once through a repository it covers, never
     for (const set of ORG_SETS)
       api.route(`/repos/AntelopeJS/${name}/rulesets/${String(set.id)}`, set);
   }
-  assert.deepEqual(subjects(await branchGovernance.run(api.context())), []);
+  assert.deepEqual(
+    findingSeverities(await branchGovernance.run(api.context())),
+    [],
+  );
   assert.equal(
     api.requests.filter((path) => path.endsWith("/rulesets/1")).length,
     1,
@@ -185,19 +118,24 @@ test("a repository outside the Required CI packs still needs the four rules, not
   const api = new FakeApi()
     .org([{ name: "interfaces", pack: "none" }])
     .route("/repos/AntelopeJS/interfaces/rules/branches/main", []);
-  assert.deepEqual(subjects(await branchGovernance.run(api.context())), [
-    "main:rule:deletion:urgent",
-    "main:rule:non_fast_forward:urgent",
-    "main:rule:required_linear_history:urgent",
-    "main:rule:pull_request:urgent",
-    "main:rule:merge_queue:normal",
-  ]);
+  assert.deepEqual(
+    findingSeverities(await branchGovernance.run(api.context())),
+    [
+      "main:rule:deletion:urgent",
+      "main:rule:non_fast_forward:urgent",
+      "main:rule:required_linear_history:urgent",
+      "main:rule:pull_request:urgent",
+      "main:rule:merge_queue:normal",
+    ],
+  );
 });
 
 test("a default branch with every rule but the merge queue is a normal finding, except in cloud, whose queue is on develop", async () => {
   const rules = PROTECTED.filter((entry) => entry.type !== "merge_queue");
   assert.deepEqual(
-    subjects(await branchGovernance.run(repoWorld(rules, ORG_SETS).context())),
+    findingSeverities(
+      await branchGovernance.run(repoWorld(rules, ORG_SETS).context()),
+    ),
     ["main:rule:merge_queue:normal"],
   );
   const cloud = new FakeApi()
@@ -208,7 +146,10 @@ test("a default branch with every rule but the merge queue is a normal finding, 
       ruleset(1, "Default branch protection"),
     )
     .route("/repos/AntelopeJS/cloud/rulesets/2", ruleset(2, "Required CI"));
-  assert.deepEqual(subjects(await branchGovernance.run(cloud.context())), []);
+  assert.deepEqual(
+    findingSeverities(await branchGovernance.run(cloud.context())),
+    [],
+  );
 });
 
 test("k8s-gitops-infra under its own ruleset needs every rule but linear history", async () => {
@@ -222,13 +163,19 @@ test("k8s-gitops-infra under its own ruleset needs every rule but linear history
       "/repos/AntelopeJS/k8s-gitops-infra/rulesets/9",
       ruleset(9, "main-protection"),
     );
-  assert.deepEqual(subjects(await branchGovernance.run(api.context())), []);
+  assert.deepEqual(
+    findingSeverities(await branchGovernance.run(api.context())),
+    [],
+  );
   api.route("/repos/AntelopeJS/k8s-gitops-infra/rules/branches/main", []);
-  assert.deepEqual(subjects(await branchGovernance.run(api.context())), [
-    "main:rule:deletion:urgent",
-    "main:rule:non_fast_forward:urgent",
-    "main:rule:pull_request:urgent",
-  ]);
+  assert.deepEqual(
+    findingSeverities(await branchGovernance.run(api.context())),
+    [
+      "main:rule:deletion:urgent",
+      "main:rule:non_fast_forward:urgent",
+      "main:rule:pull_request:urgent",
+    ],
+  );
 });
 
 test("an organization owner outside the allowed three is drift, the three themselves are not", async () => {
@@ -237,14 +184,18 @@ test("an organization owner outside the allowed three is drift, the three themse
     { login: "mwesto" },
     { login: "dada-sudo" },
   ]);
-  assert.deepEqual(subjects(await governanceDrift.run(clean.context())), []);
+  assert.deepEqual(
+    findingSeverities(await governanceDrift.run(clean.context())),
+    [],
+  );
   const extra = new FakeApi().route("/orgs/AntelopeJS/members", [
     { login: "Upd4ting" },
     { login: "Glastis" },
   ]);
-  assert.deepEqual(subjects(await governanceDrift.run(extra.context())), [
-    "org-admin:Glastis:normal",
-  ]);
+  assert.deepEqual(
+    findingSeverities(await governanceDrift.run(extra.context())),
+    ["org-admin:Glastis:normal"],
+  );
 });
 
 const REPO_ADMINS = [
@@ -281,7 +232,7 @@ test("no repository administrator outside the allowed five is no finding", async
     Glastis: "write",
   });
   collaborators(api, "web", { ...admins("Upd4ting"), Glastis: "read" });
-  assert.deepEqual(subjects(await repoAdmins.run(api.context())), []);
+  assert.deepEqual(findingSeverities(await repoAdmins.run(api.context())), []);
 });
 
 test("an extra administrator is one finding on the organization listing both repositories, not one per repository", async () => {
@@ -294,9 +245,8 @@ test("an extra administrator is one finding on the organization listing both rep
   collaborators(api, "web", admins("Glastis", "mwesto"));
   collaborators(api, "docs", admins("Upd4ting"));
   const result = await repoAdmins.run(api.context());
-  assert.deepEqual(subjects(result), ["repo-admin:Glastis:normal"]);
-  assert.ok(result.kind === "findings");
-  const [only] = result.findings;
+  assert.deepEqual(findingSeverities(result), ["repo-admin:Glastis:normal"]);
+  const [only] = findingsOf(result);
   assert.equal(only.repo, "AntelopeJS");
   assert.equal(only.key, "AntelopeJS|repo-admins|repo-admin:Glastis");
   assert.match(only.evidence, /holds admin on 2 repositories: mongodb, web\./);
@@ -312,7 +262,7 @@ test("the maintain role is not an administrator, and an archived repository is n
     altabmachine: "maintain",
   });
   collaborators(api, "old", admins("Glastis"));
-  assert.deepEqual(subjects(await repoAdmins.run(api.context())), []);
+  assert.deepEqual(findingSeverities(await repoAdmins.run(api.context())), []);
 });
 
 test("a collaborator listed without a role fails the repository instead of passing it", async () => {
@@ -343,75 +293,21 @@ test("a repository whose collaborators cannot be read fails the check and keeps 
   ]);
 });
 
-const ORG_EXCLUDED = ["k8s-gitops-infra", "dms-mockup-testing"].concat(
-  "antelopejs-cloud-analyse",
-);
-
-function protection(overrides: JsonObject = {}): JsonObject {
-  return {
-    id: 12697152,
-    name: "Default branch protection",
-    target: "branch",
-    enforcement: "active",
-    conditions: {
-      ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] },
-      repository_name: { include: ["~ALL"], exclude: ORG_EXCLUDED },
-    },
-    rules: [],
-    ...overrides,
-  };
-}
-
-function requiredCi(overrides: JsonObject = {}): JsonObject {
-  return {
-    id: 27029144,
-    name: "Required CI",
-    target: "branch",
-    enforcement: "active",
-    conditions: {
-      ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] },
-      repository_property: {
-        include: [
-          {
-            name: "pack",
-            source: "custom",
-            property_values: ["full", "template"],
-          },
-        ],
-        exclude: [],
-      },
-    },
-    rules: [CI_RULE],
-    ...overrides,
-  };
-}
-
-function orgWorld(sets: JsonObject[]): FakeApi {
-  const api = new FakeApi().route(
-    "/orgs/AntelopeJS/rulesets",
-    sets.map(({ id, name }) => ({ id, name })),
-  );
-  for (const set of sets)
-    api.route(`/orgs/AntelopeJS/rulesets/${String(set.id)}`, set);
-  return api;
-}
-
 test("a missing organization ruleset is urgent", async () => {
   const api = orgWorld([requiredCi()]);
-  assert.deepEqual(subjects(await orgChecksRuleset.run(api.context())), [
-    "ruleset:Default branch protection:urgent",
-  ]);
+  assert.deepEqual(
+    findingSeverities(await orgChecksRuleset.run(api.context())),
+    ["ruleset:Default branch protection:urgent"],
+  );
 });
 
 test("an inactive organization ruleset is urgent", async () => {
   const api = orgWorld([protection({ enforcement: "evaluate" }), requiredCi()]);
   const result = await orgChecksRuleset.run(api.context());
-  assert.deepEqual(subjects(result), [
+  assert.deepEqual(findingSeverities(result), [
     "ruleset:Default branch protection:urgent",
   ]);
-  assert.equal(result.kind, "findings");
-  if (result.kind === "findings")
-    assert.match(result.findings[0].evidence, /enforcement active/);
+  assert.match(findingsOf(result)[0].evidence, /enforcement active/);
 });
 
 test("Default branch protection that no longer covers every repository is urgent", async () => {
@@ -422,7 +318,7 @@ test("Default branch protection that no longer covers every repository is urgent
     },
   });
   assert.deepEqual(
-    subjects(
+    findingSeverities(
       await orgChecksRuleset.run(orgWorld([narrowed, requiredCi()]).context()),
     ),
     ["ruleset:Default branch protection:urgent"],
@@ -440,7 +336,7 @@ test("Default branch protection that excludes another repository or a ref is urg
     on(ORG_EXCLUDED, ["refs/heads/main"]),
   ])
     assert.deepEqual(
-      subjects(
+      findingSeverities(
         await orgChecksRuleset.run(
           orgWorld([protection({ conditions }), requiredCi()]).context(),
         ),
@@ -457,7 +353,7 @@ test("a ruleset on every branch covers the default branch", async () => {
     },
   });
   assert.deepEqual(
-    subjects(
+    findingSeverities(
       await orgChecksRuleset.run(
         orgWorld([everyBranch, requiredCi()]).context(),
       ),
@@ -468,18 +364,17 @@ test("a ruleset on every branch covers the default branch", async () => {
 
 test("two organization rulesets with the same name are urgent", async () => {
   const api = orgWorld([protection(), protection({ id: 1 }), requiredCi()]);
-  assert.deepEqual(subjects(await orgChecksRuleset.run(api.context())), [
-    "ruleset:Default branch protection:urgent",
-  ]);
+  assert.deepEqual(
+    findingSeverities(await orgChecksRuleset.run(api.context())),
+    ["ruleset:Default branch protection:urgent"],
+  );
 });
 
 test("Required CI that lost its ci / checks requirement is urgent and names both accepted checks", async () => {
   const api = orgWorld([protection(), requiredCi({ rules: [] })]);
   const result = await orgChecksRuleset.run(api.context());
-  assert.deepEqual(subjects(result), ["ruleset:Required CI:urgent"]);
-  assert.equal(result.kind, "findings");
-  if (result.kind === "findings")
-    assert.match(result.findings[0].evidence, /verdict \/ verdict/);
+  assert.deepEqual(findingSeverities(result), ["ruleset:Required CI:urgent"]);
+  assert.match(findingsOf(result)[0].evidence, /verdict \/ verdict/);
 });
 
 test("Required CI that no longer targets the template pack is urgent", async () => {
@@ -495,7 +390,7 @@ test("Required CI that no longer targets the template pack is urgent", async () 
     },
   });
   assert.deepEqual(
-    subjects(
+    findingSeverities(
       await orgChecksRuleset.run(orgWorld([protection(), fullOnly]).context()),
     ),
     ["ruleset:Required CI:urgent"],

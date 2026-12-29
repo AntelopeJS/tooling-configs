@@ -2,16 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { lineEndings } from "./checks/line-endings.ts";
+import { findingKeys } from "./helpers/builders.ts";
 import { FakeApi } from "./helpers/fake-api.ts";
 import { isStackRepo } from "./stack.ts";
-import type { CheckResult } from "./types.ts";
-
-function keys(result: CheckResult): string[] {
-  assert.equal(result.kind, "findings");
-  return result.kind === "findings"
-    ? result.findings.map(({ key }) => key)
-    : [];
-}
 
 test("the stack is the framework, its interfaces, modules, file storages and templates, and DMS, but not dms-builder, cloud, the site, infra or agent repositories", () => {
   const stack = [
@@ -68,7 +61,7 @@ test("line-endings reports each stack repository whose .gitattributes is missing
     .repo("mongodb", { ".gitattributes": "* text=auto\n" })
     .repo("template-dms", { "README.md": "Template.\n" })
     .repo("cloud", { "README.md": "Cloud.\n" });
-  assert.deepEqual(keys(await lineEndings.run(api.context())), [
+  assert.deepEqual(findingKeys(await lineEndings.run(api.context())), [
     "mongodb|line-endings|gitattributes",
     "template-dms|line-endings|gitattributes",
   ]);

@@ -26,7 +26,6 @@ export const webBuild: Check = {
         (await context.workflowRuns(
           repo,
           path.split("/").pop() ?? "",
-          repo.defaultBranch,
           "schedule",
         )) ?? [];
       const since = redSince(runs);

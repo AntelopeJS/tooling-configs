@@ -17,7 +17,6 @@ import {
 const FILES_PER_QUERY = 50;
 /** Branches one {@link branchesQuery} reads. */
 const BRANCHES_PER_QUERY = 40;
-/** Repositories one {@link renovateQuery} searches. */
 const SEARCHES_PER_QUERY = 50;
 
 /** Whether merged head branches are deleted, and what the token may do on the repository. */

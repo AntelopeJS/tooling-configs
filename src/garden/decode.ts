@@ -16,7 +16,6 @@ import {
 export interface OrgRepo {
   name: string;
   archived: boolean;
-  isPrivate: boolean;
   language: string | undefined;
   defaultBranch: string;
 }
@@ -53,10 +52,8 @@ export interface PullRequest {
   head: string;
   /** `owner/name` of the repository holding the head branch; undefined once a fork is deleted. */
   headRepo: string | undefined;
-  headSha: string;
   /** Branch name the pull request merges into. */
   base: string;
-  merged: boolean;
 }
 
 /** A closed or merged pull request as the GraphQL branches query lists it. */
@@ -93,10 +90,8 @@ export interface PackageJson {
 
 export interface Artifact {
   id: number;
-  name: string;
   createdAt: number;
   expired: boolean;
-  runId: number;
 }
 
 export function orgRepo(value: JsonValue): OrgRepo {
@@ -104,7 +99,6 @@ export function orgRepo(value: JsonValue): OrgRepo {
   return {
     name: str(source, "name"),
     archived: flag(source, "archived"),
-    isPrivate: flag(source, "private"),
     language: optStr(source, "language"),
     defaultBranch: optStr(source, "default_branch") ?? "main",
   };
@@ -146,9 +140,7 @@ export function pullRequest(value: JsonValue): PullRequest {
     url: str(source, "html_url"),
     head: optStr(head, "ref") ?? "",
     headRepo: isObject(head.repo) ? optStr(head.repo, "full_name") : undefined,
-    headSha: optStr(head, "sha") ?? "",
     base: optStr(child(source, "base"), "ref") ?? "",
-    merged: optStr(source, "merged_at") !== undefined,
   };
 }
 
@@ -207,10 +199,8 @@ export function packageJson(path: string, text: string): PackageJson {
 export function artifacts(value: JsonValue): Artifact[] {
   return children(object(value, "artifacts"), "artifacts").map((source) => ({
     id: num(source, "id"),
-    name: str(source, "name"),
     createdAt: time(source, "created_at"),
     expired: flag(source, "expired"),
-    runId: num(child(source, "workflow_run"), "id"),
   }));
 }
 

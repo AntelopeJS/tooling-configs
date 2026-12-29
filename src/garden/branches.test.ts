@@ -4,7 +4,7 @@ import test from "node:test";
 import { ApiError } from "./api.ts";
 import type { Check } from "./check.ts";
 import { staleBranches } from "./checks/branches.ts";
-import { ago } from "./helpers/builders.ts";
+import { ago, findingsOf } from "./helpers/builders.ts";
 import { FakeApi } from "./helpers/fake-api.ts";
 import type { JsonValue } from "./json.ts";
 import { garden } from "./run.ts";
@@ -76,10 +76,9 @@ function closed(api: FakeApi, branch: string, pulls: PullSpec[]): FakeApi {
 }
 
 function evidence(result: CheckResult): string[] {
-  assert.equal(result.kind, "findings");
-  return result.kind === "findings"
-    ? result.findings.map((entry) => `${entry.subject}: ${entry.evidence}`)
-    : [];
+  return findingsOf(result).map(
+    (entry) => `${entry.subject}: ${entry.evidence}`,
+  );
 }
 
 async function prunes(api: FakeApi): Promise<string[]> {
