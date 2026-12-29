@@ -8,6 +8,17 @@ import { FakeApi, NOW } from "./helpers/fake-api.ts";
 import { failureLines, garden } from "./run.ts";
 import { finding, found, skip } from "./types.ts";
 
+function gardenRepo(name: string): GardenRepo {
+  return {
+    name,
+    archived: false,
+    language: undefined,
+    defaultBranch: "main",
+    pack: "full",
+    tier: "N1",
+  };
+}
+
 function check(id: string, ...subjects: string[]): Check {
   return {
     id,
@@ -207,17 +218,8 @@ test("a repository whose Dependabot alerts are disabled has none to read for a G
       },
     ),
   );
-  const repo: GardenRepo = {
-    name: "adyen",
-    archived: false,
-    isPrivate: false,
-    language: undefined,
-    defaultBranch: "main",
-    pack: "full",
-    tier: "N1",
-  };
   assert.equal(
-    await new GardenContext(createApi("token")).alerts(repo),
+    await new GardenContext(createApi("token")).alerts(gardenRepo("adyen")),
     undefined,
   );
 });
@@ -241,15 +243,6 @@ test("once a core REST answer leaves fewer than 1000 calls, the client sends no 
     });
   });
   const api = createApi("token");
-  const repo = (name: string): GardenRepo => ({
-    name,
-    archived: false,
-    isPrivate: false,
-    language: undefined,
-    defaultBranch: "main",
-    pack: "full",
-    tier: "N1",
-  });
   const reads = (id: string): Check => ({
     id,
     run: async () => {
@@ -265,18 +258,21 @@ test("once a core REST answer leaves fewer than 1000 calls, the client sends no 
       {
         id: "per-repo",
         run: async () =>
-          perRepo([repo("a"), repo("b"), repo("c")], async ({ name }) => {
-            if (name === "a")
-              return [
-                finding(
-                  { repo: name, check: "per-repo", subject: "s" },
-                  "e",
-                  "d",
-                ),
-              ];
-            await api.json(`/repos/AntelopeJS/${name}`);
-            return [];
-          }),
+          perRepo(
+            [gardenRepo("a"), gardenRepo("b"), gardenRepo("c")],
+            async ({ name }) => {
+              if (name === "a")
+                return [
+                  finding(
+                    { repo: name, check: "per-repo", subject: "s" },
+                    "e",
+                    "d",
+                  ),
+                ];
+              await api.json(`/repos/AntelopeJS/${name}`);
+              return [];
+            },
+          ),
       },
       {
         id: "write",
@@ -320,15 +316,6 @@ test("once a GraphQL answer leaves fewer than 1000 points, no query is sent and 
     });
   });
   const query = createGraphql("token");
-  const repo = (name: string): GardenRepo => ({
-    name,
-    archived: false,
-    isPrivate: false,
-    language: undefined,
-    defaultBranch: "main",
-    pack: "full",
-    tier: "N1",
-  });
   const outcome = await garden(
     { ...createApi("token"), graphql: query },
     {
@@ -337,10 +324,13 @@ test("once a GraphQL answer leaves fewer than 1000 points, no query is sent and 
           id: "per-repo",
           run: async () => {
             await query("{ viewer { login } }", {});
-            return perRepo([repo("a"), repo("b"), repo("c")], async () => {
-              await query("{ viewer { login } }", {});
-              return [];
-            });
+            return perRepo(
+              [gardenRepo("a"), gardenRepo("b"), gardenRepo("c")],
+              async () => {
+                await query("{ viewer { login } }", {});
+                return [];
+              },
+            );
           },
         },
       ],
@@ -394,18 +384,12 @@ test("scanEach lists one spent budget once although each repository saw a differ
     ["a", 900],
     ["b", 800],
   ]);
-  const repo = (name: string): GardenRepo => ({
-    name,
-    archived: false,
-    isPrivate: false,
-    language: undefined,
-    defaultBranch: "main",
-    pack: "full",
-    tier: "N1",
-  });
-  const { failures } = await scanEach([repo("a"), repo("b")], async (r) => {
-    throw new BudgetSpent("GraphQL", remaining.get(r.name) ?? 0);
-  });
+  const { failures } = await scanEach(
+    [gardenRepo("a"), gardenRepo("b")],
+    async (r) => {
+      throw new BudgetSpent("GraphQL", remaining.get(r.name) ?? 0);
+    },
+  );
   assert.equal(failures.length, 1);
   assert.match(failures[0].message, /^GraphQL budget spent/u);
 });
@@ -428,17 +412,8 @@ test("a commit's check runs are read past the first 100, where one page of check
           { headers: { link: `<${next}>; rel="next"` } },
         ),
   );
-  const repo: GardenRepo = {
-    name: "mongodb",
-    archived: false,
-    isPrivate: false,
-    language: undefined,
-    defaultBranch: "main",
-    pack: "full",
-    tier: "N1",
-  };
   const read = await new GardenContext(createApi("token")).checkNames(
-    repo,
+    gardenRepo("mongodb"),
     "abc",
   );
   assert.equal(read.length, 101);

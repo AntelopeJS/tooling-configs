@@ -227,9 +227,9 @@ async function checksContext(
   repo: GardenRepo,
 ): Promise<Finding[]> {
   const branch = repo.defaultBranch;
-  const live = (await context.judgingRuns(repo, "ci.yml", branch))?.at(0);
+  const live = (await context.judgingRuns(repo, "ci.yml"))?.at(0);
   if (live && live.status !== "completed") return [];
-  const [latest] = (await context.branchRuns(repo, "ci.yml", branch)) ?? [];
+  const [latest] = (await context.branchRuns(repo, "ci.yml")) ?? [];
   const names = await context.checkNames(repo, latest?.headSha || branch);
   if (REQUIRED_CONTEXTS.some((required) => names.includes(required))) return [];
   return [

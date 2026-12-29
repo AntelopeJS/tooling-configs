@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { deflateRawSync, crc32 } from "node:zlib";
 
 import { ApiError, type GardenApi, type WriteMethod } from "../api.ts";
@@ -9,7 +8,6 @@ import {
   list,
   object,
   optStr,
-  parseJson,
   str,
   strings,
   type JsonObject,
@@ -44,12 +42,6 @@ export interface RepoSpec {
   tier?: string;
   language?: string;
   archived?: boolean;
-}
-
-export function fixture(name: string): JsonValue {
-  return parseJson(
-    readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8"),
-  );
 }
 
 /** A GraphQL connection page of `size` items from `start`, its cursor the index of the next item. */

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { branchGovernance } from "./checks/governance.ts";
+import { findingSeverities, findingsOf } from "./helpers/builders.ts";
 import { FakeApi } from "./helpers/fake-api.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
-import type { CheckResult } from "./types.ts";
 
 const UNMET = [
   [
@@ -44,10 +44,8 @@ test("an unmet rule reads 'hold no <rule>' with no doubled article, and its done
     .org([{ name: "mongodb" }])
     .route("/repos/AntelopeJS/mongodb/rules/branches/main", []);
   const result = await branchGovernance.run(api.context());
-  assert.equal(result.kind, "findings");
-  if (result.kind !== "findings") return;
   assert.deepEqual(
-    result.findings.map(({ subject, evidence, doneMeans }) => [
+    findingsOf(result).map(({ subject, evidence, doneMeans }) => [
       subject.replace("main:", ""),
       evidence,
       doneMeans,
@@ -110,17 +108,10 @@ function gitops(bypass: JsonValue[], source: Source = "Repository"): FakeApi {
   return world("k8s-gitops-infra", OWN_RULES, source, bypass);
 }
 
-function subjects(result: CheckResult): string[] {
-  assert.equal(result.kind, "findings");
-  return result.kind === "findings"
-    ? result.findings.map(({ subject, severity }) => `${subject}:${severity}`)
-    : [];
-}
-
 test("the own ruleset of k8s-gitops-infra may let the admin role bypass always, where one allowlist for every repository reports the bypass argocd-image-updater pushes to main through", async () => {
   for (const bypass of [[ADMIN_ALWAYS], [ADMIN, ADMIN_ALWAYS]])
     assert.deepEqual(
-      subjects(await branchGovernance.run(gitops(bypass).context())),
+      findingSeverities(await branchGovernance.run(gitops(bypass).context())),
       [],
     );
 });
@@ -129,27 +120,26 @@ test("another actor on the k8s-gitops-infra ruleset is still drift and the findi
   const result = await branchGovernance.run(
     gitops([ADMIN_ALWAYS, OTHER_APP]).context(),
   );
-  assert.deepEqual(subjects(result), ["main:bypass:urgent"]);
-  assert.equal(result.kind, "findings");
-  if (result.kind === "findings") {
-    const [{ evidence, doneMeans }] = result.findings;
-    const who =
-      "the admin repository role (pull_request mode) and the antelopejs-release GitHub App (always mode), and in the repository's own ruleset the admin repository role (always mode),";
-    assert.equal(
-      evidence,
-      `Rulesets on main let actors bypass them that only ${who} may: main-protection (repository ruleset 9): Integration 7 (pull_request).`,
-    );
-    assert.equal(doneMeans, `Only ${who} can bypass the rulesets on main.`);
-  }
+  assert.deepEqual(findingSeverities(result), ["main:bypass:urgent"]);
+  const [{ evidence, doneMeans }] = findingsOf(result);
+  const who =
+    "the admin repository role (pull_request mode) and the antelopejs-release GitHub App (always mode), and in the repository's own ruleset the admin repository role (always mode),";
+  assert.equal(
+    evidence,
+    `Rulesets on main let actors bypass them that only ${who} may: main-protection (repository ruleset 9): Integration 7 (pull_request).`,
+  );
+  assert.equal(doneMeans, `Only ${who} can bypass the rulesets on main.`);
   assert.deepEqual(
-    subjects(await branchGovernance.run(gitops([MAINTAIN_ALWAYS]).context())),
+    findingSeverities(
+      await branchGovernance.run(gitops([MAINTAIN_ALWAYS]).context()),
+    ),
     ["main:bypass:urgent"],
   );
 });
 
 test("an organization ruleset that lets the admin role bypass always is drift on k8s-gitops-infra too, where an exception keyed on the repository alone accepts it", async () => {
   assert.deepEqual(
-    subjects(
+    findingSeverities(
       await branchGovernance.run(
         gitops([ADMIN_ALWAYS], "Organization").context(),
       ),
@@ -162,11 +152,9 @@ test("a repository ruleset that lets the admin role bypass always is drift on an
   const result = await branchGovernance.run(
     world("mongodb", EVERY_RULE, "Repository", [ADMIN_ALWAYS]).context(),
   );
-  assert.deepEqual(subjects(result), ["main:bypass:urgent"]);
-  assert.equal(result.kind, "findings");
-  if (result.kind === "findings")
-    assert.equal(
-      result.findings[0].evidence,
-      "Rulesets on main let actors bypass them that only the admin repository role (pull_request mode) and the antelopejs-release GitHub App (always mode) may: main-protection (repository ruleset 9): RepositoryRole 5 (always).",
-    );
+  assert.deepEqual(findingSeverities(result), ["main:bypass:urgent"]);
+  assert.equal(
+    findingsOf(result)[0].evidence,
+    "Rulesets on main let actors bypass them that only the admin repository role (pull_request mode) and the antelopejs-release GitHub App (always mode) may: main-protection (repository ruleset 9): RepositoryRole 5 (always).",
+  );
 });

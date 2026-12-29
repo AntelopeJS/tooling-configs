@@ -2,62 +2,66 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { conformance, deleteBranchOnMerge } from "./checks/conformance.ts";
-import { garden } from "./run.ts";
-import { CALLER, LOCK, checkRun, pull, run } from "./helpers/builders.ts";
+import {
+  CALLER,
+  LOCK,
+  TOOLING_PACKUMENT,
+  checkRun,
+  findingSubjects,
+  findingsOf,
+  pull,
+  run,
+} from "./helpers/builders.ts";
+import { FakeApi } from "./helpers/fake-api.ts";
 import { optStr } from "./json.ts";
-import { FakeApi, fixture } from "./helpers/fake-api.ts";
-import type { CheckResult } from "./types.ts";
+import { garden } from "./run.ts";
 
 const RENOVATE = '{ "extends": ["github>AntelopeJS/.github:renovate.json5"] }';
 const PACKAGE = JSON.stringify({
   devDependencies: { "@antelopejs/tooling-configs": "^0.2.7" },
 });
+const CONFORMANT_FILES = {
+  ".github/workflows/ci.yml": CALLER,
+  "renovate.json": RENOVATE,
+  "package.json": PACKAGE,
+  "pnpm-lock.yaml": LOCK("0.2.7"),
+};
 
-function conformant(api: FakeApi, name = "mongodb"): FakeApi {
+function conformant(
+  api: FakeApi,
+  name = "mongodb",
+  files: { [path: string]: string | undefined } = {},
+): FakeApi {
+  const merged = Object.fromEntries(
+    Object.entries({ ...CONFORMANT_FILES, ...files }).flatMap(
+      ([path, content]) => (content === undefined ? [] : [[path, content]]),
+    ),
+  );
   return api
-    .repo(name, {
-      ".github/workflows/ci.yml": CALLER,
-      "renovate.json": RENOVATE,
-      "package.json": PACKAGE,
-      "pnpm-lock.yaml": LOCK("0.2.7"),
-    })
+    .repo(name, merged)
     .ci(name, [run(1, "success", 2)], [checkRun("ci / checks", "success")])
     .route(`/repos/AntelopeJS/${name}/pulls`, []);
 }
 
-function world(): FakeApi {
+function world(name = "mongodb"): FakeApi {
   const api = new FakeApi();
-  api.npmPackage(
-    "@antelopejs/tooling-configs",
-    fixture("npm-tooling-configs.json"),
-  );
-  api.renovating("mongodb");
-  return api.org([{ name: "mongodb" }]);
-}
-
-function subjects(result: CheckResult): string[] {
-  assert.equal(result.kind, "findings");
-  return result.kind === "findings"
-    ? result.findings.map(({ subject }) => subject)
-    : [];
+  api.npmPackage("@antelopejs/tooling-configs", TOOLING_PACKUMENT);
+  api.renovating(name);
+  return api.org([{ name }]);
 }
 
 test("a repository on the shared CI, the preset, the latest pack and a green ci / checks has no finding", async () => {
   const api = conformant(world());
-  assert.deepEqual(subjects(await conformance.run(api.context())), []);
+  assert.deepEqual(findingSubjects(await conformance.run(api.context())), []);
 });
 
 test("files are read through GraphQL, the workflow files and the manifests of a repository each in one query, so a check that reads one file a call or reads them over REST fails", async () => {
-  const api = conformant(world()).repo("mongodb", {
-    ".github/workflows/ci.yml": CALLER,
+  const api = conformant(world(), "mongodb", {
     ".github/workflows/release.yml": "on: push",
     ".github/workflows/docs.yml": "on: push",
-    "renovate.json": RENOVATE,
-    "package.json": PACKAGE,
     "packages/a/package.json": "{}",
-    "pnpm-lock.yaml": LOCK("0.2.7"),
   });
-  assert.deepEqual(subjects(await conformance.run(api.context())), []);
+  assert.deepEqual(findingSubjects(await conformance.run(api.context())), []);
   assert.ok(api.requests.every((path) => !path.includes("/contents/")));
   assert.deepEqual(
     api.queries
@@ -74,7 +78,7 @@ test("a file GraphQL truncates is read whole over REST, so a check that trusts t
   const api = conformant(world()).truncate(
     "/repos/AntelopeJS/mongodb/contents/pnpm-lock.yaml",
   );
-  assert.deepEqual(subjects(await conformance.run(api.context())), []);
+  assert.deepEqual(findingSubjects(await conformance.run(api.context())), []);
   assert.ok(
     api.requests.some((path) =>
       path.startsWith("/repos/AntelopeJS/mongodb/contents/pnpm-lock.yaml"),
@@ -83,73 +87,69 @@ test("a file GraphQL truncates is read whole over REST, so a check that trusts t
 });
 
 test("a caller job not named ci is reported even though the file calls ci-node.yml@v2", async () => {
-  const api = conformant(world()).repo("mongodb", {
+  const api = conformant(world(), "mongodb", {
     ".github/workflows/ci.yml": CALLER.replace("\n  ci:", "\n  checks:"),
-    "renovate.json": RENOVATE,
-    "package.json": PACKAGE,
-    "pnpm-lock.yaml": LOCK("0.2.7"),
   });
-  assert.deepEqual(subjects(await conformance.run(api.context())), [
+  assert.deepEqual(findingSubjects(await conformance.run(api.context())), [
     "ci-job-id",
   ]);
 });
 
 test("a caller pinned to a branch or missing is a ci-caller finding", async () => {
-  const pinned = conformant(world()).repo("mongodb", {
+  const pinned = conformant(world(), "mongodb", {
     ".github/workflows/ci.yml": CALLER.replace(
       "ci-node.yml@v2",
       "ci-node.yml@main",
     ),
-    "renovate.json": RENOVATE,
-    "package.json": PACKAGE,
-    "pnpm-lock.yaml": LOCK("0.2.7"),
   });
   assert.ok(
-    subjects(await conformance.run(pinned.context())).includes("ci-caller"),
+    findingSubjects(await conformance.run(pinned.context())).includes(
+      "ci-caller",
+    ),
   );
-  const inline = conformant(world()).repo("mongodb", {
+  const inline = conformant(world(), "mongodb", {
     ".github/workflows/ci.yml":
       "name: ci\non: push\njobs:\n  checks:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run checks\n",
-    "renovate.json": RENOVATE,
-    "package.json": PACKAGE,
-    "pnpm-lock.yaml": LOCK("0.2.7"),
   });
   assert.ok(
-    subjects(await conformance.run(inline.context())).includes("ci-caller"),
+    findingSubjects(await conformance.run(inline.context())).includes(
+      "ci-caller",
+    ),
   );
 });
 
+test(".github, which calls its own local ci-node.yml, has no ci-caller finding and any other repository doing so has one", async () => {
+  const localCaller =
+    "name: ci\non: pull_request\njobs:\n  checks:\n    uses: ./.github/workflows/ci-node.yml\n";
+  const check = async (name: string) =>
+    findingSubjects(
+      await conformance.run(
+        conformant(world(name), name, {
+          ".github/workflows/ci.yml": localCaller,
+        }).context(),
+      ),
+    );
+  assert.deepEqual(await check(".github"), []);
+  assert.ok((await check("mongodb")).includes("ci-caller"));
+});
+
 test("tooling-configs runs its own CI jobs without a ci-caller finding", async () => {
-  const api = new FakeApi();
-  api.npmPackage(
-    "@antelopejs/tooling-configs",
-    fixture("npm-tooling-configs.json"),
-  );
-  api.renovating("tooling-configs");
-  const inline = conformant(
-    api.org([{ name: "tooling-configs" }]),
-    "tooling-configs",
-  ).repo("tooling-configs", {
+  const inline = conformant(world("tooling-configs"), "tooling-configs", {
     ".github/workflows/ci.yml":
       "name: ci\non: push\njobs:\n  checks:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run checks\n",
-    "renovate.json": RENOVATE,
-    "package.json": PACKAGE,
-    "pnpm-lock.yaml": LOCK("0.2.7"),
   });
-  assert.deepEqual(subjects(await conformance.run(inline.context())), []);
+  assert.deepEqual(
+    findingSubjects(await conformance.run(inline.context())),
+    [],
+  );
 });
 
 test("a caller without a ci-renovate-sync job, or pinned to a branch, is a ci-renovate-sync finding", async () => {
   const withCaller = (workflow: string) =>
-    conformant(world()).repo("mongodb", {
-      ".github/workflows/ci.yml": workflow,
-      "renovate.json": RENOVATE,
-      "package.json": PACKAGE,
-      "pnpm-lock.yaml": LOCK("0.2.7"),
-    });
+    conformant(world(), "mongodb", { ".github/workflows/ci.yml": workflow });
   const missing = CALLER.slice(0, CALLER.indexOf("  renovate-sync:"));
   assert.deepEqual(
-    subjects(await conformance.run(withCaller(missing).context())),
+    findingSubjects(await conformance.run(withCaller(missing).context())),
     ["ci-renovate-sync"],
   );
   const pinned = CALLER.replace(
@@ -157,80 +157,70 @@ test("a caller without a ci-renovate-sync job, or pinned to a branch, is a ci-re
     "ci-renovate-sync.yml@main",
   );
   assert.deepEqual(
-    subjects(await conformance.run(withCaller(pinned).context())),
+    findingSubjects(await conformance.run(withCaller(pinned).context())),
     ["ci-renovate-sync"],
   );
 });
 
 test("a release caller left on the old major of the shared workflows is a workflow-major finding until it calls the current major", async () => {
   const consumer = (release: string) =>
-    conformant(world()).repo("mongodb", {
-      ".github/workflows/ci.yml": CALLER,
+    conformant(world(), "mongodb", {
       ".github/workflows/release.yml": `name: Release\non: push\njobs:\n  release:\n    uses: AntelopeJS/.github/.github/workflows/release-npm-public.yml@${release}\n  update:\n    uses: AntelopeJS/.github/.github/workflows/modules-update.yml@v1\n`,
-      "renovate.json": RENOVATE,
-      "package.json": PACKAGE,
-      "pnpm-lock.yaml": LOCK("0.2.7"),
     });
-  const lagging = await conformance.run(consumer("v1").context());
-  assert.deepEqual(subjects(lagging), ["workflow-major"]);
+  const lagging = findingsOf(await conformance.run(consumer("v1").context()));
+  assert.deepEqual(
+    lagging.map(({ subject }) => subject),
+    ["workflow-major"],
+  );
   assert.match(
-    lagging.kind === "findings" ? lagging.findings[0].evidence : "",
+    lagging[0].evidence,
     /^\.github\/workflows\/release\.yml calls AntelopeJS\/\.github\/\.github\/workflows\/release-npm-public\.yml@v1\. @antelopejs\/tooling-configs is \^0\.2\.7\.$/,
   );
   assert.deepEqual(
-    subjects(await conformance.run(consumer("v2").context())),
+    findingSubjects(await conformance.run(consumer("v2").context())),
     [],
   );
 });
 
 test("a ci.yml whose callers are both on the old major is one workflow-major finding, not a ci-caller and a ci-renovate-sync one", async () => {
-  const api = conformant(world()).repo("mongodb", {
+  const api = conformant(world(), "mongodb", {
     ".github/workflows/ci.yml": CALLER.replaceAll(".yml@v2", ".yml@v1"),
-    "renovate.json": RENOVATE,
-    "package.json": PACKAGE,
-    "pnpm-lock.yaml": LOCK("0.2.7"),
   });
-  const result = await conformance.run(api.context());
-  assert.deepEqual(subjects(result), ["workflow-major"]);
+  const result = findingsOf(await conformance.run(api.context()));
+  assert.deepEqual(
+    result.map(({ subject }) => subject),
+    ["workflow-major"],
+  );
   assert.match(
-    result.kind === "findings" ? result.findings[0].evidence : "",
+    result[0].evidence,
     /ci-node\.yml@v1; .*ci-renovate-sync\.yml@v1\./,
   );
 });
 
 test("a branch ref beside an old-major caller is still its own finding, and a newer major is not an older one", async () => {
   const withCaller = (workflow: string) =>
-    conformant(world()).repo("mongodb", {
-      ".github/workflows/ci.yml": workflow,
-      "renovate.json": RENOVATE,
-      "package.json": PACKAGE,
-      "pnpm-lock.yaml": LOCK("0.2.7"),
-    });
+    conformant(world(), "mongodb", { ".github/workflows/ci.yml": workflow });
   const mixed = CALLER.replace("ci-node.yml@v2", "ci-node.yml@v1").replace(
     "ci-renovate-sync.yml@v2",
     "ci-renovate-sync.yml@main",
   );
   assert.deepEqual(
-    subjects(await conformance.run(withCaller(mixed).context())),
+    findingSubjects(await conformance.run(withCaller(mixed).context())),
     ["ci-renovate-sync", "workflow-major"],
   );
   const newer = CALLER.replace("ci-node.yml@v2", "ci-node.yml@v3");
   assert.deepEqual(
-    subjects(await conformance.run(withCaller(newer).context())),
+    findingSubjects(await conformance.run(withCaller(newer).context())),
     ["ci-caller"],
   );
 });
 
 test("the locked version decides currency, and a Renovate PR under 7 days old excuses a stale pack, one of 8 days does not", async () => {
   const stale = (pulls: ReturnType<typeof pull>[]) =>
-    conformant(world())
-      .repo("mongodb", {
-        ".github/workflows/ci.yml": CALLER,
-        "renovate.json": RENOVATE,
-        "package.json": PACKAGE,
-        "pnpm-lock.yaml": LOCK("0.2.5"),
-      })
-      .route("/repos/AntelopeJS/mongodb/pulls", pulls);
+    conformant(world(), "mongodb", { "pnpm-lock.yaml": LOCK("0.2.5") }).route(
+      "/repos/AntelopeJS/mongodb/pulls",
+      pulls,
+    );
   const bump = (hours: number) =>
     pull(
       7,
@@ -238,34 +228,36 @@ test("the locked version decides currency, and a Renovate PR under 7 days old ex
       "renovate[bot]",
       hours,
     );
-  assert.deepEqual(subjects(await conformance.run(stale([]).context())), [
-    "tooling-configs",
-  ]);
   assert.deepEqual(
-    subjects(await conformance.run(stale([bump(24 * 6)]).context())),
+    findingSubjects(await conformance.run(stale([]).context())),
+    ["tooling-configs"],
+  );
+  assert.deepEqual(
+    findingSubjects(await conformance.run(stale([bump(24 * 6)]).context())),
     [],
   );
   assert.deepEqual(
-    subjects(await conformance.run(stale([bump(24 * 8)]).context())),
+    findingSubjects(await conformance.run(stale([bump(24 * 8)]).context())),
     ["tooling-configs"],
   );
 });
 
 test("the repository publishing @antelopejs/tooling-configs needs no dependency on it, a repository naming another package does", async () => {
   const named = (name: string) =>
-    conformant(world()).repo("mongodb", {
-      ".github/workflows/ci.yml": CALLER,
-      "renovate.json": RENOVATE,
+    conformant(world(), "mongodb", {
       "package.json": JSON.stringify({ name }),
+      "pnpm-lock.yaml": undefined,
     });
   assert.deepEqual(
-    subjects(
+    findingSubjects(
       await conformance.run(named("@antelopejs/tooling-configs").context()),
     ),
     [],
   );
   assert.deepEqual(
-    subjects(await conformance.run(named("@antelopejs/mongodb").context())),
+    findingSubjects(
+      await conformance.run(named("@antelopejs/mongodb").context()),
+    ),
     ["tooling-configs"],
   );
 });
@@ -276,13 +268,13 @@ test("a repository still reporting the legacy context is a finding and a red ci 
     [run(1, "failure", 2)],
     [checkRun("ci / checks", "failure")],
   );
-  assert.deepEqual(subjects(await conformance.run(red.context())), []);
+  assert.deepEqual(findingSubjects(await conformance.run(red.context())), []);
   const legacy = conformant(world()).ci(
     "mongodb",
     [run(1, "success", 2)],
     [checkRun("checks", "success")],
   );
-  assert.deepEqual(subjects(await conformance.run(legacy.context())), [
+  assert.deepEqual(findingSubjects(await conformance.run(legacy.context())), [
     "checks-context",
   ]);
 });
@@ -293,7 +285,10 @@ test("a branch that reports only verdict has no finding, where a check that read
     [run(1, "success", 2)],
     [checkRun("verdict", "success")],
   );
-  assert.deepEqual(subjects(await conformance.run(verdictOnly.context())), []);
+  assert.deepEqual(
+    findingSubjects(await conformance.run(verdictOnly.context())),
+    [],
+  );
 });
 
 test("a ci.yml run still in progress with no ci / checks yet is not reported as checks-context", async () => {
@@ -302,9 +297,12 @@ test("a ci.yml run still in progress with no ci / checks yet is not reported as 
     [{ ...run(1, "", 0), status: "in_progress", conclusion: null }],
     [],
   );
-  assert.deepEqual(subjects(await conformance.run(pending.context())), []);
+  assert.deepEqual(
+    findingSubjects(await conformance.run(pending.context())),
+    [],
+  );
   const done = conformant(world()).ci("mongodb", [run(1, "success", 0)], []);
-  assert.deepEqual(subjects(await conformance.run(done.context())), [
+  assert.deepEqual(findingSubjects(await conformance.run(done.context())), [
     "checks-context",
   ]);
 });
@@ -319,7 +317,7 @@ test("the newest nightly run's checks are judged, so a check that reads only pus
     .route("/repos/AntelopeJS/mongodb/commits/main/check-runs", {
       check_runs: [checkRun("ci / checks", "success")],
     });
-  assert.deepEqual(subjects(await conformance.run(nightly.context())), [
+  assert.deepEqual(findingSubjects(await conformance.run(nightly.context())), [
     "checks-context",
   ]);
 });
@@ -331,12 +329,9 @@ test("a TypeScript repository without the pack is new, an N4 one and a non-TypeS
     { name: "cloud-pricing-app", pack: "none", tier: "N4" },
     { name: "interfaces", pack: "none", tier: "N1", language: "JSON" },
   ]);
-  const result = await conformance.run(api.context());
-  assert.equal(result.kind, "findings");
-  const created =
-    result.kind === "findings"
-      ? result.findings.filter(({ subject }) => subject === "new")
-      : [];
+  const created = findingsOf(await conformance.run(api.context())).filter(
+    ({ subject }) => subject === "new",
+  );
   assert.deepEqual(
     created.map(({ repo }) => repo),
     ["cloud"],
@@ -350,11 +345,9 @@ test("the Mend selection flags repositories without Renovate activity, except k8
     { name: "k8s-gitops-infra", pack: "none", tier: "N3", language: "Python" },
     { name: "datatable-new", pack: "none", tier: "N4" },
   ]);
-  const result = await conformance.run(api.context());
-  const flagged =
-    result.kind === "findings"
-      ? result.findings.filter(({ subject }) => subject === "renovate-app")
-      : [];
+  const flagged = findingsOf(await conformance.run(api.context())).filter(
+    ({ subject }) => subject === "renovate-app",
+  );
   assert.deepEqual(
     flagged.map(({ repo }) => repo),
     ["redis"],
@@ -391,16 +384,13 @@ test("delete_branch_on_merge off is a conformance finding, and unreadable fails 
   const off = conformant(world()).route("/repos/AntelopeJS/mongodb", {
     delete_branch_on_merge: false,
   });
-  assert.deepEqual(subjects(await deleteBranchOnMerge.run(off.context())), [
-    "delete-branch-on-merge",
-  ]);
-  const hidden = conformant(world())
-    .repo("mongodb", {
-      ".github/workflows/ci.yml": CALLER,
-      "package.json": PACKAGE,
-      "pnpm-lock.yaml": LOCK("0.2.7"),
-    })
-    .route("/repos/AntelopeJS/mongodb", {});
+  assert.deepEqual(
+    findingSubjects(await deleteBranchOnMerge.run(off.context())),
+    ["delete-branch-on-merge"],
+  );
+  const hidden = conformant(world(), "mongodb", {
+    "renovate.json": undefined,
+  }).route("/repos/AntelopeJS/mongodb", {});
   const outcome = await garden(hidden, {
     checks: [conformance, deleteBranchOnMerge],
   });
@@ -416,13 +406,10 @@ test("delete_branch_on_merge off is a conformance finding, and unreadable fails 
 
 test("--apply turns delete_branch_on_merge on where it is off, writes nothing for other findings or without the flag, and reports a failed write", async () => {
   const setup = (body: { delete_branch_on_merge: boolean }) =>
-    conformant(world())
-      .repo("mongodb", {
-        ".github/workflows/ci.yml": CALLER,
-        "package.json": PACKAGE,
-        "pnpm-lock.yaml": LOCK("0.2.7"),
-      })
-      .route("/repos/AntelopeJS/mongodb", body);
+    conformant(world(), "mongodb", { "renovate.json": undefined }).route(
+      "/repos/AntelopeJS/mongodb",
+      body,
+    );
   const checks = [conformance, deleteBranchOnMerge];
   const dry = setup({ delete_branch_on_merge: false });
   await garden(dry, { checks });

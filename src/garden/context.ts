@@ -242,16 +242,15 @@ export class GardenContext {
   }
 
   /**
-   * Completed runs of a workflow that judge a branch, newest first: its pushes, and the nightly schedule, which runs on
+   * Completed runs of a workflow that judge the default branch, newest first: its pushes, and the nightly schedule, which runs on
    * the default branch. The merge queue's `merge_group` runs are on temporary branches and are not listed.
    * Undefined when the workflow does not exist.
    */
   async branchRuns(
     repo: GardenRepo,
     workflow: string,
-    branch: string,
   ): Promise<WorkflowRun[] | undefined> {
-    const runs = await this.judgingRuns(repo, workflow, branch);
+    const runs = await this.judgingRuns(repo, workflow);
     return runs?.filter(({ status }) => status === "completed");
   }
 
@@ -259,9 +258,8 @@ export class GardenContext {
   async judgingRuns(
     repo: GardenRepo,
     workflow: string,
-    branch: string,
   ): Promise<WorkflowRun[] | undefined> {
-    const runs = await this.workflowRuns(repo, workflow, branch, "");
+    const runs = await this.workflowRuns(repo, workflow, "");
     return runs?.filter(
       ({ event }) => event === "push" || event === "schedule",
     );
@@ -279,33 +277,34 @@ export class GardenContext {
     });
   }
 
-  async file(
-    repo: GardenRepo,
-    path: string,
-    ref = repo.defaultBranch,
-  ): Promise<string | undefined> {
-    const [text] = await this.texts(repo, [path], ref);
+  async file(repo: GardenRepo, path: string): Promise<string | undefined> {
+    const [text] = await this.texts(repo, [path]);
     return text;
   }
 
-  /** The text of each path at the ref, undefined where none exists, read through GraphQL 50 paths a query. */
+  /** The text of each path on the default branch, undefined where none exists, read through GraphQL 50 paths a query. */
   texts(
     repo: GardenRepo,
     paths: readonly string[],
-    ref = repo.defaultBranch,
   ): Promise<(string | undefined)[]> {
     return this.files.many(
       paths,
-      (path) => `${repo.name}:${ref}:${path}`,
+      (path) => `${repo.name}:${repo.defaultBranch}:${path}`,
       async (missing) =>
         Promise.all(
-          (await blobTexts(this.graphql, repoRef(repo), ref, missing)).map(
-            (blob, index) =>
-              blob.kind === "unread"
-                ? this.restText(repo, missing[index], ref)
-                : blob.kind === "text"
-                  ? blob.text
-                  : undefined,
+          (
+            await blobTexts(
+              this.graphql,
+              repoRef(repo),
+              repo.defaultBranch,
+              missing,
+            )
+          ).map((blob, index) =>
+            blob.kind === "unread"
+              ? this.restText(repo, missing[index])
+              : blob.kind === "text"
+                ? blob.text
+                : undefined,
           ),
         ),
     );
@@ -314,11 +313,10 @@ export class GardenContext {
   private async restText(
     repo: GardenRepo,
     path: string,
-    ref: string,
   ): Promise<string | undefined> {
     try {
       return await this.api.text(
-        `/repos/${ORG}/${repo.name}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+        `/repos/${ORG}/${repo.name}/contents/${path}?ref=${encodeURIComponent(repo.defaultBranch)}`,
       );
     } catch (error) {
       if (error instanceof Error && isMissing(error)) return undefined;
@@ -343,20 +341,19 @@ export class GardenContext {
     });
   }
 
-  /** Runs of a workflow file on a branch, those of `event` only unless it is empty, newest first, whatever their status; undefined when the workflow does not exist. */
+  /** Runs of a workflow file on the default branch, those of `event` only unless it is empty, newest first, whatever their status; undefined when the workflow does not exist. */
   workflowRuns(
     repo: GardenRepo,
     workflow: string,
-    branch: string,
     event: string,
   ): Promise<WorkflowRun[] | undefined> {
     return this.runs.get(
-      `${repo.name}:${workflow}:${branch}:${event}`,
+      `${repo.name}:${workflow}:${repo.defaultBranch}:${event}`,
       async () => {
         try {
           const filter = event === "" ? "" : `&event=${event}`;
           const body = await this.api.json(
-            `/repos/${ORG}/${repo.name}/actions/workflows/${workflow}/runs?branch=${branch}${filter}&per_page=100`,
+            `/repos/${ORG}/${repo.name}/actions/workflows/${workflow}/runs?branch=${repo.defaultBranch}${filter}&per_page=100`,
           );
           return children(object(body, "runs"), "workflow_runs").map((run) =>
             workflowRun(run),
@@ -513,18 +510,6 @@ export class GardenContext {
         throw error;
       }
     });
-  }
-
-  async exists(repo: string, path: string, ref?: string): Promise<boolean> {
-    try {
-      await this.api.json(
-        `/repos/${ORG}/${repo}/contents/${path}${ref === undefined ? "" : `?ref=${ref}`}`,
-      );
-      return true;
-    } catch (error) {
-      if (error instanceof Error && isMissing(error)) return false;
-      throw error;
-    }
   }
 
   packument(name: string): Promise<JsonValue | undefined> {

@@ -6,29 +6,22 @@ import { finding, found, type Finding } from "../types.ts";
 
 const ALTAB = "Altab-S-R-L";
 
-/** The AI apps recorded on 2026-10-26: installed on all repositories, or pinned to selected ones. */
-interface AppBaseline {
-  all: string[];
-  selectedOnly: string[];
-}
+const ORG_BASELINE = [
+  "claude",
+  "chatgpt-codex-connector",
+  "pkg-pr-new",
+  "antelopejs-release",
+  "renovate",
+  "gitguardian",
+  "blacksmith-sh",
+];
 
-const ORG_BASELINE: AppBaseline = {
-  all: [
-    "claude",
-    "chatgpt-codex-connector",
-    "pkg-pr-new",
-    "antelopejs-release",
-    "renovate",
-    "gitguardian",
-    "blacksmith-sh",
-  ],
-  selectedOnly: [],
-};
-
-const ALTAB_BASELINE: AppBaseline = {
-  all: ["claude", "chatgpt-codex-connector", "gitguardian", "blacksmith-sh"],
-  selectedOnly: [],
-};
+const ALTAB_BASELINE = [
+  "claude",
+  "chatgpt-codex-connector",
+  "gitguardian",
+  "blacksmith-sh",
+];
 
 interface Installation {
   slug: string;
@@ -61,21 +54,12 @@ function drift(org: string, apps: Installation[]): Finding[] {
           `The app is uninstalled from ${org}.`,
         ),
       );
-    const pinned = baseline.selectedOnly.includes(app.slug);
-    if (app.selection === "all" && !pinned && !baseline.all.includes(app.slug))
+    if (app.selection === "all" && !baseline.includes(app.slug))
       findings.push(
         finding(
           { repo: org, check: "ai-apps", subject: `app:${app.slug}` },
           `${app.slug} is installed on all repositories of ${org} and is not in the baseline.`,
           `${app.slug} is limited to selected repositories, or Antony adds it to the baseline.`,
-        ),
-      );
-    if (app.selection === "all" && pinned)
-      findings.push(
-        finding(
-          { repo: org, check: "ai-apps", subject: `selected:${app.slug}` },
-          `${app.slug} is installed on all repositories of ${org}; the baseline limits it to selected ones.`,
-          `${app.slug} is limited to selected repositories on ${org}.`,
         ),
       );
   }

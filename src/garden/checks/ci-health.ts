@@ -27,7 +27,7 @@ async function red(
   repo: GardenRepo,
 ): Promise<Finding[]> {
   const branch = repo.defaultBranch;
-  const runs = await context.branchRuns(repo, WORKFLOW, branch);
+  const runs = await context.branchRuns(repo, WORKFLOW);
   const since = runs === undefined ? undefined : redSince(runs);
   if (
     since === undefined ||

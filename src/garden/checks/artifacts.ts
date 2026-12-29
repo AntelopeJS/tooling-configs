@@ -14,7 +14,7 @@ async function latestReport(
   workflow: string,
   name: string,
 ): Promise<JsonObject | null | undefined> {
-  const runs = await context.branchRuns(repo, workflow, repo.defaultBranch);
+  const runs = await context.branchRuns(repo, workflow);
   if (runs === undefined) return undefined;
   const root = `/repos/${ORG}/${repo.name}/actions`;
   for (const run of runs) {

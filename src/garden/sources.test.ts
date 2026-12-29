@@ -3,18 +3,10 @@ import test from "node:test";
 
 import { linkRot } from "./checks/artifacts.ts";
 import { webBuild } from "./checks/pipelines.ts";
-import { run } from "./helpers/builders.ts";
+import { findingKeys, run } from "./helpers/builders.ts";
 import { FakeApi, zip } from "./helpers/fake-api.ts";
-import type { CheckResult } from "./types.ts";
 
 const LINK_ROT = "/repos/AntelopeJS/.github/actions";
-
-function keys(result: CheckResult): string[] {
-  assert.equal(result.kind, "findings");
-  return result.kind === "findings"
-    ? result.findings.map(({ key }) => key)
-    : [];
-}
 
 function linkRotRuns(
   runs: { id: number; event: string; report?: string }[],
@@ -76,7 +68,7 @@ test("link rot is skipped until the workflow and its artifact exist, then report
     { id: 6, event: "schedule" },
     { id: 5, event: "schedule", report: deadLink("mongodb") },
   ]);
-  assert.deepEqual(keys(await linkRot.run(api.context())), [
+  assert.deepEqual(findingKeys(await linkRot.run(api.context())), [
     "mongodb|link-rot|README.md",
   ]);
 });
@@ -86,7 +78,7 @@ test("link rot reads the report of a scheduled run, not the newer one of a pull 
     { id: 6, event: "pull_request", report: deadLink("made-up") },
     { id: 5, event: "schedule", report: deadLink("mongodb") },
   ]);
-  assert.deepEqual(keys(await linkRot.run(api.context())), [
+  assert.deepEqual(findingKeys(await linkRot.run(api.context())), [
     "mongodb|link-rot|README.md",
   ]);
 });
@@ -103,11 +95,15 @@ function web(workflow: string, runs: ReturnType<typeof run>[]): FakeApi {
 test("the antelope-web scheduled build is a Finding only after 24 hours red, and skipped when nothing is scheduled", async () => {
   const scheduled = "on:\n  schedule:\n    - cron: '0 3 * * *'\n";
   assert.deepEqual(
-    keys(await webBuild.run(web(scheduled, [run(2, "failure", 30)]).context())),
+    findingKeys(
+      await webBuild.run(web(scheduled, [run(2, "failure", 30)]).context()),
+    ),
     ["antelope-web|antelope-web-build|.github/workflows/build.yml"],
   );
   assert.deepEqual(
-    keys(await webBuild.run(web(scheduled, [run(2, "failure", 20)]).context())),
+    findingKeys(
+      await webBuild.run(web(scheduled, [run(2, "failure", 20)]).context()),
+    ),
     [],
   );
   assert.equal(
@@ -126,7 +122,7 @@ test("every scheduled antelope-web workflow is judged, so a red one sorted after
     .route("/repos/AntelopeJS/antelope-web/actions/workflows/audit.yml/runs", {
       workflow_runs: [{ ...run(3, "success", 1), event: "schedule" }],
     });
-  assert.deepEqual(keys(await webBuild.run(api.context())), [
+  assert.deepEqual(findingKeys(await webBuild.run(api.context())), [
     "antelope-web|antelope-web-build|.github/workflows/build.yml",
   ]);
 });

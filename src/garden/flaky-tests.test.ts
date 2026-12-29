@@ -4,20 +4,15 @@ import test from "node:test";
 import { flakyTests, flakyTestsSince } from "./checks/flaky-tests.ts";
 import {
   annotation,
+  findingsOf,
   flakyAnnotation,
   queueRun,
   run,
 } from "./helpers/builders.ts";
 import { FakeApi } from "./helpers/fake-api.ts";
 import { strings } from "./json.ts";
-import type { CheckResult, Finding } from "./types.ts";
 
 const RUNS = "/repos/AntelopeJS/mongodb/actions/workflows/ci.yml/runs";
-
-function findings(result: CheckResult): Finding[] {
-  assert.equal(result.kind, "findings");
-  return result.kind === "findings" ? result.findings : [];
-}
 
 function runUrl(id: number): string {
   return `https://github.com/AntelopeJS/x/actions/runs/${id}`;
@@ -65,7 +60,7 @@ test("a test flaky in several merge-queue runs, twice in one check run and on tw
         },
       ],
     });
-  const result = findings(await flakyTests.run(api.context()));
+  const result = findingsOf(await flakyTests.run(api.context()));
   assert.deepEqual(
     result.map(({ key }) => key),
     [
@@ -107,7 +102,9 @@ test("a message without both the repository prefix and the retry suffix around a
       ],
     });
   assert.deepEqual(
-    findings(await flakyTests.run(api.context())).map(({ subject }) => subject),
+    findingsOf(await flakyTests.run(api.context())).map(
+      ({ subject }) => subject,
+    ),
     [...messages].sort(),
   );
 });
@@ -131,7 +128,7 @@ test("only a warning titled exactly Flaky test is a finding, so a check that mat
         },
       ],
     });
-  assert.deepEqual(findings(await flakyTests.run(api.context())), []);
+  assert.deepEqual(findingsOf(await flakyTests.run(api.context())), []);
 });
 
 test("check runs and annotations of 12 merge-queue runs cost the one REST listing and two GraphQL queries of at most 10 check suites, so a check that reads a check suite over REST or sends a query per suite fails", async () => {
@@ -153,7 +150,7 @@ test("check runs and annotations of 12 merge-queue runs cost the one REST listin
   const api = new FakeApi()
     .org([{ name: "mongodb" }])
     .mergeQueue("mongodb", runs, suites);
-  assert.equal(findings(await flakyTests.run(api.context())).length, 12);
+  assert.equal(findingsOf(await flakyTests.run(api.context())).length, 12);
   assert.deepEqual(
     api.requests.filter((path) => path.startsWith("/repos/")),
     [`${RUNS}?event=merge_group&status=completed&created=%3E%3D2026-10-14`],
@@ -174,7 +171,9 @@ test("a check suite with more than 50 check runs is read page by page, so a chec
     .org([{ name: "mongodb" }])
     .mergeQueue("mongodb", [queueRun(1, 11, 5)], { 11: checks });
   assert.deepEqual(
-    findings(await flakyTests.run(api.context())).map(({ subject }) => subject),
+    findingsOf(await flakyTests.run(api.context())).map(
+      ({ subject }) => subject,
+    ),
     ["src/a.test.ts"],
   );
 });
@@ -196,7 +195,9 @@ test("the skipped check runs of a suite are not read and every other conclusion 
     .org([{ name: "mongodb" }])
     .mergeQueue("mongodb", [queueRun(1, 11, 5)], { 11: [...skipped, ...ran] });
   assert.deepEqual(
-    findings(await flakyTests.run(api.context())).map(({ subject }) => subject),
+    findingsOf(await flakyTests.run(api.context())).map(
+      ({ subject }) => subject,
+    ),
     [
       "src/CANCELLED.test.ts",
       "src/FAILURE.test.ts",
@@ -216,7 +217,7 @@ test("a check run with more than 100 annotations is read page by page, so a chec
     .mergeQueue("mongodb", [queueRun(1, 11, 5)], {
       11: [{ id: 101, annotations: notes }],
     });
-  assert.equal(findings(await flakyTests.run(api.context())).length, 101);
+  assert.equal(findingsOf(await flakyTests.run(api.context())).length, 101);
 });
 
 test("a run without a check suite is not read for check runs, so a check that queries an undefined suite fails", async () => {
@@ -224,24 +225,13 @@ test("a run without a check suite is not read for check runs, so a check that qu
   const api = new FakeApi()
     .org([{ name: "mongodb" }])
     .mergeQueue("mongodb", [bare], {});
-  assert.deepEqual(findings(await flakyTests.run(api.context())), []);
+  assert.deepEqual(findingsOf(await flakyTests.run(api.context())), []);
   assert.deepEqual(api.queries, []);
-});
-
-test("the listing asks for completed merge_group runs created in the last 14 days, so a check that lists push runs or another window fails", async () => {
-  const api = new FakeApi()
-    .org([{ name: "mongodb" }])
-    .mergeQueue("mongodb", [], {});
-  await flakyTests.run(api.context());
-  assert.deepEqual(
-    api.requests.filter((path) => path.startsWith(RUNS)),
-    [`${RUNS}?event=merge_group&status=completed&created=%3E%3D2026-10-14`],
-  );
 });
 
 test("a repository without ci.yml is skipped quietly, so a check that lets the listing 404 fail the check fails", async () => {
   const api = new FakeApi().org([{ name: "mongodb" }]);
-  assert.deepEqual(findings(await flakyTests.run(api.context())), []);
+  assert.deepEqual(findingsOf(await flakyTests.run(api.context())), []);
 });
 
 test("a run listed by the day-granular created filter but older than 14 days is neither read nor counted, so a check that trusts the listing alone fails", async () => {
@@ -255,7 +245,7 @@ test("a run listed by the day-granular created filter but older than 14 days is 
         },
       ],
     });
-  assert.deepEqual(findings(await flakyTests.run(api.context())), []);
+  assert.deepEqual(findingsOf(await flakyTests.run(api.context())), []);
   assert.deepEqual(api.queries, []);
 });
 
@@ -277,7 +267,7 @@ test("the evidence lists only the 10 newest runs beside the full count and reads
   const api = new FakeApi()
     .org([{ name: "mongodb" }])
     .mergeQueue("mongodb", runs, suites);
-  const [only] = findings(await flakyTests.run(api.context()));
+  const [only] = findingsOf(await flakyTests.run(api.context()));
   assert.match(only.evidence, /in 12 ci\.yml run\(s\)/);
   assert.ok(only.evidence.includes(runUrl(10)));
   assert.ok(!only.evidence.includes(runUrl(11)));
@@ -325,7 +315,7 @@ test("a run created before the cutoff of a finding key no longer reports it, and
       ["other|flaky-tests|src/d.test.ts", at(0)],
     ]),
   );
-  const result = findings(await check.run(api.context()));
+  const result = findingsOf(await check.run(api.context()));
   assert.deepEqual(
     result.map(({ key }) => key),
     ["mongodb|flaky-tests|src/a.test.ts", "mongodb|flaky-tests|src/c.test.ts"],

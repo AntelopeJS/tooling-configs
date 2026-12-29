@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 
 import {
   isObject,
-  isString,
   parseJson,
   type JsonObject,
   type JsonValue,
@@ -277,7 +276,7 @@ export function createApi(token: string): GardenApi {
           `HEAD ${url}: HTTP ${response.status}`,
         );
       const length = response.headers.get("content-length");
-      return length !== null && isString(length) ? Number(length) : undefined;
+      return length !== null ? Number(length) : undefined;
     },
     now() {
       return new Date();
