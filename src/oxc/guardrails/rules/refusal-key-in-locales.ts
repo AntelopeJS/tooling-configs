@@ -2,8 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { defineRule } from "@oxlint/plugins";
 
-import { enclosingPackage, isObject, isText } from "../self-package.ts";
-import type { Json } from "../self-package.ts";
+import { isObject, type JsonValue } from "../../../garden/json.ts";
+import { enclosingPackage, isText } from "../self-package.ts";
 import { messageTexts, refusalVisitors } from "../refusals.ts";
 
 const REFUSAL_KEY = /^\$([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_]+)+)$/;
@@ -39,7 +39,7 @@ function localeFiles(directory: string): string[] {
   });
 }
 
-function readLocale(file: string): Json {
+function readLocale(file: string): JsonValue {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
   } catch {
@@ -47,7 +47,7 @@ function readLocale(file: string): Json {
   }
 }
 
-function collectKeys(value: Json, path: string, keys: Set<string>): void {
+function collectKeys(value: JsonValue, path: string, keys: Set<string>): void {
   if (isText(value)) keys.add(path);
   if (!isObject(value)) return;
   for (const [segment, nested] of Object.entries(value))

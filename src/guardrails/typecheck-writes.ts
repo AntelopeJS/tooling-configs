@@ -9,7 +9,6 @@ import {
   type Workspace,
 } from "./script-targets.ts";
 
-const MAX_DEPTH = 5;
 const BUILD = "build";
 
 interface Walk extends Workspace {
@@ -43,7 +42,6 @@ function stepWrites(
   walk: Walk,
   directory: string,
   step: Exclude<Step, { kind: "cd" }>,
-  depth: number,
 ): boolean {
   if (step.kind === "test") return false;
   const directories = stepDirectories(walk, directory, step.targets);
@@ -52,26 +50,21 @@ function stepWrites(
     return directories.some((target) => tscWrites(target, step.args));
   return directories.some((target) =>
     matchingScripts(step.names, scriptsIn(target).keys()).some((script) =>
-      scriptWrites(walk, target, script, depth + 1),
+      scriptWrites(walk, target, script),
     ),
   );
 }
 
 /** Whether a script or the `pre` and `post` hooks the package manager runs around it write, its lines run from where each `cd` left them. */
-function scriptWrites(
-  walk: Walk,
-  directory: string,
-  name: string,
-  depth: number,
-): boolean {
+function scriptWrites(walk: Walk, directory: string, name: string): boolean {
   const key = `${directory}\0${name}`;
   const text = scriptsIn(directory).get(name);
   if (text === undefined || walk.seen.has(key)) return false;
   walk.seen.add(key);
-  if (name === BUILD || depth > MAX_DEPTH) return true;
+  if (name === BUILD) return true;
   if (
-    scriptWrites(walk, directory, `pre${name}`, depth) ||
-    scriptWrites(walk, directory, `post${name}`, depth)
+    scriptWrites(walk, directory, `pre${name}`) ||
+    scriptWrites(walk, directory, `post${name}`)
   )
     return true;
   let current = directory;
@@ -79,7 +72,7 @@ function scriptWrites(
     if (step.kind === "cd") {
       if (step.path.includes("$") || step.path.startsWith("~")) return true;
       current = resolve(current, step.path);
-    } else if (stepWrites(walk, current, step, depth)) return true;
+    } else if (stepWrites(walk, current, step)) return true;
   }
   return false;
 }
@@ -92,7 +85,7 @@ function scriptWrites(
  */
 export function typecheckWrites(root: string): boolean {
   try {
-    return scriptWrites({ root, seen: new Set() }, root, "typecheck", 0);
+    return scriptWrites({ root, seen: new Set() }, root, "typecheck");
   } catch {
     return true;
   }

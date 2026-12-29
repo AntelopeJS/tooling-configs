@@ -270,6 +270,21 @@ it("fails prose that is not English, outside fences", (t) => {
     "docs/fr.md": PAGE(
       "Ce module lit la configuration dans le fichier que vous passez, et il échoue quand une clé est absente.",
     ),
+    "docs/non-prose.md": PAGE(
+      [
+        "Run `le fichier de configuration est lu par la commande` first, with the flag set.",
+        "",
+        "```text",
+        "Ce module lit la configuration dans le fichier que vous passez, et il échoue.",
+        "```",
+        "",
+        "<!-- Ce module lit la configuration dans le fichier que vous passez, et il échoue. -->",
+        "",
+        "<note data-label='le fichier de configuration est lu par la commande'>",
+        "",
+        "See [the guide](https://example.com/le-guide-de-la-configuration-pour-les-utilisateurs) for the details of the flag.",
+      ].join("\n"),
+    ),
   });
   assert.deepEqual(failures, ["docs/fr.md:7: prose is not English"]);
 });

@@ -220,7 +220,7 @@ test("a release that runs typecheck directly passes with each package manager's 
     );
 });
 
-test("a release reaches typecheck through the scripts it runs, to a bounded depth; a check that reads only release's own text fails the indirect run, and one that follows scripts without a bound never ends on a cycle", (t) => {
+test("a release reaches typecheck through the scripts it runs without looping on a cycle; a check that reads only release's own text fails the indirect run", (t) => {
   assert.deepEqual(
     findingsFor(t, {
       release: "pnpm run verify && release-it",
@@ -237,16 +237,6 @@ test("a release reaches typecheck through the scripts it runs, to a bounded dept
       prepack: "pnpm run release",
       ...FULL,
     }).length,
-    1,
-  );
-  const chain = Object.fromEntries(
-    Array.from({ length: 8 }, (_, step) => [
-      `hop${step}`,
-      step === 7 ? "pnpm run typecheck" : `pnpm run hop${step + 1}`,
-    ]),
-  );
-  assert.equal(
-    findingsFor(t, { release: "pnpm run hop0", ...chain, ...FULL }).length,
     1,
   );
 });

@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, matchesGlob } from "node:path";
+import { existsSync, globSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, matchesGlob } from "node:path";
 import {
   isAlias,
   isMap,
@@ -19,12 +19,14 @@ import {
 } from "./catalogs.ts";
 import { placeFrameworkModulesBlock } from "./docs-framework-modules.ts";
 import { placeModulesBlock } from "./docs-modules.ts";
-import { finalNewline, nodeBlock, placeNodeBlock } from "./docs-node.ts";
+import { nodeBlock, placeNodeBlock } from "./docs-node.ts";
 import { supportedNode } from "./engines.ts";
 import {
   aroundMarkedBlock,
+  finalNewline,
   markers,
   placeMarkedBlock,
+  placeUnderHeading,
   unfenced,
 } from "./marker-block.ts";
 import { tableLines } from "./markdown-table.ts";
@@ -42,7 +44,10 @@ const LOCKFILE = "pnpm-lock.yaml";
 const SCOPE = "@antelopejs/";
 const UNRESOLVED = "—";
 const LEGACY_MARKER = /^<!--\s*docs-compat:\s*\.\/package\.json#\w+\s*-->\s*$/;
-const COMPATIBILITY_HEADING = /^##\s+Compatibility\s*$/i;
+const COMPATIBILITY = {
+  pattern: /^##\s+Compatibility\s*$/i,
+  title: "Compatibility",
+};
 const RESOLVED_SECTIONS = [
   "dependencies",
   "optionalDependencies",
@@ -115,27 +120,13 @@ export function placeCompatBlock(
   const text = current ?? "";
   const placed = placeMarkedBlock(text, DOCS_COMPAT, block);
   if (placed !== undefined) return placed;
-  const lines = text.split("\n");
-  const searchedLines = unfenced(text).split("\n");
-  const legacy = replaceLegacyTables(lines, searchedLines, block);
-  if (legacy) return finalNewline(legacy.join("\n"));
-  const heading = searchedLines.findIndex((line) =>
-    COMPATIBILITY_HEADING.test(line),
+  const legacy = replaceLegacyTables(
+    text.split("\n"),
+    unfenced(text).split("\n"),
+    block,
   );
-  if (heading !== -1) {
-    let rest = heading + 1;
-    while (rest < lines.length && !lines[rest].trim()) rest++;
-    return finalNewline(
-      [
-        ...lines.slice(0, heading + 1),
-        "",
-        ...block.split("\n"),
-        ...lines.slice(rest),
-      ].join("\n"),
-    );
-  }
-  const before = text.trimEnd();
-  return `${before}${before ? "\n\n" : ""}## Compatibility\n\n${block}`;
+  if (legacy) return finalNewline(legacy.join("\n"));
+  return placeUnderHeading(text, COMPATIBILITY, block);
 }
 
 /** The README without the block, markers included, once a package has no `@antelopejs/*` dependency left to list. */
@@ -167,57 +158,14 @@ function isDirectory(root: string, path: string): boolean {
   );
 }
 
-function subdirectories(root: string, directory: string): string[] {
-  return readdirSync(join(root, directory), { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        entry.name !== "node_modules" &&
-        !entry.name.startsWith("."),
-    )
-    .map((entry) => relative(directory, entry.name));
-}
-
-function descendants(root: string, directory: string): string[] {
-  return subdirectories(root, directory).flatMap((child) => [
-    child,
-    ...descendants(root, child),
-  ]);
-}
-
-/** The patterns a brace expression stands for, innermost braces first, so a brace may span a `/`. */
-function braces(pattern: string): string[] {
-  const match = /\{([^{}]*,[^{}]*)\}/.exec(pattern);
-  if (!match) return [pattern];
-  return match[1]
-    .split(",")
-    .flatMap((option) =>
-      braces(
-        `${pattern.slice(0, match.index)}${option}${pattern.slice(match.index + match[0].length)}`,
-      ),
+function skippedSegment(path: string): boolean {
+  return path
+    .split(/[\\/]/)
+    .some(
+      (segment) =>
+        segment === "node_modules" ||
+        (segment.startsWith(".") && segment !== "."),
     );
-}
-
-function expand(root: string, pattern: string): string[] {
-  let directories = [""];
-  for (const segment of pattern.split("/")) {
-    if (segment === "**")
-      directories = directories.flatMap((directory) => [
-        directory,
-        ...descendants(root, directory),
-      ]);
-    else if (/[*?[\]()]/.test(segment))
-      directories = directories.flatMap((directory) =>
-        subdirectories(root, directory).filter((child) =>
-          matchesGlob(child.slice(child.lastIndexOf("/") + 1), segment),
-        ),
-      );
-    else
-      directories = directories
-        .map((directory) => relative(directory, segment))
-        .filter((directory) => isDirectory(root, directory));
-  }
-  return directories;
 }
 
 /** Whether an exclusion pattern names `directory`; `dir/**` names `dir` too, as pnpm reads it. */
@@ -265,20 +213,26 @@ export function workspacePatterns(root: string): string[] {
 /** The workspace package directories, relative to `root` and sorted, that `pnpm-workspace.yaml` or package.json `workspaces` list. */
 export function workspaceDirectories(root: string): string[] {
   const patterns = workspacePatterns(root);
-  const expanded = patterns.flatMap(braces);
-  const excluded = expanded
+  const excluded = patterns
     .filter((pattern) => pattern.startsWith("!"))
     .map((pattern) => normalizePattern(pattern.slice(1)));
   const found = new Set<string>();
-  for (const pattern of expanded.filter((item) => !item.startsWith("!"))) {
+  for (const pattern of patterns.filter((item) => !item.startsWith("!"))) {
     const normalized = normalizePattern(pattern);
-    for (const directory of normalized ? expand(root, normalized) : [""])
+    if (!normalized) continue;
+    const manifests = globSync(`${normalized}/package.json`, {
+      cwd: root,
+      exclude: skippedSegment,
+    });
+    for (const manifest of manifests) {
+      const directory = dirname(manifest).replaceAll("\\", "/");
       if (
         directory &&
-        !excluded.some((exclusion) => excludes(exclusion, directory)) &&
-        existsSync(join(root, directory, "package.json"))
+        directory !== "." &&
+        !excluded.some((exclusion) => excludes(exclusion, directory))
       )
         found.add(directory);
+    }
   }
   return [...found].sort();
 }

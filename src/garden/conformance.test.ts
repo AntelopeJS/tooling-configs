@@ -13,7 +13,6 @@ import {
   run,
 } from "./helpers/builders.ts";
 import { FakeApi } from "./helpers/fake-api.ts";
-import { optStr } from "./json.ts";
 import { garden } from "./run.ts";
 
 const RENOVATE = '{ "extends": ["github>AntelopeJS/.github:renovate.json5"] }';
@@ -353,31 +352,6 @@ test("the Mend selection flags repositories without Renovate activity, except k8
     ["redis"],
   );
   assert.match(flagged[0].doneMeans, /Antony adds/);
-});
-
-test("dms-cicd and cms repositories are never listed and no request names them", async () => {
-  const api = conformant(world()).org([
-    { name: "mongodb" },
-    { name: "dms-cicd" },
-    { name: "cms-api", tier: "N3" },
-    { name: "cms" },
-  ]);
-  const repos = await api.context().repos();
-  await conformance.run(api.context());
-  assert.deepEqual(
-    repos.map(({ name }) => name),
-    ["mongodb"],
-  );
-  assert.equal(
-    api.requests.some((path) => /dms-cicd|\/cms/.test(path)),
-    false,
-  );
-  assert.equal(
-    api.queries.some(({ variables }) =>
-      /^(?:dms-cicd|cms)/.test(optStr(variables, "name") ?? ""),
-    ),
-    false,
-  );
 });
 
 test("delete_branch_on_merge off is a conformance finding, and unreadable fails without hiding the repository's other findings", async () => {

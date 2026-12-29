@@ -85,11 +85,6 @@ export interface GardenRepo extends OrgRepo {
   tier: Tier | undefined;
 }
 
-/** `dms-cicd` and every `cms*` repository are being archived and are never read. */
-function isUntouchable(name: string): boolean {
-  return name === "dms-cicd" || name.startsWith("cms");
-}
-
 function isInScope(repo: GardenRepo): boolean {
   return (
     (repo.pack === "full" || repo.pack === "template") &&
@@ -224,7 +219,6 @@ export class GardenContext {
       const properties = propertyValues(values);
       return repos
         .map(orgRepo)
-        .filter((repo) => !isUntouchable(repo.name))
         .map((repo) => {
           const own = properties.get(repo.name) ?? {};
           return {

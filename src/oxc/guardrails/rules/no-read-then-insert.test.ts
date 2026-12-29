@@ -428,5 +428,20 @@ async function seed(model, tenantId) {
 }`,
       errors: [keyed("id")],
     },
+    {
+      name: "parenthesized read is still reported",
+      code: `async function seed(model, id) {
+  if ((await (model.get(id)))) return;
+  await model.insert(row);
+}`,
+      errors: [error],
+    },
+    {
+      name: "parenthesized keyed _id is still reported",
+      code: `async function seed(model, input) {
+  await model.insert({ _id: (input.id) });
+}`,
+      errors: [keyed("input.id")],
+    },
   ],
 });

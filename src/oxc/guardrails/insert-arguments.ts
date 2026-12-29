@@ -88,12 +88,11 @@ export function isFreshValue(
         FRESH_ID.test(callName(value.callee) ?? "");
 }
 
-/** The value under `?.`, `!`, `as`, `satisfies`, `<T>` and parentheses, which change neither the key nor who else holds it. */
+/** The value under `?.`, `!`, `as`, `satisfies` and `<T>`, which change neither the key nor who else holds it. */
 function keyValue(node: ESTree.Expression): ESTree.Expression {
   let current = node;
   while (
     current.type === "ChainExpression" ||
-    current.type === "ParenthesizedExpression" ||
     current.type === "TSNonNullExpression" ||
     current.type === "TSAsExpression" ||
     current.type === "TSSatisfiesExpression" ||

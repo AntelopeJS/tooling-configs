@@ -111,7 +111,7 @@ interface SourceOrigins {
 const LATEST: FieldOrigin = { text: "latest" };
 
 /** The expression a property `key` of an object literal holds, shorthand included, without {@link unwrapped} wrappers. */
-function propertyValue(
+export function propertyValue(
   node: ts.ObjectLiteralExpression,
   key: string,
 ): ts.Expression | undefined {

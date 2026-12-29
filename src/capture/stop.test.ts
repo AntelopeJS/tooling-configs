@@ -106,3 +106,16 @@ test(
     assert.equal(groupAlive(pid), false);
   },
 );
+
+test(
+  "stopProcessGroup resolves when the detached child has already exited",
+  { skip: NO_GROUPS },
+  async () => {
+    const child = spawn(process.execPath, ["-e", ""], {
+      detached: true,
+      stdio: "ignore",
+    });
+    await once(child, "exit");
+    await assert.doesNotReject(stopProcessGroup(child, QUICK));
+  },
+);

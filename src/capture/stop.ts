@@ -28,15 +28,11 @@ function killTree(pid: number): void {
   });
 }
 
-function signalGroup(
-  started: ChildProcess,
-  pid: number,
-  signal: NodeJS.Signals,
-): void {
+function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch {
-    started.kill(signal);
+    return;
   }
 }
 
@@ -64,9 +60,9 @@ export async function stopProcessGroup(
       `process ${pid} was still running ${options.killWaitMs / 1000}s after taskkill`,
     );
   }
-  signalGroup(started, pid, "SIGINT");
+  signalGroup(pid, "SIGINT");
   if (await goneWithin(pid, options.graceMs)) return;
-  signalGroup(started, pid, "SIGKILL");
+  signalGroup(pid, "SIGKILL");
   if (await goneWithin(pid, options.killWaitMs)) return;
   throw new Error(
     `process group ${pid} was still running ${options.killWaitMs / 1000}s after SIGKILL`,

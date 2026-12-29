@@ -191,3 +191,26 @@ test("every anti-slop and antelopejs rule the preset sets is off or at its rollo
   }
   assert.deepEqual([...seen].toSorted(), Object.keys(RULE_ROLLOUT).toSorted());
 });
+
+test("type-aware guardrail rules are enabled only when typeAware is on", () => {
+  const typeAwareRules = [
+    "antelopejs/no-unrun-query",
+    "antelopejs/no-unsafe-object-assign",
+    "antelopejs/require-tsconfig-include",
+    "antelopejs/require-tsconfig-types",
+  ] as const;
+  const topRules = (config: OxlintConfig): [string, RuleSetting][] => [
+    ...Object.entries(config.rules ?? {}),
+    ...(config.extends ?? []).flatMap(topRules),
+  ];
+  const enabled = new Map(topRules(antelopePreset({ typeAware: true })));
+  const disabled = new Map(topRules(antelopePreset({ typeAware: false })));
+  for (const rule of typeAwareRules) {
+    assert.equal(level(enabled.get(rule)), ruleSeverity(rule), rule);
+    const offSetting = disabled.get(rule);
+    assert.ok(
+      offSetting === undefined || level(offSetting) === "off",
+      `${rule}: ${JSON.stringify(offSetting)}`,
+    );
+  }
+});

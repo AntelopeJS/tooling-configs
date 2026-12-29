@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 
 import { isMap, parseDocument } from "yaml";
@@ -11,8 +11,6 @@ import { shippedSkills, type Skill } from "./helpers/shipped-skills.ts";
 
 /** A skill read once for every rule: the frontmatter fields the rules read, why the frontmatter did not parse, and the lines after it. */
 interface Context {
-  skill: Skill;
-  text: string;
   name: unknown;
   description: unknown;
   frontmatterError: string | undefined;
@@ -33,16 +31,12 @@ interface Rule {
 
 const SKILL_FILE = "SKILL.md";
 const MAX_BODY_LINES = 500;
-const MAX_REFERENCE_LINES_WITHOUT_CONTENTS = 100;
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
-const LINK = /\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
-const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const FIRST_PERSON_AND_SECOND_PERSON = /\b(?:me|my|we|our|us|you|your)\b/i;
 const FIRST_PERSON_I = /\bI\b/;
 const USE_WHEN = /\bUse (?:when|for|after|before|while|whenever)\b/;
 const XML_TAG = /<[A-Za-z/][^>]*>/;
-const CONTENTS_HEADING = /^(?:contents|table of contents)$/i;
 
 function isString(value: unknown): value is string {
   return typeof value === "string";
@@ -60,8 +54,6 @@ function readContext(skill: Skill): Context {
     (line, index) => index > 0 && line.trimEnd() === "---",
   );
   const unreadable = (frontmatterError: string, body: readonly string[]) => ({
-    skill,
-    text,
     name: undefined,
     description: undefined,
     frontmatterError,
@@ -79,37 +71,11 @@ function readContext(skill: Skill): Context {
   if (!isMap(document.contents))
     return unreadable("frontmatter is not a mapping", body);
   return {
-    skill,
-    text,
     name: document.get("name"),
     description: document.get("description"),
     frontmatterError: undefined,
     body,
   };
-}
-
-/** The path a link target names inside the skill folder, or undefined when it is a URL, an anchor, absolute or leaves the folder. */
-function resolveInside(from: string, target: string): string | undefined {
-  const path = target.split("#")[0] ?? "";
-  if (path === "" || SCHEME.test(path) || path.startsWith("/"))
-    return undefined;
-  const resolved = posix.normalize(posix.join(posix.dirname(from), path));
-  return resolved === ".." || resolved.startsWith("../") ? undefined : resolved;
-}
-
-/** The paths inside the skill folder that the Markdown links of a file name. */
-function insideLinks(from: string, text: string): string[] {
-  return [...text.matchAll(LINK)].flatMap((match) => {
-    const resolved = resolveInside(from, match[1] ?? "");
-    return resolved === undefined ? [] : [resolved];
-  });
-}
-
-/** The reference files of a skill: the files `SKILL.md` links to that exist in the folder. */
-function referenceFiles(context: Context): string[] {
-  return [...new Set(insideLinks(SKILL_FILE, context.text))].filter(
-    (path) => path !== SKILL_FILE && context.skill.files.has(path),
-  );
 }
 
 function skillFinding(detail: string): Finding[] {
@@ -170,34 +136,6 @@ function bodyLengthProblems({ body }: Context): Finding[] {
     : [];
 }
 
-function referenceContentsProblems(context: Context): Finding[] {
-  return referenceFiles(context).flatMap((file) => {
-    const lines = (context.skill.files.get(file) ?? "").split("\n");
-    if (lineCount(lines) <= MAX_REFERENCE_LINES_WITHOUT_CONTENTS) return [];
-    const heading = lines.find((line) => line.startsWith("## "));
-    return heading !== undefined &&
-      CONTENTS_HEADING.test(heading.slice(3).trim())
-      ? []
-      : [
-          {
-            file,
-            detail: `the file has ${lineCount(lines)} lines and its first \`##\` heading is not \`Contents\``,
-          },
-        ];
-  });
-}
-
-function referenceDepthProblems(context: Context): Finding[] {
-  return referenceFiles(context).flatMap((file) =>
-    insideLinks(file, context.skill.files.get(file) ?? "")
-      .filter((target) => target !== SKILL_FILE && target !== file)
-      .map((target) => ({
-        file,
-        detail: `the reference links to ${target}, a second level`,
-      })),
-  );
-}
-
 const RULES: readonly Rule[] = [
   {
     id: "frontmatter",
@@ -209,8 +147,6 @@ const RULES: readonly Rule[] = [
   { id: "description-person", check: descriptionPersonProblems },
   { id: "description-when", check: descriptionWhenProblems },
   { id: "body-length", check: bodyLengthProblems },
-  { id: "reference-contents", check: referenceContentsProblems },
-  { id: "reference-depth", check: referenceDepthProblems },
 ];
 
 /** One message per broken rule of Anthropic's skill best practices, each naming the skill, the file and the rule. */
@@ -236,7 +172,6 @@ const GOOD_DESCRIPTION = "Extract text from PDF files. Use when reading PDFs.";
 
 function skillWith(
   fields: { name?: string; description?: string; body?: string } = {},
-  others: Record<string, string> = {},
 ): Skill {
   const {
     name = "demo",
@@ -250,7 +185,6 @@ function skillWith(
         SKILL_FILE,
         `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n${body}`,
       ],
-      ...Object.entries(others),
     ]),
   };
 }
@@ -362,62 +296,4 @@ test("a body of 501 lines is a body-length problem and one of 500 is not, so an 
   assert.deepEqual(brokenRules(skillWith({ body: numberedLines(501) })), [
     "demo: SKILL.md: body-length",
   ]);
-});
-
-test("a reference of over 100 lines needs a Contents heading first, so a missing reference rule fails", () => {
-  const body = "See [the guide](guide.md#setup).\n";
-  const long = `# Guide\n\n## Setup\n${numberedLines(100)}`;
-  assert.deepEqual(brokenRules(skillWith({ body }, { "guide.md": long })), [
-    "demo: guide.md: reference-contents",
-  ]);
-  const withContents = `# Guide\n\n## Table of Contents\n\n## Setup\n${numberedLines(100)}`;
-  assert.deepEqual(
-    skillProblems(skillWith({ body }, { "guide.md": withContents })),
-    [],
-  );
-  const short = `# Guide\n\n## Setup\n${numberedLines(90)}`;
-  assert.deepEqual(
-    skillProblems(skillWith({ body }, { "guide.md": short })),
-    [],
-  );
-});
-
-test("a long file that SKILL.md does not link to, or that a link leaves the folder for, is not a reference", () => {
-  const long = `# Guide\n\n## Setup\n${numberedLines(150)}`;
-  assert.deepEqual(
-    skillProblems(
-      skillWith(
-        {
-          body: "See [the guide](../guide.md) and [site](https://x.dev/a.md).\n",
-        },
-        { "guide.md": long, "other.md": long },
-      ),
-    ),
-    [],
-  );
-});
-
-test("a reference that links to a second file in the folder is a depth problem, and one that links to SKILL.md or outside is not", () => {
-  const body = "See [the guide](guide.md).\n";
-  assert.deepEqual(
-    brokenRules(
-      skillWith(
-        { body },
-        { "guide.md": "[more](deep/more.md)\n", "deep/more.md": "x\n" },
-      ),
-    ),
-    ["demo: guide.md: reference-depth"],
-  );
-  assert.deepEqual(
-    skillProblems(
-      skillWith(
-        { body },
-        {
-          "guide.md":
-            "[back](SKILL.md#top) [web](https://x.dev) [out](../y.md)\n",
-        },
-      ),
-    ),
-    [],
-  );
 });

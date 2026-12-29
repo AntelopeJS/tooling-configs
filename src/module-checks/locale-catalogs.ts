@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isObject, isText, type Json } from "../oxc/guardrails/self-package.ts";
+import { isObject, type JsonValue } from "../garden/json.ts";
+import { isText } from "../oxc/guardrails/self-package.ts";
 
 /** The messages of one language by dotted key, every file of the language merged. */
 export type Catalog = ReadonlyMap<string, string>;
@@ -64,7 +65,7 @@ export function duplicateKeysIn(text: string): DuplicateKey[] {
 
 /** Adds the messages under `node` to `messages`, and returns the keys of the values that are no text. */
 function collect(
-  node: Json,
+  node: JsonValue,
   key: string,
   messages: Map<string, string>,
 ): string[] {
@@ -97,7 +98,7 @@ export function readCatalogs(directory: string): CatalogsRead {
       );
     const messages = catalogs.get(locale) ?? new Map<string, string>();
     catalogs.set(locale, messages);
-    const parsed: Json = JSON.parse(text);
+    const parsed: JsonValue = JSON.parse(text);
     for (const key of collect(parsed, "", messages))
       failures.push(`${file}: "${key}" is not a text`);
   }

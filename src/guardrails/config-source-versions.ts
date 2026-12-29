@@ -1,5 +1,7 @@
 import ts from "typescript";
 
+import { propertyValue } from "./module-peers.ts";
+
 /** A manifest range sync moved on a package, as the text before and after. */
 export interface MovedRange {
   name: string;
@@ -11,16 +13,8 @@ function stringProperty(
   node: ts.ObjectLiteralExpression,
   key: string,
 ): ts.StringLiteralLike | undefined {
-  for (const property of node.properties) {
-    if (
-      ts.isPropertyAssignment(property) &&
-      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
-      property.name.text === key &&
-      ts.isStringLiteralLike(property.initializer)
-    )
-      return property.initializer;
-  }
-  return undefined;
+  const value = propertyValue(node, key);
+  return value && ts.isStringLiteralLike(value) ? value : undefined;
 }
 
 /**

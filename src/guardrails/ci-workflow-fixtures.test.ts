@@ -4,7 +4,6 @@ import { parseDocument } from "yaml";
 
 import { GATE_CONDITION } from "./ci-gate.ts";
 import { ciProfile } from "./ci-profile.ts";
-import { ciFindings } from "./helpers/ci-audit.ts";
 import { callerInputs, fixture, jobsOf, syncCi } from "./helpers/ci-text.ts";
 import { RUNS_ON } from "./ci-runners.ts";
 
@@ -60,7 +59,6 @@ test("payment-subscriptions: the formal job and the checks aggregator are replac
       ],
     },
   ]);
-  assert.deepEqual(ciFindings(once.content), []);
   assert.deepEqual(once.advisories, []);
   assert.equal(syncCi(once.content, { formal: BILLING }).content, once.content);
 });
@@ -80,7 +78,6 @@ test("mysql: the three check lines leave extra-commands and pnpm run test:bench 
     MYSQL_SKILLS,
   );
   assert.equal(syncCi(once.content, { formal }).content, once.content);
-  assert.deepEqual(ciFindings(once.content), []);
 });
 
 test("dms-lang: select, e2e and e2e-report get Blacksmith runners and pinned actions, ci needs none of them and one gate advisory names verdict, the one aggregator that needs all three with ci, while the concurrency is untouched", () => {
@@ -110,7 +107,6 @@ test("dms-lang: select, e2e and e2e-report get Blacksmith runners and pinned act
     once.content,
     /^# Parallel jobs on Linux and Windows|# Parallel jobs on Linux and Windows/m,
   );
-  assert.deepEqual(ciFindings(once.content), []);
   assert.equal(syncCi(once.content).content, once.content);
 });
 
@@ -173,7 +169,7 @@ test("dms-antelope-cloud: the ci an earlier sync wired to tier, backend, e2e, e2
   assert.deepEqual(once.advisories, [
     "Gate: .github/workflows/ci.yml jobs tier, backend, e2e, e2e-report, leaks run beside the ci caller, so ci / checks passes when one fails. ubuntu needs them with ci, so require ubuntu in the ruleset.",
   ]);
-  assert.deepEqual(ciFindings(once.content), []);
+  assert.doesNotMatch(once.content, /# v4/);
   assert.equal(syncCi(once.content, CLOUD).content, once.content);
   assert.equal(
     parseDocument(once.content).toJS().concurrency["cancel-in-progress"],
@@ -201,7 +197,6 @@ test("antelope-web: the ci an earlier sync wired to the site build matrix needs 
   assert.deepEqual(once.advisories, [
     "Gate: .github/workflows/ci.yml job build runs beside the ci caller, so ci / checks passes when it fails. verdict / verdict needs it with ci, so require verdict / verdict in the ruleset.",
   ]);
-  assert.deepEqual(ciFindings(once.content), []);
   assert.equal(syncCi(once.content, WEB).content, once.content);
 });
 

@@ -100,6 +100,15 @@ test("--check passes a project template that ignores antelope-lock/, where a che
   assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
+test("--check still reports antelope-lock/ when a generic lockfile pattern in .gitignore hides files inside it, where --exclude-standard drops the warning", (t) => {
+  const root = projectTemplate(t);
+  put(root, ".gitignore", `${read(root, ".gitignore")}package-lock.json\n`);
+  put(root, "antelope-lock/pkg@1.0.0/package-lock.json", "{}\n");
+  const check = bin(root, "sync", [...TEMPLATE, "--check"]);
+  assert.equal(check.status, 1);
+  assert.equal(check.stderr, `${LOCK_MESSAGE}\n`);
+});
+
 test("plain sync reports the uncommitted antelope-lock/ without failing or blocking its other writes, where a sync that fails on it never writes the .gitignore entries", (t) => {
   const root = unsyncedTemplate(t);
   put(root, "antelope-lock/lock.json", "{}\n");

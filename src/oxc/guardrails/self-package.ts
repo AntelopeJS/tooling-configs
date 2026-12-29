@@ -1,17 +1,11 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** A value `JSON.parse` returns. */
-export type Json = string | number | boolean | null | Json[] | JsonObject;
-
-/** A JSON object. */
-export interface JsonObject {
-  [key: string]: Json;
-}
+import { isObject, type JsonValue } from "../../garden/json.ts";
 
 interface Manifest {
   name: string;
-  exports: Json | undefined;
+  exports: JsonValue | undefined;
   /** Names declared in `dependencies`, `devDependencies`, `peerDependencies` and `optionalDependencies`. */
   dependencyNames: string[];
   /** Names declared in `optionalDependencies`, which an install may skip. */
@@ -27,18 +21,13 @@ const DEPENDENCY_FIELDS = [
   "optionalDependencies",
 ];
 
-/** Whether a JSON value is an object, not an array or null. */
-export function isObject(value: Json | undefined): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Whether a JSON value is a string. */
-export function isText(value: Json | undefined): value is string {
+export function isText(value: JsonValue | undefined): value is string {
   return typeof value === "string";
 }
 
 function readManifest(directory: string): Manifest | undefined {
-  let parsed: Json;
+  let parsed: JsonValue;
   try {
     parsed = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
   } catch {
@@ -86,31 +75,30 @@ export function selfSubpath(
     : undefined;
 }
 
-function exportKeys(exportsField: Json): string[] {
+function exportKeys(exportsField: JsonValue): string[] {
   if (!isObject(exportsField)) return ["."];
   const keys = Object.keys(exportsField);
   return keys.some((key) => key.startsWith(".")) ? keys : ["."];
 }
 
-function patternMatches(key: string, subpath: string): boolean {
-  const star = key.indexOf("*");
-  if (star === -1) return key === subpath;
-  const prefix = key.slice(0, star);
-  const suffix = key.slice(star + 1);
-  return (
-    subpath.length >= key.length - 1 &&
-    subpath.startsWith(prefix) &&
-    subpath.endsWith(suffix)
+/** Whether `text` is `pattern`, whose every `*` stands for the same non-empty text, as Node fills an `exports` map. */
+export function matchesPattern(text: string, pattern: string): boolean {
+  if (!pattern.includes("*")) return text === pattern;
+  const [first = "", ...rest] = pattern
+    .split("*")
+    .map((part) => part.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`));
+  return new RegExp(`^${first}(.+)${rest.join(String.raw`\1`)}$`, "su").test(
+    text,
   );
 }
 
 /** Whether the package `exports` map publishes `subpath`, so Node can resolve a self-import to it. */
 export function exportsCover(
-  exportsField: Json | undefined,
+  exportsField: JsonValue | undefined,
   subpath: string,
 ): boolean {
   if (exportsField === undefined || exportsField === null) return false;
-  return exportKeys(exportsField).some((key) => patternMatches(key, subpath));
+  return exportKeys(exportsField).some((key) => matchesPattern(subpath, key));
 }
 
 /** Whether `node_modules/<name>` is a link back to the package itself, as a workspace self-link makes it. */

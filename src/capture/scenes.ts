@@ -176,7 +176,7 @@ export function parseScenes(raw: JsonValue): CaptureScene[] {
   return scenes;
 }
 
-/** The scenes a run executes: every setup scene first, then the screenshot scene asked for, or all of them. */
+/** The scenes a run executes: every setup scene and the screenshot scene asked for, or all of them. */
 export function selectScenes(
   scenes: CaptureScene[],
   id: string | undefined,
@@ -188,10 +188,7 @@ export function selectScenes(
         .sort()
         .join(", ")}`,
     );
-  return [
-    ...scenes.filter((scene) => scene.setup),
-    ...scenes.filter(
-      (scene) => !scene.setup && (id === undefined || scene.id === id),
-    ),
-  ];
+  return scenes.filter(
+    (scene) => scene.setup || id === undefined || scene.id === id,
+  );
 }

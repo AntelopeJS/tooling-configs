@@ -14,7 +14,7 @@ These pass:
 
 - A member typed `unknown` or `any`, which needs only its presence.
 - A parameter typed by a union of object types, where `"meow" in pet` picks a member of the union.
-- A key typed `` `prefix${string}` `` when no `Object.prototype` member starts with that prefix.
+- A key typed `` `prefix${string}` `` when no `Object.prototype` member starts with that prefix (read as TypeScript reads it, so `\x63onstructor${string}` is `constructor${string}` and stays reported).
 - A read through an alias (`const record = value`), a cast (`(value as T).k`), a destructuring, or a call to another guard or helper that receives the parameter and the key.
 - A parameter handed whole to a `parse`, `safeParse`, `validate`, `check` or `is` method, such as `schema.safeParse(value).success`: its members are not reported.
 - A narrowed type the file does not declare, such as one imported from another file.

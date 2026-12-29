@@ -284,7 +284,7 @@ export function checkStandard({ root, documents, folders, fail, valeBin }) {
     if (long) fail(long);
     checkVersionProse(doc, name, fail);
     checkImages(doc, name, outputs, root, fail);
-    for (const { line } of foreignProse(withoutCode(doc)))
+    for (const { line } of foreignProse(proseWithoutCode(doc)))
       fail(`${name}:${doc.firstLine + line - 1}: prose is not English`);
   }
   if (valeBin !== false) runVale(valeBin, root, documents, fail);

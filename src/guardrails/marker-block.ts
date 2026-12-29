@@ -57,6 +57,11 @@ export function aroundMarkedBlock(
   };
 }
 
+/** `text` ending in a newline. */
+export function finalNewline(text: string): string {
+  return text.endsWith("\n") ? text : `${text}\n`;
+}
+
 /** The README with `block` between its markers; undefined when it holds no marker. */
 export function placeMarkedBlock(
   current: string,
@@ -65,4 +70,30 @@ export function placeMarkedBlock(
 ): string | undefined {
   const around = aroundMarkedBlock(current, marked);
   return around && `${around.before}${block}${around.after}`;
+}
+
+/** The README with `block` placed under an existing heading outside fenced code, or in a new section at the end. */
+export function placeUnderHeading(
+  current: string,
+  heading: { pattern: RegExp; title: string },
+  block: string,
+): string {
+  const lines = current.split("\n");
+  const index = unfenced(current)
+    .split("\n")
+    .findIndex((line) => heading.pattern.test(line));
+  if (index !== -1) {
+    let rest = index + 1;
+    while (rest < lines.length && !lines[rest].trim()) rest++;
+    return finalNewline(
+      [
+        ...lines.slice(0, index + 1),
+        "",
+        ...block.trimEnd().split("\n"),
+        ...(rest < lines.length ? ["", ...lines.slice(rest)] : []),
+      ].join("\n"),
+    );
+  }
+  const before = current.trimEnd();
+  return `${before}${before ? "\n\n" : ""}## ${heading.title}\n\n${block}`;
 }

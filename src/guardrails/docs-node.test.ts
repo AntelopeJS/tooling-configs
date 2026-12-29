@@ -144,3 +144,17 @@ test("one sync settles a package with an @antelopejs dependency and no README, w
   );
   assert.doesNotMatch(bin(root, "sync", ["--check"]).stdout, /README\.md/u);
 });
+
+test("sync places the Node block under a trailing Requirements heading and ignores fenced headings", (t) => {
+  const root = repo(t);
+  put(
+    root,
+    "README.md",
+    "# Fixture\n\n```md\n## Requirements\n```\n\n## Requirements\n",
+  );
+  assert.equal(bin(root, "sync").status, 0);
+  assert.equal(
+    read(root, "README.md"),
+    `# Fixture\n\n\`\`\`md\n## Requirements\n\`\`\`\n\n## Requirements\n\n${BLOCK}\n`,
+  );
+});

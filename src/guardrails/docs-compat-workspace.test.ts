@@ -130,6 +130,12 @@ for (const [label, workspace, members, where] of [
     ["packages/b", "packages/c"],
     "a glob that only excludes what lies below dir keeps dir",
   ],
+  [
+    "a recursive `**` glob with `./` prefix skipping node_modules and dot directories",
+    'packages:\n  - "./packages/**"\n',
+    ["packages/a", "packages/b", "packages/c"],
+    "a matcher that descends into node_modules or hidden folders lists extra packages",
+  ],
 ] as const)
   test(`the workspace lists the members pnpm installs for ${label}, where ${where}`, (t) => {
     const root = testRepo(t, false);
@@ -137,6 +143,16 @@ for (const [label, workspace, members, where] of [
     put(root, "pnpm-workspace.yaml", workspace);
     for (const name of ["a", "b", "c"])
       put(root, `packages/${name}/package.json`, manifest({ name }));
+    put(
+      root,
+      "packages/node_modules/ignored/package.json",
+      manifest({ name: "ignored" }),
+    );
+    put(
+      root,
+      "packages/.hidden/ignored/package.json",
+      manifest({ name: "hidden" }),
+    );
     assert.deepEqual(workspaceDirectories(root), members);
   });
 

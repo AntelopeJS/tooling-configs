@@ -86,8 +86,6 @@ function isStringKeyedType(
 ): boolean {
   if (depth > MAX_ALIAS_DEPTH) return false;
   switch (type.type) {
-    case "TSParenthesizedType":
-      return isStringKeyedType(type.typeAnnotation, environment, depth);
     case "TSTypeLiteral":
       return hasStringIndex(type.members);
     case "TSMappedType":
@@ -278,8 +276,6 @@ function signatureMembers(
 ): ESTree.TSSignature[] {
   if (depth > MAX_ALIAS_DEPTH) return [];
   switch (type.type) {
-    case "TSParenthesizedType":
-      return signatureMembers(type.typeAnnotation, environment, depth + 1);
     case "TSTypeLiteral":
       return type.members;
     case "TSIntersectionType":
@@ -391,14 +387,10 @@ function isDiscarded(value: ESTree.Node, source: SourceCode): boolean {
   );
 }
 
-/** The key under `as` casts and parentheses, so `table[key as keyof typeof table]` names `key`. */
+/** The key under `as` casts, so `table[key as keyof typeof table]` names `key`. */
 function uncast(key: ESTree.Node): ESTree.Node {
   let value = key;
-  while (
-    value.type === "TSAsExpression" ||
-    value.type === "ParenthesizedExpression"
-  )
-    value = value.expression;
+  while (value.type === "TSAsExpression") value = value.expression;
   return value;
 }
 

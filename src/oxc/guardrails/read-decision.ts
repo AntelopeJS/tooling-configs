@@ -54,7 +54,6 @@ function unwrap(node: ESTree.Node): ESTree.Node {
   if (node.type === "AwaitExpression") return unwrap(node.argument);
   if (
     node.type === "ChainExpression" ||
-    node.type === "ParenthesizedExpression" ||
     node.type === "TSAsExpression" ||
     node.type === "TSNonNullExpression"
   )
@@ -92,7 +91,6 @@ function carriesValue(
   return (
     parent.type === "AwaitExpression" ||
     parent.type === "ChainExpression" ||
-    parent.type === "ParenthesizedExpression" ||
     parent.type === "TSAsExpression" ||
     parent.type === "TSNonNullExpression" ||
     (parent.type === "CallExpression" && parent.callee === node)

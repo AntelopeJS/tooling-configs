@@ -120,17 +120,6 @@ jobs:
           VERIFY: ${{ needs.verify.result }}
           TEST: ${{ needs.test.result }}
 
-  legacy-checks:
-    name: checks
-    if: always()
-    needs: [verify, test]
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
-    steps:
-      - run: test "$VERIFY" = success && test "$TEST" = success
-        env:
-          VERIFY: ${{ needs.verify.result }}
-          TEST: ${{ needs.test.result }}
-
   docs:
     runs-on: ${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || (github.event.repository.visibility == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025')) || (vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404')) }}
     strategy:
@@ -167,7 +156,7 @@ jobs:
       - uses: ./actions/docs
 
   verdict:
-    needs: [verify, test, checks, legacy-checks, docs]
+    needs: [verify, test, checks, docs]
     if: ${{ !cancelled() }}
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     timeout-minutes: 5
