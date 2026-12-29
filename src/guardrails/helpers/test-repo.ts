@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import {
+  type ChildProcess,
+  execFileSync,
+  spawn,
+  spawnSync,
+} from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -46,7 +51,7 @@ export function git(root: string, args: string[]): string {
   }).trim();
 }
 
-export function commit(root: string): void {
+export function commit(root: string, message = "Fixture"): void {
   git(root, ["add", "."]);
   git(root, [
     "-c",
@@ -55,7 +60,7 @@ export function commit(root: string): void {
     "user.email=guardrails@example.invalid",
     "commit",
     "-qm",
-    "Fixture",
+    message,
   ]);
 }
 
@@ -115,7 +120,7 @@ export function usePreset(root: string, typeAware = false): void {
 }
 
 /** The environment {@link bin} gives a bin: the caller's, without its pull request and checks settings, plus `env`. */
-export function binEnv(env: Record<string, string | undefined>) {
+function binEnv(env: Record<string, string | undefined>) {
   const {
     GITHUB_BASE_REF: _base,
     GITHUB_EVENT_PATH: _event,
@@ -132,10 +137,31 @@ export function binEnv(env: Record<string, string | undefined>) {
   };
 }
 
+/** The package.json script steps `antelopejs-checks` runs in a fixture repository. */
+export const SCRIPT_STEPS = [
+  "typecheck",
+  "lint",
+  "format:check",
+  "knip",
+  "test",
+  "size",
+  "suppressions",
+  "sync:check",
+] as const;
+
+/** A scripts object where every step in {@link SCRIPT_STEPS} exits 0, overridden by `overrides`. */
+export function passingScripts(overrides: Record<string, string> = {}) {
+  return {
+    ...Object.fromEntries(
+      SCRIPT_STEPS.map((name) => [name, 'node -e "process.exit(0)"']),
+    ),
+    ...overrides,
+  };
+}
+
 /** Skips the checks that run a script of the fixture's `package.json`, for a test of a check that reads its files. */
 export const SKIP_SCRIPTS = {
-  [CHECKS_SKIP_ENV]:
-    "typecheck,lint,format:check,knip,test,size,suppressions,sync:check",
+  [CHECKS_SKIP_ENV]: SCRIPT_STEPS.join(","),
 };
 
 /** Runs a bin from source as CI would, without the caller's pull request base and head, checks skip or checks concurrency, plus `env`, where an `undefined` value unsets the inherited variable. The pnpm the bin spawns runs as itself whatever version a fixture's `packageManager` pins, so it never fetches that version from the registry a test points it at. */
@@ -152,12 +178,13 @@ export function bin(
   );
 }
 
-/** Runs a bin as {@link bin} does without blocking the event loop, so a server the test runs can answer it. */
+/** Runs a bin as {@link bin} does without blocking the event loop, so a server the test runs can answer it. When `onPoll` is given, runs it every 50 ms until it returns `true` or the child closes. */
 export function binAsync(
   root: string,
   name: string,
   args: string[] = [],
   env: Record<string, string | undefined> = {},
+  onPoll?: (child: ChildProcess) => boolean | void,
 ): Promise<{ status: number | null; stdout: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -169,8 +196,22 @@ export function binAsync(
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       stdout += chunk;
     });
-    child.on("error", reject);
-    child.on("close", (status) => resolve({ status, stdout }));
+    const timer = onPoll
+      ? setInterval(() => {
+          if (onPoll(child)) clearInterval(timer);
+        }, 50)
+      : undefined;
+    const stop = () => {
+      if (timer) clearInterval(timer);
+    };
+    child.on("error", (error) => {
+      stop();
+      reject(error);
+    });
+    child.on("close", (status) => {
+      stop();
+      resolve({ status, stdout });
+    });
   });
 }
 
@@ -286,4 +327,29 @@ export function declarationFailure(root: string): string {
   const result = bin(root, "api-diff", ["HEAD"]);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   return result.stdout;
+}
+
+/** A repository whose `package.json` holds `name` and `sync:check` and whose `README.md` holds `readme`. */
+export function repoWithReadme(
+  t: TestContext,
+  readme: string,
+  name = "dms-example",
+): string {
+  const root = testRepo(t);
+  put(
+    root,
+    "package.json",
+    `${JSON.stringify(
+      {
+        name,
+        scripts: { "sync:check": "antelopejs-sync --check" },
+        version: "1.0.0",
+        packageManager: "npm@11.0.0",
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  put(root, "README.md", readme);
+  return root;
 }

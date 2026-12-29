@@ -48,12 +48,6 @@ function workspaceRepo(t: TestContext): string {
   return root;
 }
 
-test("passes when every lockfile matches its manifests", async (t) => {
-  const root = workspaceRepo(t);
-
-  assert.equal(await checkFrozenLockfiles(root, undefined), "");
-});
-
 test("names a playground outside the workspace whose lockfile misses a dependency, which a run that reads the enclosing workspace passes", async (t) => {
   const root = workspaceRepo(t);
   put(

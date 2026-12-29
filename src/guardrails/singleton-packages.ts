@@ -55,13 +55,7 @@ export function packageKey(
 }
 
 /** Records `by` as a puller of the copy a dependency resolves to: `version`, or the `name@version` an `npm:` alias resolves to. */
-function pull(
-  copies: Copies,
-  name: string,
-  version: string | undefined,
-  by: string,
-): void {
-  if (version === undefined) return;
+function pull(copies: Copies, name: string, version: string, by: string): void {
   const alias = packageKey(version);
   const target =
     alias && copies.has(alias.name)
@@ -258,6 +252,26 @@ export function pnpmLockfiles(root: string): string[] {
   );
 }
 
+/** Runs `check` over each YAML document of every `pnpm-lock.yaml` in `root`, reporting unreadable lockfiles uniformly. */
+export function checkLockfiles(
+  root: string,
+  check: (file: string, document: YAMLMap) => string,
+): string {
+  return pnpmLockfiles(root)
+    .map((file) => {
+      try {
+        return lockfileDocuments(join(root, file))
+          .map((document) => check(file, document))
+          .join("");
+      } catch (error) {
+        if (error instanceof Unreadable)
+          return `${file}: could not read it as a lockfile version this check knows.\n`;
+        throw error;
+      }
+    })
+    .join("");
+}
+
 /**
  * Fails when a `pnpm-lock.yaml` of the repository resolves an AntelopeJS interface package, any `@antelopejs/interface-*`,
  * at more than one version: each copy carries its own runtime, so two copies in one process break the contract between
@@ -270,19 +284,7 @@ export function pnpmLockfiles(root: string): string[] {
  * when every interface package resolves once.
  */
 export function checkSingletonPackages(root: string): string {
-  return pnpmLockfiles(root)
-    .map((file) => {
-      try {
-        return lockfileDocuments(join(root, file))
-          .map((document) =>
-            report(file, documentCopies(document, join(root, dirname(file)))),
-          )
-          .join("");
-      } catch (error) {
-        if (error instanceof Unreadable)
-          return `${file}: could not read it as a lockfile version this check knows.\n`;
-        throw error;
-      }
-    })
-    .join("");
+  return checkLockfiles(root, (file, document) =>
+    report(file, documentCopies(document, join(root, dirname(file)))),
+  );
 }

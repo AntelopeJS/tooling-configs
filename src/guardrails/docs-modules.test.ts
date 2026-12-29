@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 
 import {
   DMS_MODULES_END,
@@ -7,7 +7,7 @@ import {
   modulesBlock,
 } from "./docs-modules.ts";
 import { syncRepository } from "./sync.ts";
-import { formatCheck, put, read, testRepo } from "./helpers/test-repo.ts";
+import { formatCheck, read, repoWithReadme } from "./helpers/test-repo.ts";
 
 const BLOCK = `${DMS_MODULES_START}
 
@@ -36,26 +36,6 @@ const STALE = `${DMS_MODULES_START}
 
 ${DMS_MODULES_END}
 `;
-
-function repoWithReadme(t: TestContext, readme: string): string {
-  const root = testRepo(t);
-  put(
-    root,
-    "package.json",
-    `${JSON.stringify(
-      {
-        name: "dms-example",
-        scripts: { "sync:check": "antelopejs-sync --check" },
-        version: "1.0.0",
-        packageManager: "npm@11.0.0",
-      },
-      null,
-      2,
-    )}\n`,
-  );
-  put(root, "README.md", readme);
-  return root;
-}
 
 test("the block is byte for byte the module table, and oxfmt leaves it as is", (t) => {
   assert.equal(modulesBlock(), BLOCK);

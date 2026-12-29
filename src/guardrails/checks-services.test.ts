@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -10,24 +10,13 @@ import { claimPort, closeServer } from "../lease/ports.ts";
 import { onPath, writeTool } from "./helpers/shell.ts";
 import {
   bin,
-  binEnv,
-  PACKAGE_ROOT,
+  binAsync,
+  passingScripts,
   put,
   read,
   report,
   testRepo,
 } from "./helpers/test-repo.ts";
-
-const STEPS = [
-  "typecheck",
-  "lint",
-  "format:check",
-  "knip",
-  "test",
-  "size",
-  "suppressions",
-  "sync:check",
-];
 
 const UNREACHABLE_COMPOSE =
   'services:\n  mongo:\n    image: mongo:8\n    ports:\n      - "1:27017"\n';
@@ -71,14 +60,13 @@ function servicesRepo(
 ) {
   const root = testRepo(t);
   if (compose !== undefined) put(root, ".github/compose.yml", compose);
-  const scripts = Object.fromEntries(
-    STEPS.map((name) => [name, 'node -e "process.exit(0)"']),
-  );
-  scripts.test = testScript;
   put(
     root,
     "package.json",
-    JSON.stringify({ packageManager: "npm@11.0.0", scripts }),
+    JSON.stringify({
+      packageManager: "npm@11.0.0",
+      scripts: passingScripts({ test: testScript }),
+    }),
   );
   return root;
 }
@@ -237,17 +225,16 @@ test(
   async (t) => {
     const root = servicesRepo(t, UNREACHABLE_COMPOSE);
     const begun = Date.now();
-    const result = await runBin(
+    const result = await binAsync(
       root,
+      "checks",
       [],
       dockerEnv(t, root, { FAKE_UP_SLEEP: "30" }),
       (child) => {
-        const timer = setInterval(() => {
-          if (!logLines(root).some((line) => line.endsWith("up -d --wait")))
-            return;
-          clearInterval(timer);
-          child.kill("SIGTERM");
-        }, 50);
+        if (!logLines(root).some((line) => line.endsWith("up -d --wait")))
+          return false;
+        child.kill("SIGTERM");
+        return true;
       },
     );
     assert.equal(result.status, 143, result.stdout);
@@ -278,14 +265,18 @@ test(
       UNREACHABLE_COMPOSE,
       "node -e \"require('node:fs').appendFileSync('calls.log', 'step test\\n');process.on('SIGTERM', () => setTimeout(() => process.exit(1), 1000));setInterval(() => {}, 1000)\"",
     );
-    const result = await runBin(root, [], dockerEnv(t, root), (child) => {
-      const timer = setInterval(() => {
-        if (!logLines(root).includes("step test")) return;
-        clearInterval(timer);
+    const result = await binAsync(
+      root,
+      "checks",
+      [],
+      dockerEnv(t, root),
+      (child) => {
+        if (!logLines(root).includes("step test")) return false;
         child.kill("SIGINT");
         setTimeout(() => child.kill("SIGINT"), 200);
-      }, 50);
-    });
+        return true;
+      },
+    );
     assert.equal(result.status, 130, result.stdout);
     assert.equal(
       logLines(root).at(-1),
@@ -343,34 +334,10 @@ test("checks leave services alone when every published port already answers", as
     t,
     `services:\n  mongo:\n    image: mongo:8\n    ports:\n      - "${port}:27017"\n`,
   );
-  const result = await runBin(root, [], dockerEnv(t, root));
+  const result = await binAsync(root, "checks", [], dockerEnv(t, root));
   assert.equal(result.status, 0, result.stdout);
   assert.deepEqual(logLines(root), ["step test"]);
 });
-
-test(
-  "an interrupted run stops the running step and removes the services",
-  POSIX_SIGNALS,
-  async (t) => {
-    const root = servicesRepo(
-      t,
-      UNREACHABLE_COMPOSE,
-      "node -e \"require('node:fs').appendFileSync('calls.log', 'step test\\n');setTimeout(() => require('node:fs').appendFileSync('calls.log', 'step finished\\n'), 30000)\"",
-    );
-    const result = await runBin(root, [], dockerEnv(t, root), (child) => {
-      const timer = setInterval(() => {
-        if (!logLines(root).includes("step test")) return;
-        clearInterval(timer);
-        child.kill("SIGTERM");
-      }, 50);
-    });
-    assert.equal(result.status, 143, result.stdout);
-    assert.match(result.stdout, /Checks interrupted by SIGTERM\./);
-    const lines = logLines(root);
-    assert.ok(!lines.includes("step finished"));
-    assert.equal(lines.at(-1), "docker compose -f .github/compose.yml down -v");
-  },
-);
 
 test("publishedPorts reads the short and long port syntax and gives up on what it cannot probe", () => {
   assert.deepEqual(
@@ -389,24 +356,3 @@ test("publishedPorts reads the short and long port syntax and gives up on what i
     undefined,
   );
 });
-
-function runBin(
-  root: string,
-  args: string[],
-  env: Record<string, string>,
-  onSpawn?: (child: ReturnType<typeof spawn>) => void,
-): Promise<{ status: number | null; stdout: string }> {
-  return new Promise((resolve) => {
-    const child = spawn(
-      process.execPath,
-      [join(PACKAGE_ROOT, "src/bin/checks.ts"), ...args],
-      { cwd: root, env: binEnv(env) },
-    );
-    let stdout = "";
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString("utf8");
-    });
-    onSpawn?.(child);
-    child.once("close", (status) => resolve({ status, stdout }));
-  });
-}

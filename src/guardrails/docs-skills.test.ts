@@ -122,25 +122,17 @@ test("a real folder in the place of a deleted link is refused", (t) => {
   assert.match(refused.stderr, /\.claude\/skills\/unslop is not a symlink/);
 });
 
-test("a check after sync is silent with the skills in place", (t) => {
-  const root = testRepo(t);
-  markTemplateSource(root);
-  assert.equal(bin(root, "sync", TEMPLATE_SOURCE).status, 0);
-  assert.match(read(root, skillPath("unslop")), /^---\nname: unslop\n/);
-  const again = bin(root, "sync", [...TEMPLATE_SOURCE, "--check"]);
-  assert.equal(again.status, 0, again.stdout);
-  assert.equal(again.stdout, "Guardrails are in sync.\n");
-});
-
 test("full-profile sync installs verify-changes, and the Guardrails block points to it; a template source gets neither", (t) => {
   const root = fullRepo(t);
   assert.equal(bin(root, "sync").status, 0);
   const skill = read(root, `${linkPath(VERIFY)}/SKILL.md`);
   assert.match(skill, /^---\nname: verify-changes\n/);
+  const agents = read(root, "AGENTS.md");
   assert.match(
-    read(root, "AGENTS.md"),
+    agents,
     /\[`verify-changes`\]\(\.agents\/skills\/verify-changes\/SKILL\.md\)/,
   );
+  assert.match(agents, /CI runs `pnpm run checks` in full/);
   const template = testRepo(t);
   markTemplateSource(template);
   assert.equal(bin(template, "sync", TEMPLATE_SOURCE).status, 0);

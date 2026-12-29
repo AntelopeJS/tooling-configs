@@ -71,7 +71,10 @@ type OwnStep = (
 ) => Promise<StepReport>;
 
 function failureOnly(
-  check: (root: string, signal: AbortSignal | undefined) => Promise<string>,
+  check: (
+    root: string,
+    signal: AbortSignal | undefined,
+  ) => string | Promise<string>,
 ): OwnStep {
   return async (root, signal) => ({
     failure: await check(root, signal),
@@ -82,34 +85,16 @@ function failureOnly(
 /** Steps `antelopejs-checks` runs itself, no package.json script behind them. */
 const OWN_STEPS = new Map<string, OwnStep>([
   ["lockfile:frozen", failureOnly(checkFrozenLockfiles)],
-  [
-    "lockfile:singletons",
-    failureOnly((root) => Promise.resolve(checkSingletonPackages(root))),
-  ],
-  [
-    "lockfile:antelopejs-peers",
-    failureOnly((root) => Promise.resolve(checkAntelopejsPeers(root))),
-  ],
+  ["lockfile:singletons", failureOnly(checkSingletonPackages)],
+  ["lockfile:antelopejs-peers", failureOnly(checkAntelopejsPeers)],
   ["lockfile:module-peers", failureOnly(checkModulePeers)],
-  [
-    "pnpm:release-age",
-    failureOnly((root) => Promise.resolve(checkReleaseAge(root))),
-  ],
+  ["pnpm:release-age", failureOnly(checkReleaseAge)],
   ["dependency:ranges", failureOnly(checkRepositoryRanges)],
-  [
-    "dependency:one-range",
-    failureOnly((root) => Promise.resolve(checkOneRange(root))),
-  ],
-  [
-    "dependency:engines",
-    failureOnly((root) => Promise.resolve(checkEngines(root))),
-  ],
-  [
-    "dependency:config-versions",
-    failureOnly((root) => Promise.resolve(checkConfigVersions(root))),
-  ],
+  ["dependency:one-range", failureOnly(checkOneRange)],
+  ["dependency:engines", failureOnly(checkEngines)],
+  ["dependency:config-versions", failureOnly(checkConfigVersions)],
   ["budgets", failureOnly(checkBudgets)],
-  ["test:runs", failureOnly((root) => Promise.resolve(checkTestScript(root)))],
+  ["test:runs", failureOnly(checkTestScript)],
   ["git:identity", failureOnly(checkGitIdentity)],
   ["readme:version", failureOnly(checkReadmeVersion)],
   ["published:types", checkPublishedTypes],

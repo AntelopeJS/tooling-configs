@@ -65,19 +65,15 @@ interface PinFailure {
 
 /** The root's pnpm pin when it honours `minimumReleaseAge`, which a nested `package.json` is told to copy. */
 function rootPin(root: string): string | undefined {
-  try {
-    const pin = parseManifest(
-      readFileSync(join(root, "package.json"), "utf8"),
-    ).packageManager;
-    const [manager, version] = pin?.split("@") ?? [];
-    return manager === "pnpm" &&
-      version !== undefined &&
-      covers(`>=${HONOURS_RELEASE_AGE}`, version)
-      ? pin
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  const pin = parseManifest(
+    readFileSync(join(root, "package.json"), "utf8"),
+  ).packageManager;
+  const [manager, version] = pin?.split("@") ?? [];
+  return manager === "pnpm" &&
+    version !== undefined &&
+    covers(`>=${HONOURS_RELEASE_AGE}`, version)
+    ? pin
+    : undefined;
 }
 
 /**

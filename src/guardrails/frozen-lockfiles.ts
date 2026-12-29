@@ -8,6 +8,7 @@ import {
 import { dirname, join, posix } from "node:path";
 
 import { workspaceDirectories } from "./docs-compat.ts";
+import { ancestors } from "./lockfile-reading.ts";
 import { runCommand } from "./run-command.ts";
 import { pnpmLockfiles } from "./singleton-packages.ts";
 
@@ -18,17 +19,6 @@ const PNPM_LOCK = "pnpm-lock.yaml";
 export interface FrozenLockRoot {
   folder: string;
   workspace: boolean;
-}
-
-/** The folders above `folder`, nearest first, up to the repository root `.`. */
-function ancestors(folder: string): string[] {
-  const found: string[] = [];
-  let above = folder;
-  while (above !== ".") {
-    above = posix.dirname(above);
-    found.push(above);
-  }
-  return found;
 }
 
 /** Whether a `pnpm-workspace.yaml` above `folder` lists it, so that workspace's lockfile holds it. */

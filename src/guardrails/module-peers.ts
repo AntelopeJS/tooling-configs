@@ -27,7 +27,6 @@ import {
 import {
   type Mapping,
   Unreadable,
-  keys,
   mapping,
   scalar,
 } from "./lockfile-reading.ts";
@@ -38,7 +37,11 @@ import {
   packument,
   registry,
 } from "./registry.ts";
-import { lockfileDocuments } from "./singleton-packages.ts";
+import {
+  edges,
+  lockfileDocuments,
+  withoutPeers,
+} from "./singleton-packages.ts";
 import { tarEntry } from "./tar-entry.ts";
 
 const ROOT_LOCK = "pnpm-lock.yaml";
@@ -320,16 +323,9 @@ function documentLockedVersions(
     mapping(mapping(document, "importers"), importer) ??
     (importer === "." ? document : undefined);
   const packages = mapping(document, "packages");
-  for (const field of LOCKED_FIELDS) {
-    const entries = mapping(entry, field);
-    for (const name of keys(entries)) {
-      const reference = (
-        scalar(mapping(entries, name), "version") ?? scalar(entries, name)
-      )?.split("(")[0];
-      if (reference === undefined) continue;
-      const version = resolvedVersion(packages, name, reference);
-      if (version !== undefined) locked.set(name, version);
-    }
+  for (const [name, reference] of edges(entry, LOCKED_FIELDS)) {
+    const version = resolvedVersion(packages, name, withoutPeers(reference));
+    if (version !== undefined) locked.set(name, version);
   }
   return locked;
 }

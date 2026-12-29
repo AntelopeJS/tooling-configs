@@ -4,14 +4,13 @@ import test from "node:test";
 import { MAX_FILE_BYTES } from "./ceilings.ts";
 import { bin, commit, put, testRepo } from "./helpers/test-repo.ts";
 
-/** Sized like dms `.agents/probes/backend-boundaries.cjs`, a probe the repository wrote and keeps at 65394 bytes. */
-const probe = (extra = 0) => "x".repeat(MAX_FILE_BYTES + 1 + extra);
+const OVERSIZE = "x".repeat(MAX_FILE_BYTES + 1);
 
 function agentRepo(t: Parameters<typeof testRepo>[0]): string {
   const root = testRepo(t);
-  put(root, ".agents/probes/backend-boundaries.cjs", probe());
-  put(root, ".agents/skills/unslop/SKILL.md", probe());
-  put(root, ".agents/probes/fixtures/large.ts", probe());
+  put(root, ".agents/probes/backend-boundaries.cjs", OVERSIZE);
+  put(root, ".agents/skills/unslop/SKILL.md", OVERSIZE);
+  put(root, ".agents/probes/fixtures/large.ts", OVERSIZE);
   commit(root);
   return root;
 }

@@ -1,16 +1,14 @@
-import { join } from "node:path";
 import { validRange } from "semver";
 import type { YAMLMap } from "yaml";
 
-import { Unreadable, keys, mapping, scalar } from "./lockfile-reading.ts";
+import { keys, mapping, scalar } from "./lockfile-reading.ts";
 import { admits, resolvedVersion } from "./module-peers.ts";
 import {
   DEV_FIELDS,
   RUNTIME_FIELDS,
+  checkLockfiles,
   edges,
-  lockfileDocuments,
   packageKey,
-  pnpmLockfiles,
   reached,
   withoutPeers,
 } from "./singleton-packages.ts";
@@ -62,22 +60,10 @@ function importerReport(
  * such peer is inside its range.
  */
 export function checkAntelopejsPeers(root: string): string {
-  return pnpmLockfiles(root)
-    .map((file) => {
-      try {
-        return lockfileDocuments(join(root, file))
-          .flatMap((document) => {
-            const importers = mapping(document, "importers");
-            return (importers ? keys(importers) : ["."]).map((importer) =>
-              importerReport(file, document, importer),
-            );
-          })
-          .join("");
-      } catch (error) {
-        if (error instanceof Unreadable)
-          return `${file}: could not read it as a lockfile version this check knows.\n`;
-        throw error;
-      }
-    })
-    .join("");
+  return checkLockfiles(root, (file, document) => {
+    const importers = mapping(document, "importers");
+    return (importers ? keys(importers) : ["."])
+      .map((importer) => importerReport(file, document, importer))
+      .join("");
+  });
 }

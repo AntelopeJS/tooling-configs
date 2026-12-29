@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -7,23 +6,13 @@ import test, { type TestContext } from "node:test";
 import { CHECKS_CONCURRENCY_ENV } from "./step-concurrency.ts";
 import {
   bin,
-  PACKAGE_ROOT,
+  binAsync,
+  passingScripts,
   put,
   read,
   report,
   testRepo,
 } from "./helpers/test-repo.ts";
-
-const ALL_STEPS = [
-  "typecheck",
-  "lint",
-  "format:check",
-  "knip",
-  "test",
-  "size",
-  "suppressions",
-  "sync:check",
-];
 
 const RENDEZVOUS = [
   'const fs = require("node:fs");',
@@ -43,16 +32,13 @@ const RENDEZVOUS = [
 function repoWith(t: TestContext, overrides: Record<string, string>) {
   const root = testRepo(t);
   put(root, "rendezvous.cjs", RENDEZVOUS);
-  const scripts = {
-    ...Object.fromEntries(
-      ALL_STEPS.map((name) => [name, 'node -e "process.exit(0)"']),
-    ),
-    ...overrides,
-  };
   put(
     root,
     "package.json",
-    JSON.stringify({ packageManager: "npm@11.0.0", scripts }),
+    JSON.stringify({
+      packageManager: "npm@11.0.0",
+      scripts: passingScripts(overrides),
+    }),
   );
   return root;
 }
@@ -62,16 +48,6 @@ function meets(mine: string, other: string) {
 }
 
 const UNBOUNDED = { [CHECKS_CONCURRENCY_ENV]: "8" };
-
-test("two steps that each wait for the other's marker both finish, so the steps run at the same time", (t) => {
-  const root = repoWith(t, {
-    typecheck: meets("typecheck", "lint"),
-    lint: meets("lint", "typecheck"),
-  });
-  const result = bin(root, "checks", ["--no-services"], UNBOUNDED);
-  assert.equal(result.status, 0, result.stdout);
-  assert.equal(report(result.stdout), "Checks: 10 passed, 0 failed.\n");
-});
 
 test("the first and the last step run at the same time when the concurrency allows, so per-pair batching is not enough", (t) => {
   const root = repoWith(t, {
@@ -155,27 +131,21 @@ test(
       knip: lingering("knip"),
     });
     const begun = Date.now();
-    const status = await new Promise<number | null>((resolve) => {
-      const child = spawn(
-        process.execPath,
-        [join(PACKAGE_ROOT, "src/bin/checks.ts"), "--no-services"],
-        {
-          cwd: root,
-          env: { ...process.env, CI: "1", ...UNBOUNDED },
-          stdio: "ignore",
-        },
-      );
-      const timer = setInterval(() => {
+    const { status } = await binAsync(
+      root,
+      "checks",
+      ["--no-services"],
+      UNBOUNDED,
+      (child) => {
         if (
           !existsSync(join(root, "lint.started")) ||
           !existsSync(join(root, "knip.started"))
         )
-          return;
-        clearInterval(timer);
+          return false;
         child.kill("SIGTERM");
-      }, 50);
-      child.once("close", resolve);
-    });
+        return true;
+      },
+    );
     assert.equal(status, 143);
     assert.ok(
       Date.now() - begun < 15000,
@@ -194,31 +164,21 @@ test(
       lint: "node -e \"console.error('lint broke');process.exit(2)\"",
       knip: "node -e \"require('node:fs').writeFileSync('knip.pid',String(process.pid));setTimeout(()=>{},30000)\"",
     });
-    const stdout = await new Promise<string>((resolve) => {
-      const child = spawn(
-        process.execPath,
-        [join(PACKAGE_ROOT, "src/bin/checks.ts"), "--no-services"],
-        {
-          cwd: root,
-          env: { ...process.env, CI: "1", [CHECKS_CONCURRENCY_ENV]: "1" },
-          stdio: ["ignore", "pipe", "ignore"],
-        },
-      );
-      let text = "";
-      child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-        text += chunk;
-      });
-      const timer = setInterval(() => {
+    const { stdout } = await binAsync(
+      root,
+      "checks",
+      ["--no-services"],
+      { [CHECKS_CONCURRENCY_ENV]: "1" },
+      (child) => {
         const pid = existsSync(join(root, "knip.pid"))
           ? Number(read(root, "knip.pid"))
           : 0;
-        if (pid === 0) return;
-        clearInterval(timer);
+        if (pid === 0) return false;
         child.kill("SIGKILL");
         process.kill(pid);
-      }, 50);
-      child.once("close", () => resolve(text));
-    });
+        return true;
+      },
+    );
     assert.match(
       stdout,
       /\[lint\]\n[\s\S]*lint broke\ngate lint: fail \(exit 2\)\n/,

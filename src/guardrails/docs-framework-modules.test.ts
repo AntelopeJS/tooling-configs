@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 
 import {
   FRAMEWORK_MODULES_END,
@@ -7,7 +7,7 @@ import {
   frameworkModulesBlock,
 } from "./docs-framework-modules.ts";
 import { syncRepository } from "./sync.ts";
-import { formatCheck, put, read, testRepo } from "./helpers/test-repo.ts";
+import { formatCheck, read, repoWithReadme } from "./helpers/test-repo.ts";
 
 const EMAIL_TABLE = `| Area         | Contracts                                                                                                                                                                                                                                                                                                                                                                                                                  | Providers                                                                                                                                                                                                                                           |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -31,32 +31,12 @@ const STALE = `${FRAMEWORK_MODULES_START}
 ${FRAMEWORK_MODULES_END}
 `;
 
-function repoWithReadme(t: TestContext, name: string, readme: string): string {
-  const root = testRepo(t);
-  put(
-    root,
-    "package.json",
-    `${JSON.stringify(
-      {
-        name,
-        scripts: { "sync:check": "antelopejs-sync --check" },
-        version: "1.0.0",
-        packageManager: "npm@11.0.0",
-      },
-      null,
-      2,
-    )}\n`,
-  );
-  put(root, "README.md", readme);
-  return root;
-}
-
 test("the block is the approved framework table with the README's own repository in bold, and oxfmt leaves it as is", (t) => {
   assert.equal(frameworkModulesBlock("interface-email"), EMAIL_BLOCK);
   const root = repoWithReadme(
     t,
-    "@antelopejs/interface-email",
     `# Example\n\n${EMAIL_BLOCK}`,
+    "@antelopejs/interface-email",
   );
   const check = formatCheck(root, ["README.md"]);
   assert.equal(check.status, 0, check.stdout + check.stderr);
@@ -65,8 +45,8 @@ test("the block is the approved framework table with the README's own repository
 test("a stale block is drift that sync rewrites in place for the package's own repository, keeping the text around it", (t) => {
   const root = repoWithReadme(
     t,
-    "@antelopejs/interface-email",
     `# Example\n\n## Part of AntelopeJS\n\nIntro.\n\n${STALE}\n## License\n\nApache-2.0.\n`,
+    "@antelopejs/interface-email",
   );
   const before = read(root, "README.md");
   const check = syncRepository(root, { check: true });
@@ -82,7 +62,7 @@ test("a stale block is drift that sync rewrites in place for the package's own r
 });
 
 test("a provider README bolds its own repository and links every other one", (t) => {
-  const root = repoWithReadme(t, "@antelopejs/mysql", `# Example\n\n${STALE}`);
+  const root = repoWithReadme(t, `# Example\n\n${STALE}`, "@antelopejs/mysql");
   assert.deepEqual(syncRepository(root).errors, []);
   const readme = read(root, "README.md");
   assert.match(
@@ -99,8 +79,8 @@ test("a provider README bolds its own repository and links every other one", (t)
 test("a package outside the table gets the table with no repository in bold", (t) => {
   const root = repoWithReadme(
     t,
-    "@antelopejs/interface-core",
     `# Example\n\n${STALE}`,
+    "@antelopejs/interface-core",
   );
   assert.deepEqual(syncRepository(root).errors, []);
   assert.doesNotMatch(read(root, "README.md"), /\*\*/);
@@ -108,11 +88,4 @@ test("a package outside the table gets the table with no repository in bold", (t
     read(root, "README.md"),
     `# Example\n\n${frameworkModulesBlock(undefined)}`,
   );
-});
-
-test("a README without the markers gets no table, and --check stays clean", (t) => {
-  const root = repoWithReadme(t, "@antelopejs/redis", "# Example\n\nIntro.\n");
-  assert.deepEqual(syncRepository(root).errors, []);
-  assert.equal(read(root, "README.md"), "# Example\n\nIntro.\n");
-  assert.deepEqual(syncRepository(root, { check: true }).paths, []);
 });

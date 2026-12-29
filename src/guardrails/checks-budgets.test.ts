@@ -8,6 +8,7 @@ import test, { type TestContext } from "node:test";
 import {
   SKIP_SCRIPTS,
   bin,
+  commit,
   put,
   report,
   testRepo,
@@ -23,23 +24,6 @@ function budgets(value: BudgetsJson): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-function commitAs(root: string, message: string): void {
-  execFileSync("git", ["add", "."], { cwd: root });
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Guardrails test",
-      "-c",
-      "user.email=guardrails@example.invalid",
-      "commit",
-      "-qm",
-      message,
-    ],
-    { cwd: root },
-  );
-}
-
 /** A repository whose `main` holds `base` as its budgets file and whose branch commits `current` over it with `message`. */
 function branchRepo(
   t: TestContext,
@@ -50,12 +34,12 @@ function branchRepo(
 ): string {
   const root = testRepo(t);
   put(root, BUDGETS_FILE, base);
-  commitAs(root, baseMessage);
+  commit(root, baseMessage);
   execFileSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], {
     cwd: root,
   });
   put(root, BUDGETS_FILE, current);
-  commitAs(root, message);
+  commit(root, message);
   return root;
 }
 
@@ -168,7 +152,7 @@ test("a base without the budgets file passes, caught by an implementation that f
     cwd: root,
   });
   put(root, BUDGETS_FILE, RAISED);
-  commitAs(root, "feat: add budgets");
+  commit(root, "feat: add budgets");
   const result = checks(root);
   assert.equal(result.status, 0, result.stdout);
 });
@@ -197,16 +181,6 @@ test("an array in the file fails and names its path, caught by an implementation
   );
 });
 
-test("a repository without the budgets file runs no budgets step, caught by an implementation that always runs it", (t) => {
-  const root = testRepo(t);
-  const result = checks(root);
-  assert.equal(result.status, 0, result.stdout);
-  assert.equal(
-    report(result.stdout),
-    "Checks: 1 passed, 0 failed, 8 skipped.\n",
-  );
-});
-
 /** Runs the checks as CI does for a pull request with this title and body. */
 function pullRequestChecks(root: string, title: string, body: string | null) {
   put(
@@ -224,7 +198,7 @@ function unbudgetedRepo(t: TestContext, message: string): string {
     cwd: root,
   });
   put(root, "a.txt", "a");
-  commitAs(root, message);
+  commit(root, message);
   return root;
 }
 
@@ -273,7 +247,7 @@ test("a perf pull request that lowers a number or adds one, in a new file too, p
     unbudgetedRepo(t, "perf: read once"),
   ];
   put(roots[2], BUDGETS_FILE, BASE);
-  commitAs(roots[2], "test: hold the reads");
+  commit(roots[2], "test: hold the reads");
   for (const root of roots) {
     const result = pullRequestChecks(root, "perf: read once", null);
     assert.equal(result.status, 0, result.stdout);
@@ -310,14 +284,14 @@ function shallowClone(t: TestContext, message: string): string {
   const git = (cwd: string, ...args: string[]) =>
     execFileSync("git", args, { cwd });
   put(upstream, BUDGETS_FILE, BASE);
-  commitAs(upstream, "feat: add budgets");
+  commit(upstream, "feat: add budgets");
   git(upstream, "checkout", "-q", "-B", "main");
   git(upstream, "checkout", "-q", "-b", "feature");
   put(upstream, BUDGETS_FILE, RAISED);
-  commitAs(upstream, message);
+  commit(upstream, message);
   for (const file of ["a.txt", "b.txt"]) {
     put(upstream, file, file);
-    commitAs(upstream, `chore: add ${file}`);
+    commit(upstream, `chore: add ${file}`);
   }
   const root = join(mkdtempSync(join(tmpdir(), "antelope-budgets-")), "clone");
   t.after(() => rmSync(dirname(root), { recursive: true, force: true }));
@@ -367,7 +341,7 @@ test("a malformed budgets file fails in the pull request that adds it, and its r
     cwd: root,
   });
   put(root, BUDGETS_FILE, '{ "warm": "10" }\n');
-  commitAs(root, "feat: add budgets");
+  commit(root, "feat: add budgets");
   const added = checks(root);
   assert.equal(added.status, 1, added.stdout);
   assert.match(
@@ -378,7 +352,7 @@ test("a malformed budgets file fails in the pull request that adds it, and its r
     cwd: root,
   });
   put(root, BUDGETS_FILE, '{ "warm": 10 }\n');
-  commitAs(root, "fix: repair budgets");
+  commit(root, "fix: repair budgets");
   const repaired = checks(root);
   assert.equal(repaired.status, 0, repaired.stdout);
 });

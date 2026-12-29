@@ -10,7 +10,6 @@ import {
   parseJson,
   stringValues,
 } from "../garden/json.ts";
-import { tagVersion } from "../garden/npm.ts";
 import { shimInvocation } from "./run-command.ts";
 
 const DEFAULT_REGISTRY = "https://registry.npmjs.org/";
@@ -81,19 +80,6 @@ async function readRegistry(
 
 const encodedName = (name: string): string => name.replace("/", "%2f");
 
-/** The `latest` dist-tag of `name` on the {@link registry}, or `undefined` when it cannot be read. */
-export async function publishedVersion(
-  name: string,
-): Promise<string | undefined> {
-  const packument = await readRegistry(
-    encodedName(name),
-    "application/vnd.npm.install-v1+json",
-  );
-  return packument === undefined || packument === UNPUBLISHED
-    ? undefined
-    : tagVersion(packument.document, "latest");
-}
-
 /** The newest release of an AntelopeJS module and the range it declares on each interface it implements. */
 export interface ImplementingRelease {
   name: string;
@@ -104,26 +90,14 @@ export interface ImplementingRelease {
 
 function declaredRange(release: JsonObject, name: string): string | undefined {
   for (const field of RELEASE_FIELDS) {
-    const dependencies = Object.hasOwn(release, field)
-      ? release[field]
-      : undefined;
-    const range =
-      dependencies !== undefined && isObject(dependencies)
-        ? optStr(dependencies, name)
-        : undefined;
+    const range = optStr(optChild(release, field) ?? {}, name);
     if (range !== undefined) return range;
   }
   return undefined;
 }
 
 function implementedNames(release: JsonObject): string[] {
-  const config = Object.hasOwn(release, "antelopeJs")
-    ? release.antelopeJs
-    : undefined;
-  if (config === undefined || !isObject(config)) return [];
-  const names = Object.hasOwn(config, "implements")
-    ? config.implements
-    : undefined;
+  const names = optChild(release, "antelopeJs")?.implements;
   return Array.isArray(names) ? names.filter(isString) : [];
 }
 
