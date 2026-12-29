@@ -1,8 +1,8 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join, posix } from "node:path";
 
-import { changedFiles } from "./files.ts";
+import { changedFiles, gitPaths } from "./files.ts";
 import {
   directiveReport,
   typeAwareRules,
@@ -227,12 +227,12 @@ function mergeBase(root: string, revision: string): string {
  */
 export function touchedFiles(root: string, revision?: string): string[] {
   if (revision === undefined) return [...changedFiles(root)];
-  const tracked = execFileSync(
-    "git",
-    ["diff", "--name-only", "--no-renames", "-z", mergeBase(root, revision)],
-    { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-  );
-  return [...new Set([...tracked.split("\0"), ...changedFiles(root)])].filter(
-    Boolean,
-  );
+  const tracked = gitPaths(root, [
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "-z",
+    mergeBase(root, revision),
+  ]);
+  return [...new Set([...tracked, ...changedFiles(root)])];
 }

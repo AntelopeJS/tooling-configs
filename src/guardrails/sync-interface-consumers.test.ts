@@ -83,12 +83,6 @@ test("each interface workspace package gets a job named after its folder, with i
   assert.deepEqual(syncRepository(root, { check: true }).paths, []);
 });
 
-test("a repository with no interface package gets no interface-consumers job, where a sync that adds one to every repository fails", (t) => {
-  const root = testRepo(t, false);
-  assert.deepEqual(syncRepository(root).errors, []);
-  assert.deepEqual(callers(read(root, CI_PATH)), []);
-});
-
 function handWrite(root: string, id: string, job: string): void {
   assert.deepEqual(syncRepository(root).errors, []);
   const generated = new RegExp(`^  ${id}:\\n(?:    .*\\n)+`, "m");

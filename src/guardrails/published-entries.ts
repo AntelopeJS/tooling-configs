@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import ts from "../typescript6.ts";
 
-import { isExportPath, type ExportTarget } from "./typescript.ts";
+import type { ExportTarget } from "./package.ts";
+import { isExportPath } from "./typescript.ts";
 
 /** The compiler options of the consumer: the strictest a consumer commonly sets, with every declaration file it loads checked. */
 export const CONSUMER_OPTIONS = {

@@ -1,49 +1,29 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { TestContext } from "node:test";
 import test from "node:test";
 
 import { parse } from "yaml";
 
-import { DECLARED_PACKAGES, parseManifest } from "./package.ts";
+import { DECLARED_PACKAGES } from "./package.ts";
 import { installScripts } from "./helpers/install-scripts.ts";
-import { bin, put, read, testRepo } from "./helpers/test-repo.ts";
-
-function pinnedRepo(t: TestContext, packageManager: string): string {
-  const root = testRepo(t);
-  const manifest = parseManifest(read(root, "package.json"));
-  put(
-    root,
-    "package.json",
-    `${JSON.stringify({ ...manifest, packageManager }, null, 2)}\n`,
-  );
-  return root;
-}
-
-/** The release age sync writes, so pnpm installs no release published less than a day ago except AntelopeJS's own. */
-const RELEASE_AGE = {
-  minimumReleaseAge: 1440,
-  minimumReleaseAgeExclude: ["@antelopejs/*"],
-};
-const RELEASE_AGE_YAML =
-  'minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - "@antelopejs/*"\n';
-
-function synced(root: string): void {
-  const result = bin(root, "sync");
-  assert.equal(result.status, 0, result.stderr + result.stdout);
-}
+import {
+  pinnedRepo,
+  RELEASE_AGE,
+  RELEASE_AGE_YAML,
+  synced,
+  syncedClean,
+} from "./helpers/pnpm-workspace-repo.ts";
+import { bin, put, read } from "./helpers/test-repo.ts";
 
 for (const pin of ["pnpm@10.17.0", "pnpm@11.27.1"])
   test(`sync tells ${pin} not to build lefthook, to install no release published less than a day ago and to install an AntelopeJS release the day it is published, then reports no drift, where a sync that writes no allowBuilds leaves every pnpm 11 install failing with ERR_PNPM_IGNORED_BUILDS, one that writes no minimumReleaseAge lets pnpm 10 install a release the day it is published and one that writes no minimumReleaseAgeExclude holds back AntelopeJS releases`, (t) => {
     const root = pinnedRepo(t, pin);
-    synced(root);
+    syncedClean(root);
     assert.deepEqual(parse(read(root, "pnpm-workspace.yaml")), {
       allowBuilds: { lefthook: false },
       ...RELEASE_AGE,
     });
-    const check = bin(root, "sync", ["--check"]);
-    assert.equal(check.status, 0, check.stdout + check.stderr);
   });
 
 test("sync keeps a repository's own pnpm-workspace.yaml settings and leaves a file that decides lefthook and sets a longer release age byte for byte, where a sync that rewrites it drops its packages, forces lefthook back to false, lowers the age, fights oxfmt over its formatting or asks a pnpm 11 pin below 11.27.1 to rise over a file that holds the repository's own settings", (t) => {
@@ -69,13 +49,11 @@ test("sync keeps a repository's own pnpm-workspace.yaml settings and leaves a fi
 test("sync tells pnpm 11 not to build the capture peer mongodb-memory-server in a repository with docs/captures.ts and keeps each build the repository already decides, where a sync that decides lefthook alone or overwrites a decided build leaves that install failing with ERR_PNPM_IGNORED_BUILDS", (t) => {
   const root = pinnedRepo(t, "pnpm@11.27.1");
   put(root, "docs/captures.ts", "export default [];\n");
-  synced(root);
+  syncedClean(root);
   assert.deepEqual(parse(read(root, "pnpm-workspace.yaml")), {
     allowBuilds: { lefthook: false, "mongodb-memory-server": false },
     ...RELEASE_AGE,
   });
-  const check = bin(root, "sync", ["--check"]);
-  assert.equal(check.status, 0, check.stdout + check.stderr);
   const decided = `allowBuilds:\n  lefthook: false\n  mongodb-memory-server: true\n${RELEASE_AGE_YAML}`;
   put(root, "pnpm-workspace.yaml", decided);
   synced(root);
@@ -233,12 +211,9 @@ for (const [label, current] of [
   test(`sync adds the release age to a pnpm-workspace.yaml with ${label} and then reports no drift, where a sync that appends its keys as text writes a file pnpm cannot read`, (t) => {
     const root = pinnedRepo(t, "pnpm@10.34.10");
     put(root, "pnpm-workspace.yaml", current);
-    const template = ["--profile", "template"];
-    assert.equal(bin(root, "sync", template).status, 0);
+    syncedClean(root, ["--profile", "template"]);
     assert.deepEqual(parse(read(root, "pnpm-workspace.yaml")), {
       packages: ["packages/*"],
       ...RELEASE_AGE,
     });
-    const check = bin(root, "sync", [...template, "--check"]);
-    assert.equal(check.status, 0, check.stdout + check.stderr);
   });

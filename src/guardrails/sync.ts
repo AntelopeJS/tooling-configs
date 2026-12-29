@@ -274,9 +274,7 @@ function planSync(
       advisories.push(...(desired.advisories ?? []));
       const changed =
         current.get(artifact.path) !== content ||
-        (artifact.mode !== undefined &&
-          (artifact.mode & 0o111) !== 0 &&
-          !executables.has(artifact.path));
+        (artifact.mode !== undefined && !executables.has(artifact.path));
       if (notes.length)
         plan.push({
           kind: "migrated",

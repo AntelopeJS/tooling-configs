@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 
 import { parseManifest } from "./package.ts";
 import { findingsFor } from "./helpers/coverage-repo.ts";
-import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, read, syncedRepo } from "./helpers/test-repo.ts";
 
 const FULL = { typecheck: "tsc --noEmit" };
 
@@ -250,14 +250,6 @@ test("a release reaches typecheck through the scripts it runs, to a bounded dept
     1,
   );
 });
-
-function syncedRepo(t: TestContext): string {
-  const root = testRepo(t);
-  const result = bin(root, "sync");
-  assert.equal(result.status, 0, result.stderr);
-  commit(root);
-  return root;
-}
 
 function withScripts(root: string, scripts: Record<string, string>): void {
   const manifest = parseManifest(read(root, "package.json"));

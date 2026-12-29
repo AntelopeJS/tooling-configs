@@ -11,6 +11,7 @@ import { dirname, join, matchesGlob, relative, resolve } from "node:path";
 
 import { parse } from "yaml";
 
+import { isObject, type JsonValue } from "../garden/json.ts";
 import {
   AGENT_IGNORE_PATTERNS,
   IGNORE_PATTERNS,
@@ -58,15 +59,20 @@ const SIZE_EXCLUSIONS = [
 /** The output a git file listing may print: the 1 MiB default fails with ENOBUFS on about 10,000 long paths. */
 const LISTING_BUFFER = 64 * 1024 * 1024;
 
-/** The files git tracks. */
-export function trackedFiles(root: string): string[] {
-  return execFileSync("git", ["ls-files", "-z"], {
+/** Runs `git` with `args` that print NUL-separated paths and returns the non-empty entries. */
+export function gitPaths(root: string, args: string[]): string[] {
+  return execFileSync("git", args, {
     cwd: root,
     encoding: "utf8",
     maxBuffer: LISTING_BUFFER,
   })
     .split("\0")
     .filter(Boolean);
+}
+
+/** The files git tracks. */
+export function trackedFiles(root: string): string[] {
+  return gitPaths(root, ["ls-files", "-z"]);
 }
 
 /** The tracked files named `name`, at the root or in any folder. */
@@ -88,13 +94,13 @@ function inDmsTypes(file: string): boolean {
 export function gitFiles(root: string): string[] {
   return [
     ...new Set(
-      execFileSync(
-        "git",
-        ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        { cwd: root, encoding: "utf8", maxBuffer: LISTING_BUFFER },
-      )
-        .split("\0")
-        .filter((file) => file !== "" && !inDmsTypes(file)),
+      gitPaths(root, [
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+      ]).filter((file) => !inDmsTypes(file)),
     ),
   ];
 }
@@ -108,17 +114,10 @@ export function changedFiles(root: string): Set<string> {
     }).status !== 0
   )
     return new Set(gitFiles(root));
-  const tracked = execFileSync("git", ["diff", "HEAD", "--name-only", "-z"], {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: LISTING_BUFFER,
-  });
-  const untracked = execFileSync(
-    "git",
-    ["ls-files", "--others", "--exclude-standard", "-z"],
-    { cwd: root, encoding: "utf8", maxBuffer: LISTING_BUFFER },
-  );
-  return new Set(`${tracked}${untracked}`.split("\0").filter(Boolean));
+  return new Set([
+    ...gitPaths(root, ["diff", "HEAD", "--name-only", "-z"]),
+    ...gitPaths(root, ["ls-files", "--others", "--exclude-standard", "-z"]),
+  ]);
 }
 
 export function repositoryRoot(cwd = process.cwd()): string {
@@ -253,20 +252,14 @@ export function isReusableWorkflow(
           maxBuffer: 1 << 28,
         })
       : readFileSync(join(root, file), "utf8");
-    const document: unknown = parse(text);
-    const trigger = isRecord(document) ? document.on : undefined;
+    const document: JsonValue = parse(text);
+    const trigger = isObject(document) ? document.on : undefined;
     if (trigger === "workflow_call") return true;
     if (Array.isArray(trigger)) return trigger.includes("workflow_call");
-    return isRecord(trigger) && "workflow_call" in trigger;
+    return (
+      trigger !== undefined && isObject(trigger) && "workflow_call" in trigger
+    );
   } catch {
     return false;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return (
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.prototype.toString.call(value) === "[object Object]"
-  );
 }

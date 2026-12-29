@@ -51,44 +51,12 @@ jobs:
 `;
 
 /** The caller sync wrote before AntelopeJS/.github v2 moved previews to a dispatch: a push trigger and no preview input. */
-const PUSH_CALLER = `name: Release
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [labeled, synchronize, reopened]
-  workflow_dispatch:
-    inputs:
-      release-version:
-        description: Stable version to release, set by the release train
-        required: false
-        type: string
-      release-commit:
-        description: Commit SHA to release, set by the release train
-        required: false
-        type: string
-      dependency-ranges:
-        description: JSON object of stable ranges that replace preview pins, set by the release train
-        required: false
-        default: "{}"
-        type: string
-
-permissions:
-  contents: write
-  id-token: write
-
-jobs:
-  release:
-    uses: AntelopeJS/.github/.github/workflows/release-npm-public.yml@v2
-    with:
-      release-version: \${{ inputs.release-version }}
-      release-commit: \${{ inputs.release-commit }}
-      dependency-ranges: \${{ inputs.dependency-ranges }}
-    secrets:
-      RELEASE_APP_ID: \${{ secrets.RELEASE_APP_ID }}
-      RELEASE_APP_PRIVATE_KEY: \${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-`;
+const PUSH_CALLER = FROZEN_CALLER.replace(
+  "on:\n",
+  "on:\n  push:\n    branches: [main]\n",
+)
+  .replace(/ {6}preview:\n(?: {8}.*\n)+/u, "")
+  .replace(/ {6}preview: .*\n/u, "");
 
 function repoWith(t: test.TestContext, caller: string): string {
   const root = testRepo(t);

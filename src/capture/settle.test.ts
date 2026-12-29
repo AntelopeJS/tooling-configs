@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
 import sharp from "sharp";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import { encodeWebp } from "./browser.ts";
 import { bytesOf, modifiedAt } from "./helpers/files.ts";
 import { settle } from "./settle.ts";
@@ -15,9 +15,7 @@ const HEIGHT = 1000;
 const OUTPUT = "docs/images/sales.webp";
 
 function root(t: test.TestContext): string {
-  const directory = mkdtempSync(join(tmpdir(), "capture-settle-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  return directory;
+  return tempDir(t, "capture-settle-");
 }
 
 function blank(width = WIDTH, height = HEIGHT): Promise<Buffer> {

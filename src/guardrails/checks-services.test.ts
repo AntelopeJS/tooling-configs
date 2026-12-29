@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, symlinkSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import { publishedPorts } from "./services.ts";
 import { claimPort, closeServer } from "../lease/ports.ts";
@@ -34,8 +35,7 @@ function logLines(root: string): string[] {
 }
 
 function fakeDockerPath(t: TestContext): string {
-  const directory = mkdtempSync(join(tmpdir(), "antelope-docker-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const directory = tempDir(t, "antelope-docker-");
   writeTool(
     directory,
     "docker",
@@ -162,8 +162,7 @@ function pathWithoutDocker(t: TestContext): string {
     return [process.execPath, onPath("git"), onPath("sh")]
       .map((tool) => dirname(tool))
       .join(delimiter);
-  const directory = mkdtempSync(join(tmpdir(), "antelope-no-docker-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const directory = tempDir(t, "antelope-no-docker-");
   for (const tool of ["git", "sh", "npm"])
     symlinkSync(
       execFileSync("sh", ["-c", `command -v ${tool}`], {

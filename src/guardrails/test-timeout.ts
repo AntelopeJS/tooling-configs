@@ -130,14 +130,8 @@ function finding(source: string, step: TestStep): string | undefined {
 
 function manifestFindings(root: string, directory: string): string[] {
   const manifest = directory ? `${directory}/package.json` : "package.json";
-  const path = join(root, manifest);
-  if (!existsSync(path)) return [];
-  let scripts: Record<string, string>;
-  try {
-    scripts = parseManifest(readFileSync(path, "utf8")).scripts ?? {};
-  } catch {
-    return [];
-  }
+  const scripts = readManifest(root, manifest)?.scripts;
+  if (!scripts) return [];
   return Object.entries(scripts).flatMap(([script, text]) => [
     ...testFindings(`${manifest} script "${script}"`, text),
     ...shellFiles(text).flatMap((file) =>

@@ -2,12 +2,12 @@ import { isObject, list, optStr, parseJson } from "../garden/json.ts";
 import type { AgentsBlockContext } from "./agents-block.ts";
 import { gh } from "./gh.ts";
 
-type Profile = AgentsBlockContext["profile"];
+export type Profile = AgentsBlockContext["profile"];
 
-const PROFILES: readonly Profile[] = ["full", "template"];
+export const PROFILES: readonly Profile[] = ["full", "template"];
 
 /** The `sync` and `sync:check` scripts of `profile`, as `antelopejs-sync` writes them to `package.json`. */
-function scripts(profile: Profile) {
+export function scripts(profile: Profile) {
   const flag = profile === "template" ? " --profile template" : "";
   return {
     sync: `antelopejs-sync${flag}`,

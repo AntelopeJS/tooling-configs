@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
-import type { TestContext } from "node:test";
 import test from "node:test";
 
 import { parseManifest } from "./package.ts";
-import { bin, PACKAGE_ROOT, put, read, testRepo } from "./helpers/test-repo.ts";
+import {
+  bin,
+  PACKAGE_ROOT,
+  put,
+  read,
+  syncedRepo,
+} from "./helpers/test-repo.ts";
 
 const CAPTURE_PEERS = [
   "mongodb-memory-server",
@@ -27,13 +32,6 @@ function capturePeers(root: string): Record<string, string | undefined> {
   return Object.fromEntries(
     CAPTURE_PEERS.map((name) => [name, declared[name]]),
   );
-}
-
-function syncedRepo(t: TestContext): string {
-  const root = testRepo(t);
-  const synced = bin(root, "sync");
-  assert.equal(synced.status, 0, synced.stderr);
-  return root;
 }
 
 function declare(root: string, peers: Record<string, string>): void {

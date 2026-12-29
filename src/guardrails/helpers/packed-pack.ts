@@ -1,16 +1,9 @@
 import { execFileSync } from "node:child_process";
-import {
-  cpSync,
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 
+import { tempDir } from "../../helpers/temp-dir.ts";
 import { makeExecutable } from "../exec-bit.ts";
 import { packTarball } from "../pack-tarball.ts";
 import { PACKAGE_ROOT } from "./test-repo.ts";
@@ -21,8 +14,7 @@ import { PACKAGE_ROOT } from "./test-repo.ts";
  * `node_modules`, and the tarball's path as `tarball`; `t.after` deletes them.
  */
 export async function packedPack(t: TestContext) {
-  const scratch = mkdtempSync(join(tmpdir(), "packed-pack-"));
-  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const scratch = tempDir(t, "packed-pack-");
   const source = join(scratch, "source");
   const files = execFileSync(
     "git",

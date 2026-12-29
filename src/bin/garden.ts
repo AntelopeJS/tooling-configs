@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { createApi, ghToken } from "../garden/api.ts";
 import { object, parseJson, time } from "../garden/json.ts";
 import { failureLines, garden } from "../garden/run.ts";
-import { runCliAsync } from "../guardrails/cli.ts";
+import { runCli } from "../guardrails/cli.ts";
 
 /** Reads `{ "<finding key>": "<ISO time>" }`; a value that is not a time fails the run. */
 function cutoffsOf(file: string | undefined): Map<string, number> {
@@ -14,7 +14,7 @@ function cutoffsOf(file: string | undefined): Map<string, number> {
   return new Map(Object.keys(source).map((key) => [key, time(source, key)]));
 }
 
-await runCliAsync(async () => {
+await runCli(async () => {
   const { values } = parseArgs({
     options: {
       json: { type: "boolean" },

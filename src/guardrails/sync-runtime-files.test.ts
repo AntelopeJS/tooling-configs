@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
 
@@ -80,8 +81,7 @@ test("--check fails a project template whose antelope-lock/ is neither tracked n
 });
 
 test("--check passes a freshly scaffolded project with antelope-lock/ and no commit yet, where a check that counts only committed files fails every template before its first commit, while the next test keeps failing one that has commits", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "antelope-guardrails-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-guardrails-");
   execFileSync("git", ["init", "-q"], { cwd: root });
   put(root, "package.json", '{\n  "name": "fresh",\n  "type": "module"\n}\n');
   put(root, "antelope.config.ts", "export default {};\n");

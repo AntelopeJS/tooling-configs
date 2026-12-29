@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import { check, FIXTURES } from "./helpers/check.ts";
 
 /** Runs {@link check} on a copy of the fixtures whose `Counter.cfg` ends with `rules` in place of its invariants. */
 function checkRules(t: TestContext, rules: string, findings = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "formal-rules-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, "formal-rules-");
   cpSync(FIXTURES, dir, { recursive: true });
   writeFileSync(
     join(dir, "Counter.cfg"),

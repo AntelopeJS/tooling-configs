@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
 import { generateDtsBundle } from "dts-bundle-generator";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import {
   bundleDeclarations,
@@ -45,8 +46,7 @@ test("a worker started with the worker options cannot grow its heap past the per
 });
 
 test("bundleDeclarations returns each entry's bundle at its own index whether one process or several produce them", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "antelope-bundle-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-bundle-");
   const names = ["alpha", "beta", "gamma", "delta", "epsilon"];
   for (const name of names)
     writeFileSync(
@@ -75,8 +75,7 @@ test("bundleDeclarations returns each entry's bundle at its own index whether on
 });
 
 test("bundleDeclarations keeps a declaration used only through a cycle, which a negative answer remembered before its search ends would drop", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "antelope-bundle-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-bundle-");
   const entry = join(root, "entry.d.ts");
   writeFileSync(
     entry,
@@ -123,8 +122,7 @@ test("a .d.mts entry with a default function or class, overloads or a namespace 
       "export function f(): void;\nexport namespace f {\n    let x: number;\n}\n",
   };
   for (const [name, text] of Object.entries(cases)) {
-    const root = mkdtempSync(join(tmpdir(), "antelope-bundle-"));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const root = tempDir(t, "antelope-bundle-");
     writeFileSync(join(root, "index.d.mts"), text);
     writeFileSync(join(root, "package.json"), '{"type":"module"}');
     const config = join(root, "tsconfig.json");
@@ -151,8 +149,7 @@ test("a .d.mts entry with a default function or class, overloads or a namespace 
 });
 
 test("a .d.mts entry that ends in a comment without a newline keeps its default export, where an export appended to the last line lands in the comment", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "antelope-bundle-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-bundle-");
   writeFileSync(
     join(root, "index.d.mts"),
     "export default function f(a: string): void;\n//# sourceMappingURL=index.d.mts.map",

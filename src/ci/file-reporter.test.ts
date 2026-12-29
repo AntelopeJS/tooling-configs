@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import { parseWeights } from "./shards.ts";
 
 const REPORTER = new URL("./file-reporter.ts", import.meta.url).href;
 
 test("the file reporter prints seconds per test file, keyed by the path relative to the working directory with / separators", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "file-reporter-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "file-reporter-");
   mkdirSync(join(root, "nested"));
   writeFileSync(
     join(root, "nested", "sample.test.ts"),

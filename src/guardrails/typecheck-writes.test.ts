@@ -71,7 +71,7 @@ test("a --dir read from a variable cannot be resolved and counts as writing, so 
 });
 
 test("a pretypecheck hook that builds writes, since the package manager runs it before typecheck", (t) => {
-  const root = workspace(t, "tsc --noEmit");
+  const root = workspace(t, "tsc --noEmit", { build: "tsc" });
   put(
     root,
     "package.json",
@@ -81,11 +81,6 @@ test("a pretypecheck hook that builds writes, since the package manager runs it 
         typecheck: "tsc --noEmit",
       },
     }),
-  );
-  put(
-    root,
-    "packages/iface/package.json",
-    JSON.stringify({ name: "@scope/iface", scripts: { build: "tsc" } }),
   );
   assert.equal(typecheckWrites(root), true);
 });

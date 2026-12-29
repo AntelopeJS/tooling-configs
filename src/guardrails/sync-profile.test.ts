@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter } from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import { writeTool } from "./helpers/shell.ts";
 import { bin, testRepo } from "./helpers/test-repo.ts";
 
 /** A `gh` on PATH that answers the property-values read with `pack`, or fails as a signed-out `gh` does when `pack` is `undefined`. */
 function ghWithPack(t: TestContext, pack: string | undefined) {
-  const directory = mkdtempSync(join(tmpdir(), "antelope-gh-pack-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const directory = tempDir(t, "antelope-gh-pack-");
   const answer =
     pack === undefined
       ? 'process.stderr.write("gh auth login\\n"); process.exit(1);'

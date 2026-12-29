@@ -2,10 +2,10 @@
 import { parseArgs } from "node:util";
 
 import { createGraphql, ghToken } from "../garden/api.ts";
-import { runCliAsync } from "../guardrails/cli.ts";
+import { runCli } from "../guardrails/cli.ts";
 import { lines, triage } from "../triage/triage.ts";
 
-await runCliAsync(async () => {
+await runCli(async () => {
   const { values } = parseArgs({ options: { json: { type: "boolean" } } });
   const shortlist = await triage(createGraphql(ghToken()));
   if (values.json)

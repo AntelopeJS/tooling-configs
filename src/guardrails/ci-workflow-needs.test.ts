@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { parseDocument } from "yaml";
 
 import { CANCEL_IN_PROGRESS } from "./ci-hand-jobs.ts";
@@ -21,7 +21,7 @@ import {
   commit,
   put,
   read,
-  testRepo,
+  syncedRepo,
 } from "./helpers/test-repo.ts";
 import { ciNodeCallers, ciRenovateSyncCallers } from "./workflow.ts";
 
@@ -33,14 +33,6 @@ const DMS_545_STALE_GATE = read(
 function rewrite(text: string): string {
   return ciWorkflow(text, ciNodeCallers(text), ciRenovateSyncCallers(text))
     .content;
-}
-
-function adoptedRepo(t: TestContext): string {
-  const root = testRepo(t, false);
-  const sync = bin(root, "sync");
-  assert.equal(sync.status, 0, sync.stderr);
-  commit(root);
-  return root;
 }
 
 const DMS_22ED5906_GATE = `name: ci
@@ -117,7 +109,7 @@ ${RELEASE_APP_SECRETS_YAML}  formal:
 ${verdictJob(["ci", "renovate-sync", "formal", "deploy", "ubuntu"])}`;
 
 test("sync --check fails the dms #545 caller (d5638a92) whose ubuntu gate still reads needs.checks after the rename to ci, and names the fix", (t) => {
-  const root = adoptedRepo(t);
+  const root = syncedRepo(t, false);
   put(root, ".github/workflows/ci.yml", DMS_545_STALE_GATE);
   commit(root);
   const check = bin(root, "sync", ["--check"]);
@@ -130,7 +122,7 @@ test("sync --check fails the dms #545 caller (d5638a92) whose ubuntu gate still 
 });
 
 test("sync refuses to keep the dms #545 stale gate instead of writing it back", (t) => {
-  const root = adoptedRepo(t);
+  const root = syncedRepo(t, false);
   put(root, ".github/workflows/ci.yml", DMS_545_STALE_GATE);
   commit(root);
   assert.equal(bin(root, "sync").status, 1);
@@ -149,7 +141,7 @@ test("a needs list entry naming a job that does not exist fails the caller and n
 });
 
 test("the dms 22ed5906 gate on checks is renamed to ci with its needs.checks references, and sync --check then passes", (t) => {
-  const root = adoptedRepo(t);
+  const root = syncedRepo(t, false);
   put(root, ".github/workflows/ci.yml", DMS_22ED5906_GATE);
   commit(root);
   const sync = bin(root, "sync");

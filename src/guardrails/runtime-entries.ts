@@ -2,14 +2,9 @@ import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 
 import { fillStars, targetPattern } from "./added-entries.ts";
+import type { ExportTarget, Manifest } from "./package.ts";
 import { hiddenSubpath } from "./published-entries.ts";
-import {
-  isExportPath,
-  isTestSource,
-  outputRoot,
-  type ExportTarget,
-  type ProofManifest,
-} from "./typescript.ts";
+import { isExportPath, isTestSource, outputRoot } from "./typescript.ts";
 
 /** A file a wildcard export matches is a runtime entry only when Node loads it as JavaScript; declarations, build info and templates it also publishes are data. */
 const JS_MODULE = /\.[cm]?js$/u;
@@ -88,7 +83,7 @@ export interface BuiltEntries {
 
 export function builtEntries(
   directory: string,
-  manifest: ProofManifest,
+  manifest: Manifest,
 ): BuiltEntries {
   const targets = runtimeTargets(manifest.exports);
   if (manifest.main)

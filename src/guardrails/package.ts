@@ -17,8 +17,10 @@ export interface Manifest {
   version?: string;
   private?: boolean;
   type?: string;
+  main?: string;
   types?: string;
   typings?: string;
+  typesVersions?: Record<string, Record<string, string[]>>;
   exports?: ExportTarget;
   packageManager?: string;
   bin?: { tsc?: string };
@@ -48,27 +50,12 @@ export const CAPTURE_PEERS = [
 
 type CapturePeer = (typeof CAPTURE_PEERS)[number];
 
-/** A package sync declares in a repository's manifest, whether as a tool or as a capture peer. */
-export type DeclaredPackage =
-  | "@antelopejs/tooling-configs"
-  | "@types/node"
-  | "knip"
-  | "lefthook"
-  | "oxfmt"
-  | "oxlint"
-  | "oxlint-tsgolint"
-  | "typescript"
-  | CapturePeer;
-
 /**
  * What pnpm 11 does with the install script of each declared package: `skip` packages have a preinstall, install or
  * postinstall script that sync decides not to run, so sync writes `allowBuilds.<name>: false` for them. A `none` package has no such script.
  * The synced `prepare` script runs `lefthook install` itself, and `MongoMemoryServer.create()` downloads the mongod that the capture peer's postinstall would fetch.
  */
-export const DECLARED_PACKAGES: Record<
-  DeclaredPackage,
-  { build: "skip" | "none" }
-> = {
+export const DECLARED_PACKAGES = {
   lefthook: { build: "skip" },
   "mongodb-memory-server": { build: "skip" },
   "@antelopejs/tooling-configs": { build: "none" },
@@ -81,7 +68,7 @@ export const DECLARED_PACKAGES: Record<
   "playwright-core": { build: "none" },
   sharp: { build: "none" },
   typescript: { build: "none" },
-};
+} satisfies Record<string, { build: "skip" | "none" }>;
 
 /** The object a package.json text holds, read past a leading byte order mark. */
 export function parseManifest(text: string): Manifest {

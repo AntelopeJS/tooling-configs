@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter } from "node:path";
 import test, { type TestContext } from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
 import { typedPackages } from "./published-types.ts";
 import { shimInvocation } from "./run-command.ts";
@@ -164,8 +164,7 @@ function assertReleaseHold(
   const root = typedRepo(t, manifest, {
     "index.d.ts": "export declare const claims: string;\n",
   });
-  const tools = mkdtempSync(join(tmpdir(), `fake-${manager}-`));
-  t.after(() => rmSync(tools, { recursive: true, force: true }));
+  const tools = tempDir(t, `fake-${manager}-`);
   writeTool(
     tools,
     manager,

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import {
   SKIP_SCRIPTS,
@@ -25,8 +26,7 @@ function setIdentity(configFile: string, key: "name" | "email", value: string) {
 }
 
 function linkedWorktree(t: TestContext, root: string): string {
-  const parent = mkdtempSync(join(tmpdir(), "antelope-guardrails-wt-"));
-  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const parent = tempDir(t, "antelope-guardrails-wt-");
   const worktree = join(parent, "wt");
   execFileSync("git", ["worktree", "add", "-q", worktree], { cwd: root });
   return worktree;

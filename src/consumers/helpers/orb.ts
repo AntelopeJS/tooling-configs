@@ -2,16 +2,14 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { TestContext } from "node:test";
 
 import { listen } from "../../guardrails/helpers/http-server.ts";
+import { tempDir } from "../../helpers/temp-dir.ts";
 
 /** What the fake GitHub saw: the password of each request's basic auth, and the most requests it held at once. */
 interface Seen {
@@ -102,8 +100,7 @@ export function orbMachine(
     origin?: string;
   },
 ) {
-  const root = mkdtempSync(join(tmpdir(), "consumers-orb-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "consumers-orb-");
   const bin = join(root, "bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "gh"), FAKE_GH);

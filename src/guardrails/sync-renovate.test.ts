@@ -7,7 +7,6 @@ import test from "node:test";
 import { syncRepository } from "./sync.ts";
 import {
   bin,
-  linkOxlint,
   markTemplateSource,
   put,
   read,
@@ -41,12 +40,6 @@ const PROFILES: [string, string[]][] = [
 for (const [label, args] of PROFILES)
   test(`--check fails ${label} without a Renovate config, and sync writes one extending the AntelopeJS preset`, (t) => {
     const root = testRepo(t);
-    linkOxlint(root);
-    put(
-      root,
-      "oxlint.config.ts",
-      'import type {} from "@antelopejs/tooling-configs/oxc/lint";\nexport default {};\n',
-    );
     if (args.length) markTemplateSource(root);
     const before = bin(root, "sync", [...args, "--check"]);
     assert.equal(before.status, 1, before.stderr);

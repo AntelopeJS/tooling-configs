@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, matchesGlob, posix } from "node:path";
+import { dirname, join, posix } from "node:path";
 
 import { type Document, isScalar, isSeq, parseDocument } from "yaml";
 
-import { FIXTURE_PATTERNS, trackedManifests } from "./files.ts";
 import { type Manifest, parseManifest } from "./package.ts";
 import type { Quote } from "./prettier-quote.ts";
+import { tracked } from "./tracked-manifests.ts";
 
 /** Adds each of `entries` the `packages` list of `document` lacks, in order, after `"."` in a list whose key is empty. Returns whether it changed `document`. */
 export function listPackages(
@@ -62,20 +62,11 @@ export function workspaceLinks(root: string, folder: string): WorkspaceLink[] {
         specs.set(name, spec);
   if (!specs.size) return [];
   const links = new Map<string, WorkspaceLink>();
-  for (const path of trackedManifests(root)) {
+  for (const { path, manifest: siblingManifest } of tracked(root)) {
     const sibling = dirname(path);
-    if (
-      sibling === folder ||
-      path.split("/").includes("node_modules") ||
-      FIXTURE_PATTERNS.some((pattern) => matchesGlob(path, pattern))
-    )
+    if (sibling === folder || path.split("/").includes("node_modules"))
       continue;
-    let name: string | undefined;
-    try {
-      name = parseManifest(readFileSync(join(root, path), "utf8")).name;
-    } catch {
-      continue;
-    }
+    const name = siblingManifest.name;
     const spec = name === undefined ? undefined : specs.get(name);
     if (name !== undefined && spec !== undefined)
       links.set(name, { folder: posix.relative(folder, sibling) || ".", spec });

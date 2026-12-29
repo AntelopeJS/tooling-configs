@@ -30,6 +30,7 @@ import {
   mapping,
   scalar,
 } from "./lockfile-reading.ts";
+import { unwrapped } from "./parser.ts";
 import {
   type ListedRelease,
   type Packument,
@@ -108,15 +109,6 @@ interface SourceOrigins {
 }
 
 const LATEST: FieldOrigin = { text: "latest" };
-
-/** `expression` without the `as`, `satisfies` and parentheses around it, as in `"package" as const`. */
-function unwrapped(expression: ts.Expression): ts.Expression {
-  return ts.isAsExpression(expression) ||
-    ts.isSatisfiesExpression(expression) ||
-    ts.isParenthesizedExpression(expression)
-    ? unwrapped(expression.expression)
-    : expression;
-}
 
 /** The expression a property `key` of an object literal holds, shorthand included, without {@link unwrapped} wrappers. */
 function propertyValue(

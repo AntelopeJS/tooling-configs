@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { realpathSync, symlinkSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import ts from "typescript";
 import { build, type Plugin } from "vite";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import { backendBoundarySource } from "./backend-boundary.ts";
 import {
   bin,
@@ -15,7 +15,7 @@ import {
   PACKAGE_ROOT,
   put,
   read,
-  testRepo,
+  syncedRepo,
 } from "./helpers/test-repo.ts";
 
 const BACKEND = "@antelopejs/dms-fixture";
@@ -24,24 +24,13 @@ const DMS_AI_COPY = read(
   "src/guardrails/fixtures/dms-ai-e4bd2ba0-backend-boundary.txt",
 );
 
-function adoptedRepo(t: TestContext): string {
-  const root = testRepo(t);
-  const sync = bin(root, "sync");
-  assert.equal(sync.status, 0, sync.stderr);
-  commit(root);
-  return root;
-}
-
 interface Layout {
   backend: string;
   layer: string;
 }
 
 function layout(t: TestContext): Layout {
-  const root = realpathSync.native(
-    mkdtempSync(join(tmpdir(), "antelope-boundary-")),
-  );
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = realpathSync.native(tempDir(t, "antelope-boundary-"));
   const backend = join(root, "backend");
   const layer = join(backend, "frontend-vue");
   put(backend, "package.json", JSON.stringify({ name: BACKEND }));
@@ -352,8 +341,7 @@ for (const mutant of MUTANTS)
   });
 
 test("backend boundary typechecks as a DMS frontend build plugin entry", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "antelope-boundary-types-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-boundary-types-");
   put(
     root,
     "frontend-build.ts",
@@ -389,7 +377,7 @@ test("backend boundary typechecks as a DMS frontend build plugin entry", (t) => 
 });
 
 test("sync restores a copied backend boundary for the package that holds the layer, and ignores formatting (dms-ai #103 copy)", (t) => {
-  const root = adoptedRepo(t);
+  const root = syncedRepo(t);
   put(
     root,
     "packages/dms-x/package.json",
@@ -445,7 +433,7 @@ test("sync restores a copied backend boundary for the package that holds the lay
 });
 
 test("sync fails naming the fix when the package holding a backend boundary has no name", (t) => {
-  const root = adoptedRepo(t);
+  const root = syncedRepo(t);
   put(root, "packages/dms-x/package.json", "{}\n");
   put(
     root,

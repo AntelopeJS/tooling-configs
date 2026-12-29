@@ -160,7 +160,7 @@ test("--init declares typescript and @types/node and writes a tsconfig under whi
   assert.match(tsc().stdout, /broken\.js.*TS2339/);
 });
 
-test("a second --init on a bare JavaScript repository changes no file, where an init that rewrites the tsconfig, the test script or the formatted source every run never settles", (t) => {
+test("a second --init on a bare JavaScript repository changes no file and makes no second PATCH, where an init that rewrites the tsconfig, the test script or the formatted source every run never settles or patches twice", (t) => {
   const root = bareJsRepo(t);
   const tools = fakeTools(t);
   assert.equal(bin(root, "sync", ["--init"], tools.env).status, 0);
@@ -170,6 +170,11 @@ test("a second --init on a bare JavaScript repository changes no file, where an 
   assert.deepEqual(workingTree(root), first);
   assert.equal(
     tools.calls().filter((call) => call === "pnpm import").length,
+    1,
+  );
+  assert.equal(
+    tools.calls().filter((call) => call.startsWith("gh") && /PATCH/.test(call))
+      .length,
     1,
   );
 });

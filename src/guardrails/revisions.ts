@@ -191,11 +191,7 @@ export function compareRevisions(
       ["base", baseRef],
       ["head", "HEAD"],
     ]) {
-      const revision = execFileSync(
-        "git",
-        ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`],
-        { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-      ).trim();
+      const revision = resolveRevision(root, ref);
       const worktree = join(temporary, "worktrees", side);
       execFileSync(
         "git",

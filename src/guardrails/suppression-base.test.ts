@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import { formatBudget } from "./suppression-budget.ts";
 import {
@@ -120,8 +121,7 @@ test("a base without a budget, a first adoption, passes", (t) => {
 });
 
 test("CI compares with GITHUB_BASE_REF, fetching it into a shallow checkout, and locally with origin/HEAD", (t) => {
-  const remote = mkdtempSync(join(tmpdir(), "antelope-remote-"));
-  t.after(() => rmSync(remote, { recursive: true, force: true }));
+  const remote = tempDir(t, "antelope-remote-");
   git(remote, ["init", "-q", "--bare"]);
   const root = testRepo(t);
   linkOxlint(root);

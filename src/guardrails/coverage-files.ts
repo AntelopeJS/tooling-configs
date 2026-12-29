@@ -7,7 +7,7 @@ import { gitFiles } from "./files.ts";
 /** The files one coverage run reads, the repository paths git does not ignore, and the reads that failed. */
 export interface CoverageFiles {
   root: string;
-  /** The files git tracks or would not ignore; empty when git cannot list them. */
+  /** The files git tracks or would not ignore. */
   tracked: readonly string[];
   /** Whether git tracks the file or would not ignore it; an ignored file is generated, and no edit to it lasts. */
   isTracked: (file: string) => boolean;
@@ -16,18 +16,14 @@ export interface CoverageFiles {
 }
 
 export function coverageFiles(root: string): CoverageFiles {
-  try {
-    const tracked = gitFiles(root);
-    const listed = new Set(tracked);
-    return {
-      root,
-      tracked,
-      isTracked: (file) => listed.has(file),
-      unreadable: new Map(),
-    };
-  } catch {
-    return { root, tracked: [], isTracked: () => true, unreadable: new Map() };
-  }
+  const tracked = gitFiles(root);
+  const listed = new Set(tracked);
+  return {
+    root,
+    tracked,
+    isTracked: (file) => listed.has(file),
+    unreadable: new Map(),
+  };
 }
 
 /** The text of `file`, or `undefined` when it does not exist or cannot be read; an unreadable file is recorded in `unreadable` and never thrown. */

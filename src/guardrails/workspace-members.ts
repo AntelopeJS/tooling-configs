@@ -14,7 +14,7 @@ import {
   type Manifest,
   type toolingVersions,
 } from "./package.ts";
-import { typescript } from "./parser.ts";
+import { typescript, unwrapped } from "./parser.ts";
 
 /** What aligning the workspace members wrote, and the members it could not align. */
 export interface MemberAlignment {
@@ -53,18 +53,6 @@ const LINT_CONFIGS = [
 
 /** A command word `oxlint` in a script, not `oxlint-tsgolint` or a path ending in it. */
 const OXLINT_COMMAND = /(^|[\s;&|(])oxlint(?=$|[\s;&|)])/g;
-
-function unwrapped(node: ts.Expression): ts.Expression {
-  const compiler = typescript();
-  let current = node;
-  while (
-    compiler.isParenthesizedExpression(current) ||
-    compiler.isAsExpression(current) ||
-    compiler.isSatisfiesExpression(current)
-  )
-    current = current.expression;
-  return current;
-}
 
 function variableInitializer(
   source: ts.SourceFile,
@@ -258,15 +246,6 @@ function withFlags(script: string, flags: readonly string[]): string {
   );
 }
 
-const ALIGNED_TOOLS = [
-  "@antelopejs/tooling-configs",
-  "oxlint",
-  "oxlint-tsgolint",
-  "oxfmt",
-  "knip",
-  "lefthook",
-] as const;
-
 /** A pack tool's spec at the root, which a member copies, and the range it resolves to. */
 interface RootSpec {
   spec: string;
@@ -308,16 +287,10 @@ function alignRanges(
 ): boolean {
   let changed = false;
   for (const field of [member.dependencies, member.devDependencies])
-    for (const name of ALIGNED_TOOLS) {
+    for (const [name, wanted] of specs) {
       const declared =
         field && Object.hasOwn(field, name) ? field[name] : undefined;
-      const wanted = specs.get(name);
-      if (
-        !field ||
-        declared === undefined ||
-        wanted === undefined ||
-        declared === wanted.spec
-      )
+      if (!field || declared === undefined || declared === wanted.spec)
         continue;
       if (declared.startsWith(CATALOG)) {
         const range = resolvedRange(catalogs, name, declared);

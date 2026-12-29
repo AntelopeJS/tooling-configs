@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { runCliAsync } from "../guardrails/cli.ts";
+import { runCli } from "../guardrails/cli.ts";
 import { checkLocales, type LocaleChecks } from "../module-checks/locales.ts";
 
 async function configOf(root: string): Promise<LocaleChecks> {
@@ -18,7 +18,7 @@ async function configOf(root: string): Promise<LocaleChecks> {
   return config.default;
 }
 
-await runCliAsync(async () => {
+await runCli(async () => {
   const { positionals } = parseArgs({ allowPositionals: true });
   const root = resolve(positionals[0] ?? ".");
   const failures = checkLocales(root, await configOf(root));
