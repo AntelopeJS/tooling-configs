@@ -35,7 +35,7 @@ export function legacyVerdictAdvisories(
 ): string[] {
   return required.has(VERDICT_JOB_ID)
     ? [
-        `Ruleset: the default branch requires ${VERDICT_JOB_ID}, which ${CI_PATH} no longer reports: its ${VERDICT_JOB_ID} job calls ci-verdict.yml and reports ${VERDICT_CONTEXT}. Require ${VERDICT_CONTEXT} in place of ${VERDICT_JOB_ID} before merging, or no pull request merges.`,
+        `Ruleset: the gated branch requires ${VERDICT_JOB_ID}, which ${CI_PATH} no longer reports: its ${VERDICT_JOB_ID} job calls ci-verdict.yml and reports ${VERDICT_CONTEXT}. Require ${VERDICT_CONTEXT} in place of ${VERDICT_JOB_ID} before merging, or no pull request merges.`,
       ]
     : [];
 }
