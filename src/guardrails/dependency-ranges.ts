@@ -212,12 +212,10 @@ function isCapped(
   bounds: Bounds | undefined,
   local: Version | undefined,
 ): boolean {
-  if (!bounds) return false;
-  const { floor, ceiling } = bounds;
-  if (compareVersions(ceiling, nextMinor(floor)) !== 0) return false;
   return (
-    local === undefined ||
-    (compareVersions(local, floor) >= 0 && compareVersions(local, ceiling) < 0)
+    bounds !== undefined &&
+    compareVersions(bounds.ceiling, nextMinor(bounds.floor)) === 0 &&
+    (local === undefined || admits(bounds, local))
   );
 }
 

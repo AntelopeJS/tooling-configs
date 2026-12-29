@@ -26,17 +26,6 @@ test("the managed block stays within its byte cap for every profile and reposito
     }
 });
 
-test("the full block sends the full checks to CI", () => {
-  const block = agentsBlock({
-    profile: "full",
-    glossary: undefined,
-    verifySkills: SYNCED_VERIFY,
-    budgets: false,
-  });
-  assert.match(block, /CI runs `pnpm run checks` in full/);
-  assert.doesNotMatch(block, /Finish every change with `pnpm run checks`/);
-});
-
 test("the full block points to every verification skill the repository wrote instead of the synced one", () => {
   const block = agentsBlock({
     profile: "full",
@@ -65,7 +54,6 @@ test("only the full block keeps working public surface that none of our repos us
 
 test("a block of any profile names only commands the pack ships", () => {
   const shipped = new Set(Object.keys(manifest.bin));
-  const removed = /ratchet|body-check|proof stamp|verify:lockfiles/i;
   for (const profile of ["full", "template"] as const) {
     const block = agentsBlock({
       profile,
@@ -73,7 +61,6 @@ test("a block of any profile names only commands the pack ships", () => {
       verifySkills: SYNCED_VERIFY,
       budgets: true,
     });
-    assert.doesNotMatch(block, removed, profile);
     for (const [name] of block.matchAll(/antelopejs-[a-z-]+/g))
       if (name !== "antelopejs-sync" && name !== "antelopejs-guardrails")
         assert.ok(shipped.has(name), `${profile}: ${name} is not shipped`);

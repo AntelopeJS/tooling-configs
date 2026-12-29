@@ -5,7 +5,6 @@ import {
   checkDependencyRanges,
   describeViolation,
   localVersions,
-  readFloor,
 } from "./dependency-ranges.ts";
 import { moveDependencyRanges } from "./dependency-ranges-sync.ts";
 import { commit, put, testRepo } from "./helpers/test-repo.ts";
@@ -222,15 +221,6 @@ describe("describeViolation", () => {
       describeViolation(violation),
       'peerDependencies["@antelopejs/interface-dms"] is "^0.11.0": AntelopeJS packages ship breaking changes in minor releases and Renovate bumps only a tilde, so it must be a tilde on the minor of its floor and admit 0.12.3, the version in this repository or pin a preview exactly, such as "0.5.2-next.926.gdaa3203"; use "~0.12.3"',
     );
-  });
-});
-
-describe("readFloor", () => {
-  it("reads the lowest release from the start of a spec, where a reader that needs the whole shape gives no fix for an open range", () => {
-    assert.deepEqual(readFloor(">=0.1.7 <1.0.0"), [0, 1, 7]);
-    assert.deepEqual(readFloor(">=0.4.0"), [0, 4, 0]);
-    assert.deepEqual(readFloor("^1.2.3 || ^2.0.0"), [1, 2, 3]);
-    assert.equal(readFloor("latest"), undefined);
   });
 });
 

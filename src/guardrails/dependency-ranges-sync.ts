@@ -40,7 +40,6 @@ import {
   type ImplementingRelease,
   implementingRelease,
   packument,
-  publishedVersion,
 } from "./registry.ts";
 import { PROJECT_CONFIG } from "./module-peers.ts";
 import { runPnpm } from "./run-pnpm.ts";
@@ -109,17 +108,8 @@ export async function shippedPreviews(
       }),
     ),
   );
-  return pins.filter(({ name, release }) =>
-    (published.get(name) ?? []).some((version) => releases(version, release)),
-  );
-}
-
-/** Whether `version` is a stable release of the same minor as `release` and not before it. */
-function releases(version: string, release: string): boolean {
-  return (
-    valid(version) !== null &&
-    prerelease(version) === null &&
-    satisfies(version, `~${release}`)
+  return pins.filter(({ name, expected }) =>
+    (published.get(name) ?? []).some((version) => satisfies(version, expected)),
   );
 }
 
@@ -416,7 +406,10 @@ async function staleRanges(
   const names = [...new Set(ranges.map(({ name }) => name))];
   const [newest, { releases, complete }] = await Promise.all([
     Promise.all(
-      names.map(async (name) => [name, await publishedVersion(name)] as const),
+      names.map(
+        async (name) =>
+          [name, (await packument(name))?.tags.get("latest")] as const,
+      ),
     ).then((entries) => new Map(entries)),
     dmsReleases(local),
   ]);

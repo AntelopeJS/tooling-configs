@@ -1,13 +1,11 @@
-import { createServer } from "node:http";
 import type { TestContext } from "node:test";
 
-import { freePort } from "./free-port.ts";
+import { listen } from "./http-server.ts";
 
 const RELEASE_SUFFIX = "/latest";
 
 /** The fields of a release manifest the registry reads of an AntelopeJS module. */
 interface StubRelease {
-  name: string;
   version: string;
   antelopeJs: { implements: readonly string[] };
   dependencies: Readonly<Record<string, string>>;
@@ -48,7 +46,7 @@ export async function stubRegistry(
       ),
     };
   };
-  const server = createServer((request, response) => {
+  const { url } = await listen(t, (request, response) => {
     const path = decodeURIComponent(request.url?.slice(1) ?? "");
     if (failing.some((name) => path === `${name}${RELEASE_SUFFIX}`)) {
       response.writeHead(503).end();
@@ -63,13 +61,7 @@ export async function stubRegistry(
       .writeHead(200, { "content-type": "application/json" })
       .end(JSON.stringify(body));
   });
-  const port = await freePort();
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(port, "127.0.0.1", resolve);
-  });
-  t.after(() => server.close());
-  return `http://127.0.0.1:${port}/`;
+  return url;
 }
 
 /** Points this process's registry reads at `url` until the test ends. */

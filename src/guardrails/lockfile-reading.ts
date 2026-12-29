@@ -7,8 +7,8 @@ const NPM_LOCK = "package-lock.json";
 const MANIFEST = "package.json";
 const PNPM_WORKSPACE = "pnpm-workspace.yaml";
 
-/** Lockfiles other than pnpm's and npm's, which still mean a folder is locked. */
-const OTHER_LOCKS = [
+const NON_PNPM_LOCKS = [
+  NPM_LOCK,
   "npm-shrinkwrap.json",
   "yarn.lock",
   "bun.lock",
@@ -52,18 +52,8 @@ export function keys(map: Mapping): string[] {
   );
 }
 
-function lockfileIn(
-  path: string,
-): typeof PNPM_LOCK | typeof NPM_LOCK | "other" | undefined {
-  if (existsSync(join(path, PNPM_LOCK))) return PNPM_LOCK;
-  if (existsSync(join(path, NPM_LOCK))) return NPM_LOCK;
-  return OTHER_LOCKS.some((name) => existsSync(join(path, name)))
-    ? "other"
-    : undefined;
-}
-
 /** The folders above `folder`, nearest first, up to the repository root. */
-function ancestors(folder: string): string[] {
+export function ancestors(folder: string): string[] {
   const parent = posix.dirname(folder);
   return parent === folder ? [] : [parent, ...ancestors(parent)];
 }
@@ -102,22 +92,12 @@ export function inWorkspace(root: string, folder: string): boolean {
   );
 }
 
-/** The lockfile an install writes in a folder that holds none: `package-lock.json` when a folder above holds one, `pnpm-lock.yaml` otherwise. */
-function unlockedLockfile(
-  root: string,
-  folder: string,
-): typeof PNPM_LOCK | typeof NPM_LOCK {
-  return ancestors(folder).some((above) =>
-    existsSync(join(root, above, NPM_LOCK)),
-  )
-    ? NPM_LOCK
-    : PNPM_LOCK;
-}
-
 /** Whether pnpm installs `folder`: it holds a `pnpm-lock.yaml`, or no lockfile and no folder above it holds a `package-lock.json`. */
 export function installsWithPnpm(root: string, folder: string): boolean {
-  return (
-    (lockfileIn(join(root, folder)) ?? unlockedLockfile(root, folder)) ===
-    PNPM_LOCK
+  const dir = join(root, folder);
+  if (existsSync(join(dir, PNPM_LOCK))) return true;
+  if (NON_PNPM_LOCKS.some((name) => existsSync(join(dir, name)))) return false;
+  return !ancestors(folder).some((above) =>
+    existsSync(join(root, above, NPM_LOCK)),
   );
 }

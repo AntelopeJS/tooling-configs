@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { CHECK_STEPS, REGISTRY_STEPS } from "./checks.ts";
-import { freePort } from "./helpers/free-port.ts";
+import { listen } from "./helpers/http-server.ts";
 import { stubRegistry, useRegistry } from "./helpers/registry.ts";
 import { writeTool } from "./helpers/shell.ts";
-import { publishedVersion } from "./registry.ts";
+import { packument } from "./registry.ts";
 import {
   bin,
   binAsync,
@@ -114,7 +113,7 @@ const UNPUBLISHED = "@antelopejs/registry-tier-stub";
 
 test("a packument read retries a 503, where a read that gives up on the first 5xx reports the package as unreadable", async (t) => {
   let requests = 0;
-  const server = createServer((_request, response) => {
+  const { url } = await listen(t, (_request, response) => {
     requests++;
     if (requests === 1) response.writeHead(503).end();
     else
@@ -122,13 +121,8 @@ test("a packument read retries a 503, where a read that gives up on the first 5x
         JSON.stringify({ "dist-tags": { latest: "1.2.3" }, versions: {} }),
       );
   });
-  const port = await freePort();
-  await new Promise<void>((resolve) =>
-    server.listen(port, "127.0.0.1", resolve),
-  );
-  t.after(() => server.close());
-  useRegistry(t, `http://127.0.0.1:${port}/`);
-  assert.equal(await publishedVersion(UNPUBLISHED), "1.2.3");
+  useRegistry(t, url);
+  assert.equal((await packument(UNPUBLISHED))?.tags.get("latest"), "1.2.3");
   assert.equal(requests, 2);
 });
 

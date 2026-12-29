@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
-import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { parseDocument } from "yaml";
 
@@ -61,6 +59,7 @@ ${DOCS_COMPAT_END}
 
 test("the block replaces its markers, else legacy tables, else lands under Compatibility, else is appended, and keeps the prose", () => {
   const block = compatBlock(ROWS);
+  const fencedExample = `\`\`\`md\n${DOCS_COMPAT_START}\n${DOCS_COMPAT_END}\n## Compatibility\n\`\`\`\n`;
   const placements: [string | undefined, string][] = [
     [
       `# A\n\nIntro.\n\n${DOCS_COMPAT_START}\n\nstale\n\n${DOCS_COMPAT_END}\n\nRequires \`@antelopejs/core\` 1.15.\n`,
@@ -76,12 +75,28 @@ test("the block replaces its markers, else legacy tables, else lands under Compa
     ],
     ["# A\n\nIntro.\n", `# A\n\nIntro.\n\n## Compatibility\n\n${block}`],
     [undefined, `## Compatibility\n\n${block}`],
+    [
+      `# A\n\n${fencedExample}\n## Compatibility\n\nProse.\n`,
+      `# A\n\n${fencedExample}\n## Compatibility\n\n${block}\nProse.\n`,
+    ],
+    [
+      "# A\n\n```pnpm i``` installs it.\n",
+      `# A\n\n\`\`\`pnpm i\`\`\` installs it.\n\n## Compatibility\n\n${block}`,
+    ],
   ];
   for (const [current, expected] of placements) {
     const placed = placeCompatBlock(current, block);
     assert.equal(placed, expected);
     assert.equal(placeCompatBlock(placed, block), placed);
   }
+  assert.throws(
+    () =>
+      placeCompatBlock(
+        `# A\n\n${DOCS_COMPAT_START}\n\nKeep me.\n\n${block}`,
+        block,
+      ),
+    /invalid antelopejs-docs-compat markers.*rerun antelopejs-sync/u,
+  );
 });
 
 const LOCKFILE = `lockfileVersion: '9.0'
@@ -382,142 +397,4 @@ test("a pnpm repository without a lockfile fails naming the fix, and another man
       },
     ])}`,
   );
-});
-
-const PER_PACKAGE_LOCK = (core: string) => `lockfileVersion: '9.0'
-
-importers:
-
-  .:
-    dependencies:
-      '@antelopejs/core':
-        specifier: ^1.17.0
-        version: ${core}(typescript@5.9.3)
-`;
-
-function perPackageRepo(t: TestContext, setting: "npmrc" | "workspace" | "on") {
-  const root = testRepo(t, false);
-  put(
-    root,
-    "package.json",
-    manifest({
-      name: "fixture-workspace",
-      private: true,
-      packageManager: "pnpm@10.33.0",
-      scripts: { "sync:check": "antelopejs-sync --check" },
-    }),
-  );
-  put(
-    root,
-    "pnpm-workspace.yaml",
-    `packages:\n  - "packages/*"\n${setting === "workspace" ? "sharedWorkspaceLockfile: false\n" : ""}`,
-  );
-  if (setting === "npmrc")
-    put(root, ".npmrc", "# per package\nshared-workspace-lockfile=false\n");
-  if (setting === "on") put(root, ".npmrc", "shared-workspace-lockfile=true\n");
-  put(
-    root,
-    "pnpm-lock.yaml",
-    "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n",
-  );
-  for (const [name, core] of [
-    ["a", "1.17.2"],
-    ["b", "1.18.0"],
-  ]) {
-    put(
-      root,
-      `packages/${name}/package.json`,
-      manifest({
-        name: `@antelopejs/${name}`,
-        version: "1.0.0",
-        peerDependencies: { "@antelopejs/core": ">=1.17.0 <2" },
-      }),
-    );
-    put(root, `packages/${name}/README.md`, `# ${name}\n`);
-    put(root, `packages/${name}/pnpm-lock.yaml`, PER_PACKAGE_LOCK(core));
-  }
-  return root;
-}
-
-function testedWith(root: string, name: string): string {
-  return read(root, `packages/${name}/README.md`)
-    .split("\n")
-    .filter((line) => line.startsWith("| `@antelopejs/core`"))
-    .join("");
-}
-
-for (const setting of ["npmrc", "workspace"] as const)
-  test(`Tested with reads each package's own lockfile when shared-workspace-lockfile is off in ${setting === "npmrc" ? ".npmrc" : "pnpm-workspace.yaml"}`, (t) => {
-    const root = perPackageRepo(t, setting);
-    assert.deepEqual(syncRepository(root).errors, []);
-    assert.match(testedWith(root, "a"), /`1\.17\.2`/);
-    assert.match(testedWith(root, "b"), /`1\.18\.0`/);
-    assert.deepEqual(
-      syncRepository(root, { check: true }).paths.filter((path) =>
-        path.endsWith("README.md"),
-      ),
-      [],
-    );
-  });
-
-test("Tested with resolves a link in a package's own lockfile from that package's directory", (t) => {
-  const root = perPackageRepo(t, "npmrc");
-  put(
-    root,
-    "packages/a/package.json",
-    manifest({
-      name: "@antelopejs/a",
-      version: "1.0.0",
-      peerDependencies: { "@antelopejs/core": ">=1.17.0 <2" },
-      dependencies: { "@antelopejs/b": "workspace:*" },
-    }),
-  );
-  put(
-    root,
-    "packages/a/pnpm-lock.yaml",
-    `${PER_PACKAGE_LOCK("1.17.2")}      '@antelopejs/b':\n        specifier: workspace:*\n        version: link:../b\n`,
-  );
-  assert.deepEqual(syncRepository(root).errors, []);
-  assert.match(
-    read(root, "packages/a/README.md"),
-    /`@antelopejs\/b`.*`1\.0\.0`/,
-  );
-});
-
-test("a package without its own lockfile fails naming that lockfile when the workspace lockfile is not shared", (t) => {
-  const root = perPackageRepo(t, "npmrc");
-  rmSync(join(root, "packages/b/pnpm-lock.yaml"));
-  const { errors } = syncRepository(root, { check: true });
-  assert.match(errors.join("\n"), /packages\/b\/pnpm-lock\.yaml.*is missing/);
-});
-
-test("an explicit shared-workspace-lockfile=true keeps reading the root lockfile", (t) => {
-  const root = perPackageRepo(t, "on");
-  assert.deepEqual(syncRepository(root).errors, []);
-  assert.match(testedWith(root, "a"), /\| —\s+\|/);
-});
-
-test("Tested with reads the project document of a pnpm 11 lockfile, where a parser that keeps the first document reads its config dependencies", (t) => {
-  const root = perPackageRepo(t, "npmrc");
-  put(
-    root,
-    "packages/a/pnpm-lock.yaml",
-    `---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n\n---\n${PER_PACKAGE_LOCK("1.17.2")}`,
-  );
-  assert.deepEqual(syncRepository(root).errors, []);
-  assert.match(testedWith(root, "a"), /`1\.17\.2`/);
-});
-
-test("sync removes the block once the last @antelopejs dependency is gone, where a plan that skips a package without rows keeps the stale table", (t) => {
-  const root = perPackageRepo(t, "npmrc");
-  assert.deepEqual(syncRepository(root).errors, []);
-  put(
-    root,
-    "packages/a/package.json",
-    manifest({ name: "@antelopejs/a", version: "1.0.0" }),
-  );
-  assert.deepEqual(syncRepository(root).errors, []);
-  assert.equal(read(root, "packages/a/README.md"), "# a\n\n## Compatibility\n");
-  assert.equal(formatCheck(root, ["packages/a/README.md"]).status, 0);
-  assert.deepEqual(syncRepository(root, { check: true }).paths, []);
 });

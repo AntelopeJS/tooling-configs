@@ -1,41 +1,9 @@
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { stringify } from "yaml";
 
-import { bin, put, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, SKIP_SCRIPTS, testRepo } from "./helpers/test-repo.ts";
 import { checkSingletonPackages } from "./singleton-packages.ts";
-
-const PASSING_STEPS = [
-  "typecheck",
-  "lint",
-  "format:check",
-  "knip",
-  "test",
-  "size",
-  "suppressions",
-  "sync:check",
-];
-
-/** A repository whose every script step passes, so only the lockfiles decide the run. */
-function passingRepo(t: TestContext): string {
-  const root = testRepo(t);
-  put(
-    root,
-    "package.json",
-    JSON.stringify({
-      packageManager: "pnpm@10.33.0",
-      scripts: Object.fromEntries(
-        PASSING_STEPS.map((name) => [name, 'node -e "process.exit(0)"']),
-      ),
-    }),
-  );
-  put(
-    root,
-    "pnpm-workspace.yaml",
-    'minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - "@antelopejs/*"\n',
-  );
-  return root;
-}
 
 /** The lockfile of a consumer whose direct `@antelopejs/interface-core` row stays below the one `@antelopejs/core` resolves. */
 const TWO_CORES = stringify({
@@ -82,17 +50,17 @@ const TWO_CORES = stringify({
 });
 
 test("a lockfile holding two copies of an interface package fails checks and names who pulls each, caught by a run that never reads resolved rows", (t) => {
-  const root = passingRepo(t);
+  const root = testRepo(t);
   put(root, "pnpm-lock.yaml", TWO_CORES);
   const result = bin(root, "checks", [], {
-    ANTELOPEJS_CHECKS_SKIP: "lockfile:frozen",
+    ANTELOPEJS_CHECKS_SKIP: `${SKIP_SCRIPTS.ANTELOPEJS_CHECKS_SKIP},lockfile:frozen`,
   });
   assert.equal(result.status, 1, result.stdout);
   assert.match(
     result.stdout,
     /\[lockfile:singletons\]\npnpm-lock\.yaml resolves "@antelopejs\/interface-core" at 2 versions, and an interface package must load once:\n {2}0\.1\.1, pulled by importer "\.", @antelopejs\/interface-api@0\.1\.0\n {2}0\.2\.6, pulled by @antelopejs\/core@1\.17\.2\n/,
   );
-  assert.match(result.stdout, /Checks: 12 passed, 1 failed, 1 skipped\./);
+  assert.match(result.stdout, /Checks: 2 passed, 1 failed, 9 skipped\./);
 });
 
 test("one interface copy under two peer contexts and two copies of a package that is not an interface pass, caught by counting snapshot keys or flagging any duplicate", (t) => {

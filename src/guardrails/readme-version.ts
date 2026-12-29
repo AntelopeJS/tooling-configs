@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 
 import { prerelease, validRange } from "semver";
 
@@ -42,10 +42,6 @@ function stringField(body: string, key: string): RegExpExecArray | null {
   ).exec(body);
 }
 
-function relative(directory: string, file: string): string {
-  return directory ? `${directory}/${file}` : file;
-}
-
 /** The repository root and its workspace package directories, relative to `root`, the root as `""`. */
 function packageDirectories(root: string): string[] {
   return ["", ...workspaceDirectories(root)];
@@ -54,7 +50,7 @@ function packageDirectories(root: string): string[] {
 function ownPackages(root: string): Map<string, OwnPackage> {
   const packages = new Map<string, OwnPackage>();
   for (const directory of packageDirectories(root)) {
-    const manifest = relative(directory, "package.json");
+    const manifest = posix.join(directory, "package.json");
     const { name, version } = parseManifest(
       readFileSync(join(root, manifest), "utf8"),
     );
@@ -82,7 +78,7 @@ function examplesIn(
 /** The config examples in the `README.md` of the root and of each workspace package that give an `@antelopejs/*` package a `version`. */
 export function readmeExamples(root: string): ReadmeExample[] {
   const readmes = packageDirectories(root)
-    .map((directory) => relative(directory, "README.md"))
+    .map((directory) => posix.join(directory, "README.md"))
     .filter((readme) => existsSync(join(root, readme)));
   if (!readmes.length) return [];
   const packages = ownPackages(root);

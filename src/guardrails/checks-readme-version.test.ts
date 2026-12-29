@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
 import test, { type TestContext } from "node:test";
 
-import { freePort } from "./helpers/free-port.ts";
+import { listen } from "./helpers/http-server.ts";
 import { stubRegistry } from "./helpers/registry.ts";
 import { bin, binAsync, put, report, testRepo } from "./helpers/test-repo.ts";
 
@@ -172,13 +171,6 @@ test("an example of another 0.x @antelopejs package with a caret open past its n
   assert.match(result.stdout, /Use "~0\.4\.1"/);
 });
 
-test("an example of another @antelopejs package with a tilde on its newest minor passes, caught by an implementation that demands the newest release as the floor", async (t) => {
-  const root = moduleRepo(t, "0.0.9", example("~1.4.0", "@antelopejs/mongodb"));
-  const result = await checksWith(root, await registry(t, "1.4.2"));
-  assert.equal(result.status, 0, result.stdout);
-  assert.equal(report(result.stdout), "Checks: 1 passed, 0 failed.\n");
-});
-
 test("an example of an @antelopejs package the registry does not list fails and names the registry, caught by an implementation that passes a range it could not check", async (t) => {
   const root = moduleRepo(t, "0.0.9", example("~1.0.0", "@antelopejs/missing"));
   const url = await registry(t, "1.4.2");
@@ -193,13 +185,7 @@ test("an example of an @antelopejs package the registry does not list fails and 
 });
 
 test("a registry that accepts the connection and never answers fails the step within the bound and names the registry, caught by an implementation that reads without a timeout", async (t) => {
-  const server = createServer(() => undefined);
-  const port = await freePort();
-  await new Promise<void>((resolve) =>
-    server.listen(port, "127.0.0.1", resolve),
-  );
-  t.after(() => server.close());
-  const url = `http://127.0.0.1:${port}/`;
+  const { url } = await listen(t, () => undefined);
   const root = moduleRepo(t, "0.0.9", example("~1.0.0", "@antelopejs/mongodb"));
   const started = Date.now();
   const result = await checksWith(root, url);

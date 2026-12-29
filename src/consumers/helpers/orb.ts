@@ -7,12 +7,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { TestContext } from "node:test";
 
-import { freePort } from "../../guardrails/helpers/free-port.ts";
+import { listen } from "../../guardrails/helpers/http-server.ts";
 
 /** What the fake GitHub saw: the password of each request's basic auth, and the most requests it held at once. */
 interface Seen {
@@ -27,7 +26,7 @@ export async function fakeGitHub(
 ): Promise<{ port: number; seen: Seen }> {
   const seen: Seen = { passwords: [], maxActive: 0 };
   let active = 0;
-  const server = createServer((request, response) => {
+  const { port } = await listen(t, (request, response) => {
     active += 1;
     seen.maxActive = Math.max(seen.maxActive, active);
     const header = request.headers.authorization;
@@ -44,12 +43,6 @@ export async function fakeGitHub(
       else response.writeHead(404);
       response.end();
     }, holdMs);
-  });
-  const port = await freePort();
-  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
-  t.after(() => {
-    server.closeAllConnections();
-    server.close();
   });
   return { port, seen };
 }

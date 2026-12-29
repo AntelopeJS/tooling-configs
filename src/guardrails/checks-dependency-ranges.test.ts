@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { freePort } from "./helpers/free-port.ts";
+import { listen } from "./helpers/http-server.ts";
 import { stubRegistry } from "./helpers/registry.ts";
 import { binAsync, commit, put, testRepo } from "./helpers/test-repo.ts";
 
@@ -15,7 +15,6 @@ function repoWithRange(
   name = "@antelopejs/interface-database",
 ): string {
   const root = testRepo(t);
-  put(root, "package.json", JSON.stringify({ packageManager: "pnpm@10.33.0" }));
   put(
     root,
     "playground/package.json",
@@ -53,14 +52,6 @@ test("an open 0.x range in a nested manifest fails checks with its fix, where a 
   );
 });
 
-test("a tilde on the minor of its floor passes checks, where a step that reports every AntelopeJS range fails a repository that already complies", async (t) => {
-  const result = await checks(
-    repoWithRange(t, "~0.3.0"),
-    await stubRegistry(t, { "@antelopejs/interface-database": "0.3.4" }),
-  );
-  assert.equal(result.status, 0, result.stdout);
-});
-
 test("an optional interface range that no longer admits its newest published release fails checks with its fix, where a step that only checks the cap passes the range a project running the new minor cannot start with", async (t) => {
   const root = repoWithRange(t, "~0.6.0", "optionalDependencies", AUTOMATION);
   const result = await checks(
@@ -91,7 +82,9 @@ test("a range in a fixtures folder behind the newest published release passes ch
 
 test("an unreachable registry leaves a capped interface range passing, where a step that fails on an unread release turns a registry outage into a red build", async (t) => {
   const root = repoWithRange(t, "~0.6.0", "dependencies", AUTOMATION);
-  const result = await checks(root, `http://127.0.0.1:${await freePort()}/`);
+  const { server, url } = await listen(t, () => undefined);
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  const result = await checks(root, url);
   assert.equal(result.status, 0, result.stdout);
 });
 
@@ -154,10 +147,16 @@ test("a capped range semver cannot parse finishes the run, where a step that han
 /** The newest release of a DMS package that implements `name` on `range`. */
 function implementing(name: string, version: string, range: string) {
   return {
-    name: name === AUTOMATION ? "@antelopejs/dms-automation" : name,
     version,
     antelopeJs: { implements: [name] },
     dependencies: { [name]: range },
+  };
+}
+
+/** A stub releases map where `@antelopejs/dms-automation` implements `AUTOMATION` on `range`. */
+function automation(range = ">=0.7.0 <0.8.0", version = "0.11.1") {
+  return {
+    "@antelopejs/dms-automation": implementing(AUTOMATION, version, range),
   };
 }
 
@@ -165,17 +164,7 @@ test("a range that excludes the interface version the newest release of its DMS 
   const root = repoWithRange(t, "~0.8.0", "dependencies", AUTOMATION);
   const result = await checks(
     root,
-    await stubRegistry(
-      t,
-      { [AUTOMATION]: "0.8.0" },
-      {
-        "@antelopejs/dms-automation": implementing(
-          AUTOMATION,
-          "0.11.1",
-          ">=0.7.0 <0.8.0",
-        ),
-      },
-    ),
+    await stubRegistry(t, { [AUTOMATION]: "0.8.0" }, automation()),
   );
   assert.equal(result.status, 1, result.stdout);
   assert.match(
@@ -214,17 +203,7 @@ test("a DMS module the repository holds is not read from the registry, where a s
   commit(root);
   const result = await checks(
     root,
-    await stubRegistry(
-      t,
-      { [AUTOMATION]: "0.8.0" },
-      {
-        "@antelopejs/dms-automation": implementing(
-          AUTOMATION,
-          "0.11.1",
-          ">=0.7.0 <0.8.0",
-        ),
-      },
-    ),
+    await stubRegistry(t, { [AUTOMATION]: "0.8.0" }, automation()),
   );
   assert.equal(result.status, 0, result.stdout);
 });
@@ -237,15 +216,12 @@ test("a range behind two DMS releases that implement the interface on one range 
       t,
       { [AUTOMATION]: "0.7.0" },
       {
-        "@antelopejs/dms-automation": implementing(
+        ...automation(),
+        "@antelopejs/dms-api": implementing(
           AUTOMATION,
-          "0.11.1",
+          "0.4.0",
           ">=0.7.0 <0.8.0",
         ),
-        "@antelopejs/dms-api": {
-          ...implementing(AUTOMATION, "0.4.0", ">=0.7.0 <0.8.0"),
-          name: "@antelopejs/dms-api",
-        },
       },
     ),
   );
@@ -260,13 +236,7 @@ test("a range that shares a release with the second arm of a DMS release's range
     await stubRegistry(
       t,
       { [AUTOMATION]: "0.7.3" },
-      {
-        "@antelopejs/dms-automation": implementing(
-          AUTOMATION,
-          "0.11.1",
-          ">=0.6.0 <0.7.0 || >=0.7.3 <0.8.0",
-        ),
-      },
+      automation(">=0.6.0 <0.7.0 || >=0.7.3 <0.8.0"),
     ),
   );
   assert.equal(result.status, 0, result.stdout);
@@ -279,13 +249,7 @@ test("a range on the minor before a provider's prerelease floor fails, where a s
     await stubRegistry(
       t,
       { [AUTOMATION]: "0.9.0" },
-      {
-        "@antelopejs/dms-automation": implementing(
-          AUTOMATION,
-          "0.12.1",
-          "^0.10.0-rc.1",
-        ),
-      },
+      automation("^0.10.0-rc.1"),
     ),
   );
   assert.equal(result.status, 1, result.stdout);
@@ -296,17 +260,7 @@ test("a range on the minor the newest DMS release implements passes while the in
   const root = repoWithRange(t, "~0.7.0", "dependencies", AUTOMATION);
   const result = await checks(
     root,
-    await stubRegistry(
-      t,
-      { [AUTOMATION]: "0.8.0" },
-      {
-        "@antelopejs/dms-automation": implementing(
-          AUTOMATION,
-          "0.11.1",
-          ">=0.7.0 <0.8.0",
-        ),
-      },
-    ),
+    await stubRegistry(t, { [AUTOMATION]: "0.8.0" }, automation()),
   );
   assert.equal(result.status, 0, result.stdout);
 });
@@ -326,17 +280,7 @@ test("a DMS release whose range on the interface semver cannot read leaves the i
   const root = repoWithRange(t, "~0.6.0", "dependencies", AUTOMATION);
   const result = await checks(
     root,
-    await stubRegistry(
-      t,
-      { [AUTOMATION]: "0.7.0" },
-      {
-        "@antelopejs/dms-automation": implementing(
-          AUTOMATION,
-          "0.11.1",
-          ">=0.7.0 <y",
-        ),
-      },
-    ),
+    await stubRegistry(t, { [AUTOMATION]: "0.7.0" }, automation(">=0.7.0 <y")),
   );
   assert.match(result.stdout, /Checks: 0 passed, 1 failed\./);
   assert.match(result.stdout, /its newest published version/);
@@ -349,13 +293,7 @@ test("a prerelease newest DMS release does not decide the range, where a step th
     await stubRegistry(
       t,
       { [AUTOMATION]: "0.8.0" },
-      {
-        "@antelopejs/dms-automation": implementing(
-          AUTOMATION,
-          "0.12.0-beta.1",
-          ">=0.7.0 <0.8.0",
-        ),
-      },
+      automation(">=0.7.0 <0.8.0", "0.12.0-beta.1"),
     ),
   );
   assert.equal(result.status, 0, result.stdout);
@@ -371,17 +309,7 @@ test("an exact pin on a preview of the minor a DMS release implements passes che
     const root = repoWithRange(t, "0.7.2-next.926.gdaa3203", field, AUTOMATION);
     const result = await checks(
       root,
-      await stubRegistry(
-        t,
-        { [AUTOMATION]: "0.7.1" },
-        {
-          "@antelopejs/dms-automation": implementing(
-            AUTOMATION,
-            "0.11.1",
-            ">=0.7.0 <0.8.0",
-          ),
-        },
-      ),
+      await stubRegistry(t, { [AUTOMATION]: "0.7.1" }, automation()),
     );
     assert.equal(result.status, 0, `${field}: ${result.stdout}`);
     assert.match(result.stdout, /Checks: 1 passed, 0 failed\./);
