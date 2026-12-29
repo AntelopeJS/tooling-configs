@@ -50,7 +50,7 @@ function withRangeMoves(
 }
 
 /**
- * `advisories` checked against the rulesets of the default branch, read only when a `Gate:` advisory names a check or
+ * `advisories` checked against the rulesets of the branch CI gates, read only when a `Gate:` advisory names a check or
  * ci.yml calls ci-verdict.yml: a Gate advisory whose check is required goes, and a required bare `verdict` that the
  * call never reports gets one. Unchanged when the rulesets cannot be read.
  */
