@@ -38,6 +38,10 @@ No tool checks these:
 - A no-upward import rule rejects same-tier peers; probe it with an import.
 - A finding only an evasion or a patched internal can trigger goes under Attention and never blocks.`;
 
+const PUBLIC_SURFACE = `### Public surface
+
+Never remove a public option, export, prop, route or feature that works because none of our repos uses it. Only a true duplicate or something with no effect may go, at a breaking version with an upgrade note.`;
+
 const SUPPRESSIONS = `### Suppressions
 
 \`guardrails.suppressions.json\` caps lint directives, \`@ts-expect-error\`, \`SAFETY:\` comments and rules a lint config turns off. Over a cap, fix the code or remove another suppression of that kind; only the operator raises a number. After removing suppressions, run \`pnpm run suppressions:update\` and commit the file.`;
@@ -68,6 +72,7 @@ function fullBody(context: AgentsBlockContext): string[] {
     COMMENTS,
     TESTS,
     REVIEW,
+    PUBLIC_SURFACE,
     SUPPRESSIONS,
     ...(context.budgets ? [BUDGETS] : []),
   );
