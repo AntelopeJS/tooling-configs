@@ -31,6 +31,19 @@ import {
 
 export const DIRECTORY_LINK = process.platform === "win32" ? "junction" : "dir";
 
+/** Removes each failed package's output folder from both sides so a package that failed on one side does not show as added or removed. */
+export function dropFailedOutputs(
+  output: string,
+  failed: Iterable<string>,
+): void {
+  for (const folder of failed)
+    for (const side of ["base", "head"])
+      rmSync(join(dirname(output), side, folder), {
+        recursive: true,
+        force: true,
+      });
+}
+
 /** The parsed manifest of each tracked package of `checkout`, keyed by its directory; an unreadable manifest is left out. */
 export function workspaceManifests(checkout: string): Map<string, Manifest> {
   const manifests = new Map<string, Manifest>();

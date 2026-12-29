@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import ts from "../typescript6.ts";
 
-import type { ExportTarget } from "./package.ts";
+import { isExportPath, type ExportTarget } from "./typescript.ts";
 
 /** The compiler options of the consumer: the strictest a consumer commonly sets, with every declaration file it loads checked. */
 export const CONSUMER_OPTIONS = {
@@ -31,19 +31,15 @@ const DECLARATION_EXTENSIONS = new Set<string>([
   ts.Extension.Dcts,
 ]);
 
-const DECLARATION_FILE = /\.d\.[cm]?ts$/;
+export const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 
 /** An `exports` value that names declarations: a `types` condition or a `.d.ts`, `.d.mts` or `.d.cts` target. */
-const NAMES_DECLARATIONS = /"types"\s*:|\.d\.[cm]?ts"/;
-
-function isPath(target: ExportTarget): target is string {
-  return typeof target === "string";
-}
+export const NAMES_DECLARATIONS = /"types"\s*:|\.d\.[cm]?ts"/;
 
 /** Every path a subpath's value lists, under any condition. */
 function targetPaths(target: ExportTarget): string[] {
   if (target === null) return [];
-  if (isPath(target)) return [target];
+  if (isExportPath(target)) return [target];
   return (Array.isArray(target) ? target : Object.values(target)).flatMap(
     targetPaths,
   );
@@ -51,7 +47,7 @@ function targetPaths(target: ExportTarget): string[] {
 
 /** `exports` as a map of subpaths: a path, a list or a map of conditions stands for the `.` subpath. */
 function subpaths(exports: ExportTarget): [string, ExportTarget][] {
-  if (exports === null || isPath(exports) || Array.isArray(exports))
+  if (exports === null || isExportPath(exports) || Array.isArray(exports))
     return [[".", exports]];
   const entries = Object.entries(exports);
   return entries.every(([key]) => key.startsWith("."))
@@ -77,17 +73,9 @@ export function hiddenSubpath(
   if (keys.has(wanted) && !wanted.includes("*"))
     return keys.get(wanted) === null;
   let selected: string | undefined;
-  for (const key of keys.keys()) {
-    const [base = "", trailer, ...more] = key.split("*");
-    if (trailer === undefined || more.length > 0) continue;
-    if (
-      wanted !== base &&
-      wanted.startsWith(base) &&
-      wanted.endsWith(trailer) &&
-      wanted.length >= key.length
-    )
+  for (const key of keys.keys())
+    if (key.split("*").length === 2 && patternMatcher(key).test(wanted))
       selected = selected === undefined ? key : preferred(selected, key);
-  }
   return selected !== undefined && keys.get(selected) === null;
 }
 

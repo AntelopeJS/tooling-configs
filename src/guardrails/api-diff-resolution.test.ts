@@ -3,15 +3,10 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import type { Manifest } from "./package.ts";
 import { apiRepo, bin, commit, put } from "./helpers/test-repo.ts";
 
-interface Declared {
-  private?: boolean;
-  devDependencies?: Record<"typescript", string>;
-  workspaces?: string[];
-}
-
-function prebuiltPackage(root: string, manifest: Declared = {}): void {
+function prebuiltPackage(root: string, manifest: Manifest = {}): void {
   rmSync(join(root, "node_modules"));
   put(
     root,

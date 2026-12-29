@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 
-import { fillStars } from "./added-entries.ts";
+import { fillStars, targetPattern } from "./added-entries.ts";
 import { hiddenSubpath } from "./published-entries.ts";
 import {
   isExportPath,
@@ -122,13 +122,7 @@ export function builtEntries(
         directory,
         target.slice(0, target.lastIndexOf("/", target.indexOf("*")) + 1),
       );
-      const pattern = new RegExp(
-        `^${resolve(directory, target)
-          .split("*")
-          .map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
-          .join("(.*)")}$`,
-        "u",
-      );
+      const pattern = targetPattern(resolve(directory, target));
       if (!existsSync(scanned))
         throw new Error(`${directory}: missing build output for ${target}.`);
       const found = filesUnder(scanned).filter((file) => pattern.test(file));

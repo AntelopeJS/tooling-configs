@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +8,7 @@ import { formatBudget } from "./suppression-budget.ts";
 import {
   bin,
   commit,
+  git,
   linkOxlint,
   put,
   read,
@@ -24,10 +24,6 @@ function budget(maxParams: number | undefined): string {
     tsIgnore: 0,
     safety: 0,
   });
-}
-
-function git(root: string, args: string[]): void {
-  execFileSync("git", args, { cwd: root, stdio: "pipe" });
 }
 
 test("a ceiling raised by hand fails against the base even within the budget, a removed key that still suppresses fails, and one that suppresses nothing passes", (t) => {

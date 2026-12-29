@@ -1,8 +1,6 @@
 import { globSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, posix } from "node:path";
-import type ts from "typescript";
-
-type Compiler = typeof ts;
+import ts from "../typescript6.ts";
 
 /** The file in which a DMS frontend module declares the directories the generated Vite config auto-imports. */
 export const BUILD_FILE = "dms.frontend.build.ts";
@@ -14,41 +12,36 @@ const PRIVATE_DIRECTORY = /(?:^|\/)app\/build(?:\/|$)/u;
 const SCANNED_FILE = /\.(?:mts|cts|ts|tsx|mjs|cjs|js|jsx)$/u;
 
 /** The directories a build declaration passes to `registerAutoImports`, read without running it; only string literals can be read. */
-function declaredDirectories(
-  compiler: Compiler,
-  file: string,
-  label: string,
-): string[] {
-  const source = compiler.createSourceFile(
+function declaredDirectories(file: string, label: string): string[] {
+  const source = ts.createSourceFile(
     file,
     readFileSync(file, "utf8"),
-    compiler.ScriptTarget.Latest,
+    ts.ScriptTarget.Latest,
     true,
   );
   const directories: string[] = [];
   const visit = (node: ts.Node): void => {
     if (
-      compiler.isCallExpression(node) &&
-      compiler.isPropertyAccessExpression(node.expression) &&
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
       node.expression.name.text === "registerAutoImports"
     ) {
       const [entries] = node.arguments;
       const elements =
-        entries !== undefined && compiler.isArrayLiteralExpression(entries)
+        entries !== undefined && ts.isArrayLiteralExpression(entries)
           ? entries.elements
           : undefined;
       if (
         elements === undefined ||
-        !elements.every((element) => compiler.isStringLiteralLike(element))
+        !elements.every((element) => ts.isStringLiteralLike(element))
       )
         throw new Error(
           `${label}: registerAutoImports is not given an array of string literals, so neither api-diff nor the Knip preset can read which directories are auto-imported. Write the directories inline, as in registerAutoImports(["app/composables", ...]).`,
         );
       for (const element of elements)
-        if (compiler.isStringLiteralLike(element))
-          directories.push(element.text);
+        if (ts.isStringLiteralLike(element)) directories.push(element.text);
     }
-    compiler.forEachChild(node, visit);
+    ts.forEachChild(node, visit);
   };
   visit(source);
   return directories;
@@ -71,17 +64,9 @@ function isScanned(directory: string): boolean {
  * `app/build/`, sorted, each joined to `moduleRoot`. `label` names the build
  * file in the error thrown when its directories are not string literals.
  */
-export function autoImportedFiles(
-  compiler: Compiler,
-  moduleRoot: string,
-  label: string,
-): string[] {
+export function autoImportedFiles(moduleRoot: string, label: string): string[] {
   const files = new Set<string>();
-  const directories = declaredDirectories(
-    compiler,
-    join(moduleRoot, BUILD_FILE),
-    label,
-  );
+  const directories = declaredDirectories(join(moduleRoot, BUILD_FILE), label);
   for (const directory of directories.filter(isScanned))
     for (const file of globSync(`${directory}/**/*`, { cwd: moduleRoot })) {
       const path = file.split("\\").join("/");

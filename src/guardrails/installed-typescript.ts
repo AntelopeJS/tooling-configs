@@ -3,10 +3,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import ts from "../typescript6.ts";
 
-/** The `typescript` manifest fields read here: every TypeScript version exports `typescript/package.json`, including 7, whose `exports` map hides the rest. */
-interface TypeScriptManifest {
-  version?: string;
-}
+import { parseManifest } from "./package.ts";
 
 /** The major version of the `typescript` that `directory` resolves, the compiler its own `tsc` runs; undefined when none resolves. */
 export function installedTypeScriptMajor(
@@ -20,10 +17,7 @@ export function installedTypeScriptMajor(
   } catch {
     return undefined;
   }
-  /* SAFETY: a resolved `typescript/package.json` is the TypeScript package manifest, which carries its `version`. */
-  const { version } = JSON.parse(
-    readFileSync(manifest, "utf8"),
-  ) as TypeScriptManifest;
+  const { version } = parseManifest(readFileSync(manifest, "utf8"));
   const major = Number.parseInt(version ?? "", 10);
   return Number.isNaN(major) ? undefined : major;
 }

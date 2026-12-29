@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { symlinkSync } from "node:fs";
-import { join } from "node:path";
 import test from "node:test";
 
 import {
-  PACKAGE_ROOT,
   bin,
   commit,
+  linkNodeModules,
   put,
   testRepo,
 } from "./helpers/test-repo.ts";
@@ -34,11 +32,7 @@ const CURRENT_USER_SOURCE = `export function useCurrentUser() {
 /** A frontend module reduced from AntelopeJS/dms at #526 as merged: composables call vue, dms-frontend and sibling auto-imports without importing them, as the generated Vite config lets them. */
 function globalsRepo(t: Parameters<typeof testRepo>[0]): string {
   const root = testRepo(t);
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "node_modules"),
-    "dir",
-  );
+  linkNodeModules(root);
   put(
     root,
     `${FRONTEND}/package.json`,
@@ -101,18 +95,14 @@ function apiDiff(root: string) {
   return { ...result, text: result.stdout + result.stderr };
 }
 
-test("api-diff types an auto-import's signature with the vue, dms-frontend and sibling auto-imports it uses unimported", (t) => {
-  const root = globalsRepo(t);
-  const result = apiDiff(root);
-  assert.equal(result.status, 0, result.text);
-  assert.match(
-    result.text,
-    /^Auto-imports: 1 packages, 6 entries unchanged against base/mu,
-  );
-});
-
 test("api-diff fails when a composable narrows the type argument of an unimported vue ref (dms#526 useCooldown)", (t) => {
   const root = globalsRepo(t);
+  const unchanged = apiDiff(root);
+  assert.equal(unchanged.status, 0, unchanged.text);
+  assert.match(
+    unchanged.text,
+    /^Auto-imports: 1 packages, 6 entries unchanged against base/mu,
+  );
   put(
     root,
     COOLDOWN,

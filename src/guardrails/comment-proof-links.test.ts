@@ -7,18 +7,14 @@ import test from "node:test";
 import {
   bin,
   commit,
-  PACKAGE_ROOT,
+  linkNodeModules,
   put,
   testRepo,
 } from "./helpers/test-repo.ts";
 
 test("comment-proof keeps a tracked node_modules symlink whose target is linked later", (t) => {
   const root = testRepo(t);
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "node_modules"),
-    "dir",
-  );
+  linkNodeModules(root);
   put(root, "package.json", JSON.stringify({ private: true, type: "module" }));
   put(
     root,

@@ -21,6 +21,8 @@ import {
 import {
   CONSUMER_FILES,
   CONSUMER_OPTIONS,
+  DECLARATION_FILE,
+  NAMES_DECLARATIONS,
   entrySpecifiers,
 } from "./published-entries.ts";
 import {
@@ -71,16 +73,11 @@ function unchecked(failure: string): Checked {
 
 const MINUTES_PER_DAY = 1440;
 
-const DECLARATION_FILE = /\.d\.[cm]?ts$/;
-
-/** An `exports` map that names declarations: a `types` condition or a `.d.ts`, `.d.mts` or `.d.cts` target. */
-const TYPED_EXPORTS = /"types"\s*:|\.d\.[cm]?ts"/;
-
 function declaresTypes(manifest: Manifest): boolean {
   return (
     manifest.types !== undefined ||
     manifest.typings !== undefined ||
-    TYPED_EXPORTS.test(JSON.stringify(manifest.exports ?? null))
+    NAMES_DECLARATIONS.test(JSON.stringify(manifest.exports ?? null))
   );
 }
 

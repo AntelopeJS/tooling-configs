@@ -1,23 +1,19 @@
 import assert from "node:assert/strict";
-import { rmSync, symlinkSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
 import {
   bin,
   commit,
-  PACKAGE_ROOT,
+  linkNodeModules,
   put,
   testRepo,
 } from "./helpers/test-repo.ts";
 
 test("comment-proof strips comments, ignores type errors and test deletions, includes private packages, and detects changed or missing JS", (t) => {
   const root = testRepo(t);
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "node_modules"),
-    "dir",
-  );
+  linkNodeModules(root);
   put(root, "package.json", JSON.stringify({ private: true, type: "module" }));
   put(
     root,
@@ -128,11 +124,7 @@ test("comment-proof emits a package whose TypeScript has no compiler API with th
 
 test("comment-proof compiles workspace packages under a private root tsconfig that lists no files", (t) => {
   const root = testRepo(t);
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "node_modules"),
-    "dir",
-  );
+  linkNodeModules(root);
   put(root, "package.json", JSON.stringify({ private: true, type: "module" }));
   put(
     root,
@@ -183,11 +175,7 @@ test("comment-proof compiles workspace packages under a private root tsconfig th
 
 test("comment-proof fails on a root tsconfig that lists no files unless it parses to no inputs and a package extends it", (t) => {
   const root = testRepo(t);
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "node_modules"),
-    "dir",
-  );
+  linkNodeModules(root);
   put(root, "package.json", JSON.stringify({ private: true, type: "module" }));
   put(root, "tsconfig.json", JSON.stringify({ files: [] }));
   put(
@@ -239,11 +227,7 @@ test("comment-proof fails on a root tsconfig that lists no files unless it parse
 
 test("comment-proof skips and reports a package whose tsconfig extends a repository file the commit does not hold, still proves the rest, and fails on a missing base outside the repository", (t) => {
   const root = testRepo(t);
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "node_modules"),
-    "dir",
-  );
+  linkNodeModules(root);
   put(root, ".gitignore", "node_modules\n*.generated.json\n");
   put(root, "package.json", JSON.stringify({ private: true, type: "module" }));
   put(
@@ -300,11 +284,7 @@ test("comment-proof skips and reports a package whose tsconfig extends a reposit
 
 test("comment-proof fails and names the skipped packages when every package is skipped and the head side compares 0 entries; an implementation that prints '0 entries unchanged' and exits 0 fails it", (t) => {
   const root = testRepo(t);
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "node_modules"),
-    "dir",
-  );
+  linkNodeModules(root);
   put(root, ".gitignore", "node_modules\n*.generated.json\n");
   put(root, "package.json", JSON.stringify({ private: true }));
   put(

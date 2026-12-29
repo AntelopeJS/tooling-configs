@@ -169,7 +169,7 @@ interface Exporter {
  * these, Knip would see every auto-imported export as unused.
  */
 function autoImportUses(frontend: string): string[] {
-  const files = autoImportedFiles(ts, frontend, BUILD_FILE);
+  const files = autoImportedFiles(frontend, BUILD_FILE);
   const program = ts.createProgram(files, {
     allowJs: true,
     noEmit: true,

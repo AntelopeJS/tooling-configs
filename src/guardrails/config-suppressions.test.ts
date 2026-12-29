@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import { syncRepository } from "./sync.ts";
 import { countSuppressions, suppressionsIn } from "./suppressions.ts";
-import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
+import { bin, commit, git, put, read, testRepo } from "./helpers/test-repo.ts";
 
 const CLOUD_TEST_RULES = [
   'import { defineConfig } from "oxlint";',
@@ -95,15 +94,8 @@ const LEGACY_BUDGET = `${JSON.stringify(
   2,
 )}\n`;
 
-function git(root: string, args: string[]): void {
-  execFileSync("git", args, { cwd: root });
-}
-
 function head(root: string): string {
-  return execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: root,
-    encoding: "utf8",
-  }).trim();
+  return git(root, ["rev-parse", "HEAD"]);
 }
 
 function adoptedRepo(
