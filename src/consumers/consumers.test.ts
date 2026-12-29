@@ -9,15 +9,14 @@ import { commit, put, testRepo } from "../guardrails/helpers/test-repo.ts";
 import type { warningRules } from "../oxc/rollout.ts";
 import {
   checkConsumers,
-  discoverConsumers,
   enclosingNodeModules,
   ownRegistryVerdict,
   parseConcurrency,
-  parseConsumers,
   reportLines,
   rolloutLines,
   type Verdict,
 } from "./consumers.ts";
+import { discoverConsumers, parseConsumers } from "./discovery.ts";
 import { writeTool } from "../guardrails/helpers/shell.ts";
 import { fakeGitHub, orbMachine, useEnv } from "./helpers/orb.ts";
 
