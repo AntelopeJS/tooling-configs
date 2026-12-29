@@ -11,8 +11,7 @@ function relativeSlashed(from: string, to: string): string {
 
 const ENTRY_FIELDS = ["main", "module", "types", "typings", "bin", "exports"];
 
-function targets(value: JsonValue | undefined): string[] {
-  if (value === undefined) return [];
+function targets(value: JsonValue): string[] {
   if (isString(value)) return value.includes("*") ? [] : [value];
   if (Array.isArray(value)) return value.flatMap(targets);
   return isObject(value) ? Object.values(value).flatMap(targets) : [];

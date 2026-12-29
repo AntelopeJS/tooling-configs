@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { decode, encodeWebp, type Sharp } from "./browser.ts";
+import { decode, encodeWebp } from "./browser.ts";
 import { changedRatio, withinTolerance } from "./compare.ts";
 
 export interface Captured {
@@ -17,13 +17,12 @@ export interface Captured {
  * tolerance.
  */
 export async function settle(
-  sharp: Sharp,
   root: string,
   check: boolean,
   captured: Captured,
 ): Promise<string | undefined> {
   const target = join(root, captured.output);
-  const webp = await encodeWebp(sharp, captured.png);
+  const webp = await encodeWebp(captured.png);
   if (!existsSync(target)) {
     if (check)
       return `scene ${captured.scene}: ${captured.output} does not exist; run antelopejs-capture`;
@@ -32,8 +31,8 @@ export async function settle(
     return undefined;
   }
   const ratio = changedRatio(
-    await decode(sharp, readFileSync(target)),
-    await decode(sharp, webp),
+    await decode(readFileSync(target)),
+    await decode(webp),
   );
   if (withinTolerance(ratio)) return undefined;
   if (!check) {

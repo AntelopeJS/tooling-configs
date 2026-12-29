@@ -11,7 +11,6 @@ import { pathToFileURL } from "node:url";
 
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { chromium, type Browser } from "playwright-core";
-import sharp from "sharp";
 
 import { parseJson } from "../garden/json.ts";
 import { playwrightScenes } from "./browser.ts";
@@ -150,7 +149,7 @@ function captureAll(
     (scene, png) =>
       scene.output === undefined
         ? Promise.resolve(undefined)
-        : settle(sharp, session.root, session.check, {
+        : settle(session.root, session.check, {
             scene: scene.id,
             output: scene.output,
             png,

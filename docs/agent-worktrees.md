@@ -24,8 +24,6 @@ Run each command from inside your worktree. Each step is one shell command, and 
 
    `run` opens the lease of the worktree, starts its mongod if none runs, and runs the command after `--` with the lease variables. The ports, the Mongo URL and the log files come from the lease. Do not set `PORT`, `MONGO_URL` or a log path yourself. `run` prints nothing of its own, then hands its process over to the command, which keeps the pid of `run` and its exit code. A Ctrl-C, a kill of the process group or a `kill` of that pid reaches the command once. A second `run` in the same worktree gets the same ports, mongod and data.
 
-   `dms-dev.sh` gives each server its own port once it reads `DMS_BACK_PORT` and `DMS_FRONT_PORT`, a change that lands in the dms repository. Until then, each server falls back to its own default port.
-
    In a repository without `dms-dev.sh`, start each server with `--as`. It sets `PORT` to the port of that server. Each command runs in the foreground until its server stops.
 
    ```sh

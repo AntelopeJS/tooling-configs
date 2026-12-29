@@ -42,10 +42,13 @@ packages must already exist. The repository's own packages need no build (see
 below). The action does not install the consumer, build project references, or
 execute examples.
 
-## Keep versions in the generated compatibility block
+## Generated compatibility block
 
-`antelopejs-sync` writes each package's `@antelopejs/*` ranges into a block in
-its README:
+`antelopejs-sync` (full profile) writes the compatibility table of every package
+that is not private and declares an `@antelopejs/*` peer, runtime or optional
+dependency: the root package and each workspace package (pnpm-workspace.yaml
+`packages`, else package.json `workspaces`). The block lives in the package's
+`README.md`:
 
 ```md
 <!-- antelopejs-docs-compat:start -->
@@ -65,27 +68,6 @@ semver comparison below, and a row for anything else fails. A block with no
 `package.json` beside it, a missing end marker, or a block without `Package` and
 `Supported` columns fails too. Tested with is not checked: it records what the
 lockfile resolved. Each failure says to run `antelopejs-sync`.
-
-`antelopejs-sync` replaces legacy `docs-compat` tables, described next, with the
-block.
-
-## Generated compatibility block
-
-`antelopejs-sync` (full profile) writes the compatibility table of every package
-that is not private and declares an `@antelopejs/*` peer, runtime or optional
-dependency: the root package and each workspace package (pnpm-workspace.yaml
-`packages`, else package.json `workspaces`). The block lives in the package's
-`README.md`:
-
-```md
-<!-- antelopejs-docs-compat:start -->
-
-| Package                      | Supported        | Tested with |
-| ---------------------------- | ---------------- | ----------- |
-| `@antelopejs/interface-core` | `>=0.2.4 <1.0.0` | `0.3.0`     |
-
-<!-- antelopejs-docs-compat:end -->
-```
 
 Supported is the declared range, a `catalog:` spec shown as the range its
 catalog entry gives, taken from `peerDependencies` before

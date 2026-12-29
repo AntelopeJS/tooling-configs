@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -7,7 +7,7 @@ import sharp from "sharp";
 
 import { tempDir } from "../helpers/temp-dir.ts";
 import { encodeWebp } from "./browser.ts";
-import { bytesOf, modifiedAt } from "./helpers/files.ts";
+import { bytesOf } from "./helpers/files.ts";
 import { settle } from "./settle.ts";
 
 const WIDTH = 1000;
@@ -56,57 +56,45 @@ function captured(png: Buffer) {
 test("write mode writes a capture that does not exist yet, creating its folder", async (t) => {
   const directory = root(t);
   const png = await blank();
-  assert.equal(await settle(sharp, directory, false, captured(png)), undefined);
-  assert.deepEqual(
-    bytesOf(join(directory, OUTPUT)),
-    await encodeWebp(sharp, png),
-  );
+  assert.equal(await settle(directory, false, captured(png)), undefined);
+  assert.deepEqual(bytesOf(join(directory, OUTPUT)), await encodeWebp(png));
 });
 
 test("write mode leaves a capture untouched when the new one differs by no more than 0.1% of the pixels", async (t) => {
   const directory = root(t);
-  await settle(sharp, directory, false, captured(await blank()));
+  await settle(directory, false, captured(await blank()));
   const before = bytesOf(join(directory, OUTPUT));
-  const modified = modifiedAt(join(directory, OUTPUT));
+  const modified = statSync(join(directory, OUTPUT)).mtimeMs;
   assert.equal(
-    await settle(sharp, directory, false, captured(await marked(25, 20))),
+    await settle(directory, false, captured(await marked(25, 20))),
     undefined,
   );
   assert.deepEqual(bytesOf(join(directory, OUTPUT)), before);
-  assert.equal(modifiedAt(join(directory, OUTPUT)), modified);
+  assert.equal(statSync(join(directory, OUTPUT)).mtimeMs, modified);
 });
 
 test("write mode rewrites a capture that differs by more than 0.1% of the pixels", async (t) => {
   const directory = root(t);
-  await settle(sharp, directory, false, captured(await blank()));
+  await settle(directory, false, captured(await blank()));
   const changed = await marked(100, 100);
-  assert.equal(
-    await settle(sharp, directory, false, captured(changed)),
-    undefined,
-  );
-  assert.deepEqual(
-    bytesOf(join(directory, OUTPUT)),
-    await encodeWebp(sharp, changed),
-  );
+  assert.equal(await settle(directory, false, captured(changed)), undefined);
+  assert.deepEqual(bytesOf(join(directory, OUTPUT)), await encodeWebp(changed));
 });
 
 test("write mode rewrites a capture whose size changed", async (t) => {
   const directory = root(t);
-  await settle(sharp, directory, false, captured(await blank()));
+  await settle(directory, false, captured(await blank()));
   const taller = await blank(WIDTH, HEIGHT + 1);
-  await settle(sharp, directory, false, captured(taller));
-  assert.deepEqual(
-    bytesOf(join(directory, OUTPUT)),
-    await encodeWebp(sharp, taller),
-  );
+  await settle(directory, false, captured(taller));
+  assert.deepEqual(bytesOf(join(directory, OUTPUT)), await encodeWebp(taller));
 });
 
 test("check mode accepts a difference within the tolerance and writes nothing", async (t) => {
   const directory = root(t);
-  await settle(sharp, directory, false, captured(await blank()));
+  await settle(directory, false, captured(await blank()));
   const before = bytesOf(join(directory, OUTPUT));
   assert.equal(
-    await settle(sharp, directory, true, captured(await marked(25, 20))),
+    await settle(directory, true, captured(await marked(25, 20))),
     undefined,
   );
   assert.deepEqual(bytesOf(join(directory, OUTPUT)), before);
@@ -114,10 +102,10 @@ test("check mode accepts a difference within the tolerance and writes nothing", 
 
 test("check mode names the scene and the share of pixels that differ beyond the tolerance", async (t) => {
   const directory = root(t);
-  await settle(sharp, directory, false, captured(await blank()));
+  await settle(directory, false, captured(await blank()));
   const before = bytesOf(join(directory, OUTPUT));
   assert.equal(
-    await settle(sharp, directory, true, captured(await marked(100, 100))),
+    await settle(directory, true, captured(await marked(100, 100))),
     `scene sales: 1.00% of the pixels differ from ${OUTPUT}`,
   );
   assert.deepEqual(bytesOf(join(directory, OUTPUT)), before);
@@ -126,7 +114,7 @@ test("check mode names the scene and the share of pixels that differ beyond the 
 test("check mode asks for a run when the capture does not exist", async (t) => {
   const directory = root(t);
   assert.equal(
-    await settle(sharp, directory, true, captured(await blank())),
+    await settle(directory, true, captured(await blank())),
     `scene sales: ${OUTPUT} does not exist; run antelopejs-capture`,
   );
   assert.equal(existsSync(join(directory, OUTPUT)), false);

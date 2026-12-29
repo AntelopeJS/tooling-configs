@@ -36,23 +36,6 @@ export function isServerRole(value: string): value is ServerRole {
   return value === "api" || value === "web";
 }
 
-/** The variables `run` exports for a DMS dev stack, besides the `ANTELOPEJS_LEASE*` ones. */
-const DEV_STACK_VARIABLES = [
-  "DMS_BACK_PORT",
-  "DMS_FRONT_PORT",
-  "DMS_INSPECT_PORT",
-  "DMS_SMTP_PORT",
-  "DMS_CLIENT_BASE_URL",
-  "MONGO_URL",
-  "MONGO_DATABASE",
-  "DMS_BACK_LOG",
-  "DMS_FRONT_LOG",
-  "TMPDIR",
-  "PORT",
-] as const;
-
-type DevStackVariable = (typeof DEV_STACK_VARIABLES)[number];
-
 /** The variable that carries the lease's directory; a command is under a lease only when this and `LEASE_MARKER` are both non-empty. */
 const LEASE_DIR = "ANTELOPEJS_LEASE_DIR";
 
@@ -80,7 +63,7 @@ export function leaseEnv(
   const { record, dir } = lease;
   const { ports } = record;
   const { PORT: _inherited, ...env } = parent;
-  const devStack: Record<Exclude<DevStackVariable, "PORT">, string> = {
+  const devStack = {
     DMS_BACK_PORT: String(ports.api),
     DMS_FRONT_PORT: String(ports.web),
     DMS_INSPECT_PORT: String(ports.inspect),

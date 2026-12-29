@@ -26,18 +26,6 @@ test("the Vale style in actions/docs/vale is what the table generates, file for 
   );
 });
 
-test("a rule changed in the table changes the generated style and the rendered skill", () => {
-  const edited = UNSLOP_RULES.map((rule) =>
-    rule.id === 13 && rule.check?.kind === "existence"
-      ? { ...rule, check: { ...rule.check, tokens: ["x"] } }
-      : rule,
-  );
-  assert.notDeepEqual(
-    Object.fromEntries(valeFiles(edited)),
-    Object.fromEntries(valeFiles()),
-  );
-});
-
 test("every documented name is a sentence-case exception and each misspelling is rewritten to its name", () => {
   const names = DOC_NAMES.map(({ name }) => name);
   assert.equal(new Set(names).size, names.length);

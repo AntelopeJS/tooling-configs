@@ -1,13 +1,8 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 /** The bytes of a capture the test just wrote or left alone. */
 export function bytesOf(path: string): Buffer {
   return readFileSync(path);
-}
-
-/** When the file was last written, in milliseconds. */
-export function modifiedAt(path: string): number {
-  return statSync(path).mtimeMs;
 }
 
 /** The names a run left in a directory. */

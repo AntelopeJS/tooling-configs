@@ -5,6 +5,7 @@ import {
   flag,
   num,
   object,
+  optChild,
   optStr,
   str,
   time,
@@ -98,14 +99,11 @@ function issue(value: JsonValue): Issue {
   const labels = children(child(source, "labels"), "nodes").map((label) =>
     str(label, "name"),
   );
-  const type = Object.hasOwn(source, "issueType") ? source.issueType : null;
+  const type = optChild(source, "issueType");
   return {
     ref: `${str(child(source, "repository"), "nameWithOwner")}#${num(source, "number")}`,
     url: str(source, "url"),
-    kind: kind(
-      labels,
-      type === null ? undefined : optStr(object(type, "issueType"), "name"),
-    ),
+    kind: kind(labels, type ? optStr(type, "name") : undefined),
     title: str(source, "title"),
     firstLine: firstLine(optStr(source, "body") ?? ""),
     createdAt: time(source, "createdAt"),

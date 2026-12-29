@@ -1,7 +1,6 @@
 import {
   children,
   isObject,
-  list,
   optNum,
   optStr,
   type JsonObject,
@@ -159,9 +158,7 @@ function parseScene(entry: JsonValue, position: number): CaptureScene {
 export function parseScenes(raw: JsonValue): CaptureScene[] {
   if (!Array.isArray(raw))
     throw new Error("docs/captures.ts must export an array of scenes");
-  const scenes = list(raw, "scenes").map((entry, index) =>
-    parseScene(entry, index + 1),
-  );
+  const scenes = raw.map((entry, index) => parseScene(entry, index + 1));
   const ids = new Map<string, CaptureScene>();
   const outputs = new Map<string, CaptureScene>();
   for (const scene of scenes) {

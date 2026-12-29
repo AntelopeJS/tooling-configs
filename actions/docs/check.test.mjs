@@ -230,7 +230,10 @@ it("exposes actionable CLI exit codes for newline-separated action inputs", (t) 
     );
   const success = run();
   assert.equal(success.status, 0, success.stderr);
-  assert.match(success.stdout, /2 files, 1 local links/);
+  assert.match(
+    success.stdout,
+    /Docs: 2 files, 1 local links, 0 compatibility tables, 0 checked examples, 0 API pages; 0 failures\./,
+  );
   write("docs/page.md", "[broken](missing.md)");
   const failure = run();
   assert.equal(failure.status, 1);

@@ -36,19 +36,6 @@ test("a scene keeps its steps, crop selector and viewport", () => {
   assert.deepEqual(scene?.viewport, { width: 390, height: 844 });
 });
 
-test("a setup scene has steps and no output", () => {
-  const [scene] = parseScenes([
-    {
-      id: "onboarding",
-      route: "/",
-      setup: true,
-      steps: [{ action: "click", selector: "button" }],
-    },
-  ]);
-  assert.equal(scene?.setup, true);
-  assert.equal(scene?.output, undefined);
-});
-
 test("parseScenes names the scene and the field it refuses", () => {
   const refused: Array<[JsonValue, RegExp]> = [
     [

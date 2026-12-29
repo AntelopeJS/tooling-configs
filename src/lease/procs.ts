@@ -10,13 +10,11 @@ export interface ProcessIdentity {
   /** The boot id and the start time in clock ticks on Linux, `ps` `lstart` on macOS. */
   readonly start: string;
   readonly uid: number;
-  readonly pgid: number;
   readonly ppid: number;
 }
 
 const STAT_AFTER_COMM = 2;
 const STAT_PPID = 1;
-const STAT_PGID = 2;
 const STAT_START = 19;
 const DEAD_STATES = new Set(["Z", "X"]);
 
@@ -29,15 +27,14 @@ function fromProc(pid: number): ProcessIdentity | undefined {
     pid,
     start: `${boot}:${fields[STAT_START]}`,
     uid: statSync(`/proc/${pid}`).uid,
-    pgid: Number(fields[STAT_PGID]),
     ppid: Number(fields[STAT_PPID]),
   };
 }
 
 function fromPs(pid: number): ProcessIdentity | undefined {
-  const [uid, pgid, ppid, state, ...started] = execFileSync(
+  const [uid, ppid, state, ...started] = execFileSync(
     "ps",
-    ["-o", "uid=,pgid=,ppid=,stat=,lstart=", "-p", String(pid)],
+    ["-o", "uid=,ppid=,stat=,lstart=", "-p", String(pid)],
     { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
   )
     .trim()
@@ -48,7 +45,6 @@ function fromPs(pid: number): ProcessIdentity | undefined {
     pid,
     start: started.join(" "),
     uid: Number(uid),
-    pgid: Number(pgid),
     ppid: Number(ppid),
   };
 }

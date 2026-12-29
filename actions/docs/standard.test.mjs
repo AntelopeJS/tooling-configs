@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "node:test";
 
 import { checkDocs } from "./check.mjs";
-import { fixture } from "./fixtures.mjs";
+import { fixture, valeContext } from "./fixtures.mjs";
 
-const VALE = process.env.VALE_BIN ?? "vale";
-const hasVale = spawnSync(VALE, ["--version"]).status === 0;
-if (!hasVale && process.env.CI)
-  throw new Error("Vale is not installed: run actions/docs/install-vale.sh");
-const vale = { skip: hasVale ? false : "Vale is not installed" };
+const { bin: VALE, option: vale } = valeContext();
 
 const PAGE = (body, front = {}) => {
   const fields = {
