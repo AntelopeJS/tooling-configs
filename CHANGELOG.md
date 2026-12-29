@@ -1,5 +1,59 @@
 # Changelog
 
+## v0.14.0
+
+[compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.13.0...v0.14.0)
+
+### 🚀 Enhancements
+
+- **guardrails:** Warn on a wall-clock limit inside a test assertion ([#701](https://github.com/AntelopeJS/tooling-configs/pull/701))
+- **checks:** Ask every perf pull request for a budget ([#702](https://github.com/AntelopeJS/tooling-configs/pull/702))
+- **guardrails:** Catch knip, page length and config version mistakes before CI or a release ([#703](https://github.com/AntelopeJS/tooling-configs/pull/703))
+- **garden:** Report a failed check as a finding and drop seven checks that report nothing ([#704](https://github.com/AntelopeJS/tooling-configs/pull/704))
+- **guardrails:** Keep working public surface that no repository of ours uses ([#706](https://github.com/AntelopeJS/tooling-configs/pull/706))
+
+### 🔥 Performance
+
+- **garden:** Leave skipped check runs out of the flaky-tests queries ([#694](https://github.com/AntelopeJS/tooling-configs/pull/694))
+
+### 🩹 Fixes
+
+- **deps:** Update antelopejs packages ([#680](https://github.com/AntelopeJS/tooling-configs/pull/680))
+- Patch the defects a full review of the repo found ([#681](https://github.com/AntelopeJS/tooling-configs/pull/681))
+- **sync:** Keep formal checks running and match AGENTS.md to the repository ([#690](https://github.com/AntelopeJS/tooling-configs/pull/690))
+- Keep one stuck lease or stale lock from blocking other runs ([#687](https://github.com/AntelopeJS/tooling-configs/pull/687))
+- **consumers:** Pass the consumer environment to the sync check ([#682](https://github.com/AntelopeJS/tooling-configs/pull/682))
+- **consumers:** Plan ci.yml without loading the dependency-cruiser config ([#691](https://github.com/AntelopeJS/tooling-configs/pull/691))
+- **deps:** Update non-major dependencies ([#692](https://github.com/AntelopeJS/tooling-configs/pull/692))
+- **garden:** Name a result kind in the Renovate search ([#695](https://github.com/AntelopeJS/tooling-configs/pull/695))
+- **sync:** Keep README prose around broken or quoted markers ([#696](https://github.com/AntelopeJS/tooling-configs/pull/696))
+- Read formal configs without comments, and four smaller misreads ([#697](https://github.com/AntelopeJS/tooling-configs/pull/697))
+- **oxc:** Judge aliases, patterns and imported catches as TypeScript runs them ([#698](https://github.com/AntelopeJS/tooling-configs/pull/698))
+- **guardrails:** Read scripts, catalogs and exports as the tools do ([#699](https://github.com/AntelopeJS/tooling-configs/pull/699))
+
+### 💅 Refactors
+
+- **garden:** Remove dead code, fixtures, and duplicate test helpers ([#707](https://github.com/AntelopeJS/tooling-configs/pull/707))
+- **oxc:** Deduplicate guardrail rules, helpers, and tests ([#708](https://github.com/AntelopeJS/tooling-configs/pull/708))
+
+### ✅ Tests
+
+- **api-diff:** Skip the default lib check in fixtures ([#683](https://github.com/AntelopeJS/tooling-configs/pull/683))
+- **lease:** Kill only the process a test saw, not a reused pid ([#689](https://github.com/AntelopeJS/tooling-configs/pull/689))
+- Share compiled modules between the processes of pnpm test ([#693](https://github.com/AntelopeJS/tooling-configs/pull/693))
+- Purge duplicate tests, fix flakes and split the longest files ([#700](https://github.com/AntelopeJS/tooling-configs/pull/700))
+
+### 🤖 CI
+
+- Share compiled modules between the test processes ([#684](https://github.com/AntelopeJS/tooling-configs/pull/684))
+- Run checks beside ci / checks ([#685](https://github.com/AntelopeJS/tooling-configs/pull/685))
+- Start the longest test files of each shard first ([#686](https://github.com/AntelopeJS/tooling-configs/pull/686))
+- Split the tests over 12 shards ([#688](https://github.com/AntelopeJS/tooling-configs/pull/688))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.13.0
 
 [compare changes](https://github.com/AntelopeJS/tooling-configs/compare/v0.12.2...v0.13.0)
