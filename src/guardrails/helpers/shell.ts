@@ -1,15 +1,9 @@
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import type { TestContext } from "node:test";
+
+import { tempDir } from "../../helpers/temp-dir.ts";
 
 /** Writes `body` as the Node program `name` in `directory`, run by its name from PATH: a shebang script, or on Windows a `.js` file behind the `.cmd` shim cmd.exe resolves. */
 export function writeTool(directory: string, name: string, body: string): void {
@@ -27,8 +21,7 @@ export function writeTool(directory: string, name: string, body: string): void {
 
 /** A pnpm on PATH that records each call's real directory and arguments, then succeeds or fails as `exitCode` says. */
 export function recordingPnpm(t: TestContext, exitCode = 0) {
-  const directory = mkdtempSync(join(tmpdir(), "antelope-pnpm-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const directory = tempDir(t, "antelope-pnpm-");
   const log = join(directory, "calls.log");
   writeTool(
     directory,

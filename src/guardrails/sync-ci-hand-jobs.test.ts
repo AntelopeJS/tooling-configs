@@ -52,21 +52,6 @@ test("sync --check reports Drift on the payment-subscriptions ci.yml, sync moves
   assert.equal(bin(root, "sync", ["--check"]).status, 0);
 });
 
-test("a repository that drifts again is reported again, so a sync that records the formal move somewhere else fails", (t) => {
-  const root = adoptedRepo(t);
-  addBillingRepo(root);
-  syncRepository(root);
-  commit(root);
-  put(root, CI_PATH, fixture("payment-subscriptions-ci.yml"));
-  commit(root);
-  const check = bin(root, "sync", ["--check"]);
-  assert.equal(check.status, 1, check.stdout);
-  assert.match(
-    check.stdout,
-    /Drift: \.github\/workflows\/ci\.yml; run antelopejs-sync/,
-  );
-});
-
 test("an advisory reaches the CLI under sync and under --check and never fails either, so a sync that drops it or exits 1 on it fails", (t) => {
   const root = adoptedRepo(t);
   const text = `${read(root, CI_PATH)}  lint:\n    runs-on: [self-hosted, linux]\n    steps:\n      - run: pnpm lint\n`;

@@ -24,7 +24,7 @@ import {
 import { shimInvocation } from "./run-command.ts";
 import { builtEntries, type BuiltEntries } from "./runtime-entries.ts";
 import { testEntryNotice } from "./test-entries.ts";
-import { packagesAt, type ProofManifest } from "./typescript.ts";
+import { packagesAt } from "./typescript.ts";
 
 const DESCRIBE = `
 const { readFileSync, writeFileSync, existsSync, realpathSync } = require("node:fs");
@@ -270,7 +270,7 @@ function buildPackage(
   directory: string,
   manager: PackageManager,
   output: string,
-  manifest: ProofManifest,
+  manifest: Manifest,
   {
     describe,
     skipRuntime,

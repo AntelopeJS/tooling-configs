@@ -1,24 +1,16 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { tempDir } from "../helpers/temp-dir.ts";
+
 import { acquireLock } from "./lock.ts";
 
 function scratch(t: test.TestContext): string {
-  const dir = mkdtempSync(join(tmpdir(), "lock-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
+  return tempDir(t, "lock-");
 }
 
 test("a second acquire while the owner lives throws, which a lock that checked nothing would not", async (t) => {

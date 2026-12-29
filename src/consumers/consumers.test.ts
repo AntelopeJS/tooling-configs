@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
 import type { JsonValue } from "../garden/json.ts";
+import { tempDir } from "../helpers/temp-dir.ts";
 import { commit, put, testRepo } from "../guardrails/helpers/test-repo.ts";
 import type { warningRules } from "../oxc/rollout.ts";
 import {
@@ -137,8 +137,7 @@ test("ownRegistryVerdict reports the drift of the registry steps on the package'
 });
 
 test("enclosingNodeModules finds the nearest node_modules in the checkout dir or above it, which looking only in the dir or only above it would not", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "consumers-test-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "consumers-test-");
   const dir = join(root, "a", "b");
   mkdirSync(join(root, "node_modules"));
   mkdirSync(dir, { recursive: true });

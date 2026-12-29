@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { realpathSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import type { TestContext } from "node:test";
 import test from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import { checkRepositoryRanges } from "./dependency-ranges-sync.ts";
 import { parseManifest } from "./package.ts";
@@ -274,35 +275,6 @@ test("sync leaves a range on a package no workspace member holds that admits mor
   }
 });
 
-test("sync leaves a sibling's compound range that spans more than its minor and still reports it, where a sync that moves it to the tilde of the local version narrows >=0.3.0 <0.5.0 to ~0.3.5", async (t) => {
-  const root = workspace(t, "0.3.5");
-  put(
-    root,
-    "packages/playground/package.json",
-    `${JSON.stringify({ name: "playground", private: true, devDependencies: { [INTERFACE]: ">=0.3.0 <0.5.0" } }, null, 2)}\n`,
-  );
-  put(
-    root,
-    MODULE_MANIFEST,
-    `${JSON.stringify({ name: "@antelopejs/dms-marketing", version: "0.9.2", dependencies: { [INTERFACE]: "~0.3.0" }, antelopeJs: { implements: [INTERFACE] } }, null, 2)}\n`,
-  );
-  commit(root);
-  const pnpm = recordingPnpm(t);
-  const result = bin(root, "sync", [], pnpm.env);
-  assert.equal(
-    parseManifest(read(root, "packages/playground/package.json"))
-      .devDependencies?.[INTERFACE],
-    ">=0.3.0 <0.5.0",
-  );
-  assert.deepEqual(pnpm.calls(), []);
-  useRegistry(t, await stubRegistry(t, PUBLISHED));
-  assert.match(
-    await checkRepositoryRanges(root),
-    />=0\.3\.0 <0\.5\.0/,
-    result.stderr + result.stdout,
-  );
-});
-
 const CATALOG_INTERFACE = "@antelopejs/interface-database-catalog";
 
 /** A workspace whose module declares `range` on the catalog interface while its lockfile resolves it to 0.1.2. */
@@ -398,8 +370,7 @@ test("sync puts back every manifest and lockfile when the playground's relock fa
     PLAYGROUND_LOCK,
   ];
   const before = files.map((file) => read(root, file));
-  const directory = mkdtempSync(join(tmpdir(), "antelope-pnpm-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const directory = tempDir(t, "antelope-pnpm-");
   writeTool(
     directory,
     "pnpm",

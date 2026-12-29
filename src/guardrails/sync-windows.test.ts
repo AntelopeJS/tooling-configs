@@ -5,13 +5,8 @@ import test from "node:test";
 
 import { bin, git, testRepo } from "./helpers/test-repo.ts";
 
-function syncedRepo(t: Parameters<typeof testRepo>[0]): string {
-  const root = testRepo(t);
-  return root;
-}
-
 test("where git ignores the filesystem exec bit, check reads .agents/setup's mode from the index; sync stages 100755 only where the filesystem drops the bit, as on Windows, and leaves the index alone elsewhere", (t) => {
-  const root = syncedRepo(t);
+  const root = testRepo(t);
   git(root, ["config", "core.fileMode", "false"]);
   assert.equal(bin(root, "sync").status, 0);
   git(root, ["add", ".agents/setup"]);
@@ -35,7 +30,7 @@ test("where git ignores the filesystem exec bit, check reads .agents/setup's mod
 });
 
 test("a skill link holding an absolute target is drift, since it resolves only on the machine that made it", (t) => {
-  const root = syncedRepo(t);
+  const root = testRepo(t);
   assert.equal(bin(root, "sync").status, 0);
   const link = join(root, ".claude/skills/unslop");
   rmSync(link);

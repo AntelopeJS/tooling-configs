@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { runCliAsync } from "../guardrails/cli.ts";
+import { runCli } from "../guardrails/cli.ts";
 import { warningRules } from "../oxc/rollout.ts";
 import {
   CONCURRENCY_ENV,
@@ -124,4 +124,4 @@ async function checkAllConsumers(): Promise<number> {
   return lines.length ? 1 : 0;
 }
 
-await runCliAsync(checkAllConsumers);
+await runCli(checkAllConsumers);

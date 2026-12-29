@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { matchesGlob, join } from "node:path";
+import { matchesGlob } from "node:path";
 import test from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import {
   bin,
   commit,
@@ -12,14 +11,12 @@ import {
   put,
   testRepo,
 } from "./helpers/test-repo.ts";
-import { MANAGED_ARTIFACTS } from "./sync.ts";
 import { WRITTEN } from "./sync-explain.ts";
 
 const PROFILES = ["full", "template"] as const;
 
 test("--explain lists the paths and scripts of each profile and runs outside a repository, where an explain that reads the repository's own files fails in a checkout nobody synced", (t) => {
-  const outside = mkdtempSync(join(tmpdir(), "antelope-explain-"));
-  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  const outside = tempDir(t, "antelope-explain-");
   const both = bin(outside, "sync", ["--explain"]);
   assert.equal(both.status, 0, both.stderr);
   assert.match(
@@ -33,8 +30,7 @@ test("--explain lists the paths and scripts of each profile and runs outside a r
 });
 
 test("--explain --profile template omits what only the full profile writes and lists what only the template profile writes, where an explain that prints every artifact for every profile misleads a template repository", (t) => {
-  const outside = mkdtempSync(join(tmpdir(), "antelope-explain-"));
-  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  const outside = tempDir(t, "antelope-explain-");
   const template = bin(outside, "sync", ["--explain", "--profile", "template"]);
   assert.equal(template.status, 0, template.stderr);
   assert.doesNotMatch(template.stdout, /^Profile full/m);
@@ -58,12 +54,9 @@ test("--explain refuses --check and --init, where an explain that falls through 
 });
 
 test("every managed artifact has an explanation for each profile it is written under, where a new artifact added without one prints an empty line in --explain", () => {
-  for (const { path, profiles } of MANAGED_ARTIFACTS) {
-    const written = WRITTEN.find((entry) => entry.path === path);
-    assert.ok(written, `${path} is missing from --explain`);
+  for (const { path, profiles, what } of WRITTEN)
     for (const profile of profiles)
-      assert.notEqual(written.what[profile], "", `${path} under ${profile}`);
-  }
+      assert.notEqual(what[profile], "", `${path} under ${profile}`);
 });
 
 for (const profile of PROFILES)

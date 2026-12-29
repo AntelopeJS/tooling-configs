@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, realpathSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import test from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import { onPath } from "./helpers/shell.ts";
 import { put, read } from "./helpers/test-repo.ts";
@@ -58,8 +59,7 @@ function runSetup(
   mode: number,
   tools: Readonly<Record<string, string>> = TOOLS,
 ) {
-  const root = mkdtempSync(join(tmpdir(), "antelope-setup-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-setup-");
   const repo = join(root, "repo");
   const home = join(root, "home");
   const nodeBin = join(root, "node-bin");

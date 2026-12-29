@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { list, object, parseJson, str } from "../../garden/json.ts";
+import { tempDir } from "../../helpers/temp-dir.ts";
 import { writeTool } from "../../guardrails/helpers/shell.ts";
 import { commit, put, testRepo } from "../../guardrails/helpers/test-repo.ts";
 import { orbMachine, useEnv } from "./orb.ts";
@@ -18,8 +18,7 @@ const record = (tool) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringif
 
 /** A consumer `alpha` with a private package and a `knip` script that reads the nested project `sidecar`, on a machine that holds made-up secrets, and a pnpm whose install changes the git config of the checkout so that git starts a program. */
 export function consumerMachine(t: TestContext) {
-  const origins = mkdtempSync(join(tmpdir(), "consumers-origins-"));
-  t.after(() => rmSync(origins, { recursive: true, force: true }));
+  const origins = tempDir(t, "consumers-origins-");
   const log = join(origins, "log");
   const source = testRepo(t);
   put(

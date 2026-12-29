@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import type { ExportTarget } from "./typescript.ts";
+import type { ExportTarget } from "./package.ts";
 import { apiRepo, bin, commit, put } from "./helpers/test-repo.ts";
 
 const ROOT_ENTRY = { types: "./dist/index.d.ts", default: "./dist/index.js" };

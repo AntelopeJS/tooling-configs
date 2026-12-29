@@ -18,12 +18,7 @@ import {
   installedCompilerDefaults,
   installedTypeScriptMajor,
 } from "./installed-typescript.ts";
-
-export type ExportTarget =
-  | string
-  | null
-  | ExportTarget[]
-  | { [condition: string]: ExportTarget };
+import { parseManifest, type ExportTarget, type Manifest } from "./package.ts";
 
 /** A package `exports` leaf: a path rather than a fallback list or a condition map. */
 export function isExportPath(
@@ -32,19 +27,9 @@ export function isExportPath(
   return typeof target === "string";
 }
 
-export interface ProofManifest {
-  name?: string;
-  private?: boolean;
-  exports?: ExportTarget;
-  main?: string;
-  types?: string;
-  typings?: string;
-  typesVersions?: Record<string, Record<string, string[]>>;
-}
-
 /** A proof analyses only packages that publish something: in the repository's workspace, not private, and declaring at least one of `exports`, `main`, `types`, `typings` or `typesVersions`. */
 function unpublishedReason(
-  manifest: ProofManifest,
+  manifest: Manifest,
   member: boolean,
 ): string | undefined {
   if (!member) return "not a workspace package";
@@ -78,10 +63,7 @@ function trackedPackages(root: string) {
   return trackedManifests(root).flatMap((file) => {
     const directory = dirname(file);
     if (!existsSync(join(root, directory, "tsconfig.json"))) return [];
-    /* SAFETY: tracked package manifests provide the standard optional publication fields. */
-    const manifest = JSON.parse(
-      readFileSync(join(root, file), "utf8"),
-    ) as ProofManifest;
+    const manifest = parseManifest(readFileSync(join(root, file), "utf8"));
     return [{ directory, manifest, member: member(directory) }];
   });
 }
@@ -156,14 +138,7 @@ function copyDeclarations(
         !relative(directory, source.fileName).startsWith(`..${sep}`) &&
         !isTestSource(directory, source.fileName),
     );
-  const authored = sources.filter((source) => !source.isDeclarationFile);
-  let root = dirname(
-    (authored[0] ?? sources[0])?.fileName ?? join(directory, "index.ts"),
-  );
-  for (const source of authored.length ? authored : sources)
-    while (relative(root, source.fileName).startsWith(`..${sep}`))
-      root = dirname(root);
-  root = program.getCompilerOptions().rootDir ?? root;
+  const root = emitRoot(program);
   const files: string[] = [];
   for (const source of sources) {
     if (!source.isDeclarationFile) continue;

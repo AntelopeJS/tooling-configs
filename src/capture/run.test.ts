@@ -13,6 +13,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
+
 import { entriesOf, textOf } from "./helpers/files.ts";
 import { capture } from "./run.ts";
 
@@ -64,8 +66,7 @@ interface Fixture {
 }
 
 function fixture(t: TestContext): Fixture {
-  const root = mkdtempSync(join(tmpdir(), "capture-run-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "capture-run-");
   const [repo, demo, state, scratch, bin] = [
     "repo",
     "demo",

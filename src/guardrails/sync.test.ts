@@ -9,7 +9,6 @@ import {
   AGENTS_BLOCK_END,
   AGENTS_BLOCK_START,
 } from "./agents-block.ts";
-import { ANTELOPE_STYLE } from "../oxc/fmt.ts";
 import { linkTsgolint } from "../oxc/helpers/tsgolint.ts";
 import {
   CI_GATES_SCRIPT,
@@ -22,6 +21,7 @@ import { MANAGED_ARTIFACTS, syncRepository } from "./sync.ts";
 import {
   bin,
   commit,
+  formatCheck,
   linkOxlint,
   PACKAGE_ROOT,
   put,
@@ -327,20 +327,11 @@ test("sync keeps an oxfmt-formatted repository formatted, so formatting never re
   put(root, "AGENTS.md", "# Fixture\n\nHandwritten guidance.\n");
   const sync = bin(root, "sync");
   assert.equal(sync.status, 0, sync.stderr);
-  put(root, "house-style.json", JSON.stringify(ANTELOPE_STYLE));
-  const oxfmt = spawnSync(
-    process.execPath,
-    [
-      join(PACKAGE_ROOT, "node_modules/oxfmt/bin/oxfmt"),
-      "--config",
-      "house-style.json",
-      "--check",
-      "package.json",
-      "AGENTS.md",
-      "lefthook.yml",
-    ],
-    { cwd: root, encoding: "utf8" },
-  );
+  const oxfmt = formatCheck(root, [
+    "package.json",
+    "AGENTS.md",
+    "lefthook.yml",
+  ]);
   assert.equal(oxfmt.status, 0, oxfmt.stdout + oxfmt.stderr);
 });
 

@@ -4,14 +4,13 @@ import {
   chmodSync,
   cpSync,
   mkdirSync,
-  mkdtempSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before, describe, type TestContext } from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import { resultEntries, scratchCache } from "./helpers/cache.ts";
 import { check, FIXTURES, rules } from "./helpers/check.ts";
 
@@ -19,8 +18,7 @@ const NO_JAVA = { JAVA: "/nonexistent/java" };
 const CANNOT_RUN = /^check: cannot run \/nonexistent\/java: /;
 
 test("a cached jar with another hash is downloaded again, then reused", (t) => {
-  const cache = mkdtempSync(join(tmpdir(), "formal-cache-"));
-  t.after(() => rmSync(cache, { recursive: true, force: true }));
+  const cache = tempDir(t, "formal-cache-");
   mkdirSync(join(cache, "antelopejs-formal"));
   writeFileSync(
     join(cache, "antelopejs-formal", "tla2tools-1.7.4.jar"),
@@ -55,8 +53,7 @@ function cacheOn() {
 }
 
 function fixturesCopy(t: TestContext): string {
-  const dir = mkdtempSync(join(tmpdir(), "formal-spec-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, "formal-spec-");
   cpSync(FIXTURES, dir, { recursive: true });
   return dir;
 }

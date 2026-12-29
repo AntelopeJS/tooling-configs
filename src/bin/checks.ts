@@ -6,7 +6,7 @@ import {
   listChecks,
   runChecks,
 } from "../guardrails/checks.ts";
-import { runCliAsync } from "../guardrails/cli.ts";
+import { runCli } from "../guardrails/cli.ts";
 import { CHECKS_CONCURRENCY_ENV } from "../guardrails/step-concurrency.ts";
 import { repositoryRoot } from "../guardrails/files.ts";
 
@@ -16,7 +16,7 @@ const SIGNAL_EXIT = new Map<NodeJS.Signals, number>([
   ["SIGTERM", 143],
 ]);
 
-runCliAsync(async () => {
+runCli(async () => {
   const { values } = parseArgs({
     options: {
       list: { type: "boolean" },

@@ -1,18 +1,16 @@
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { writeTool } from "../../guardrails/helpers/shell.ts";
+import { tempDir } from "../../helpers/temp-dir.ts";
 import { commit, put, testRepo } from "../../guardrails/helpers/test-repo.ts";
 
 const MANIFEST = JSON.stringify({
@@ -23,8 +21,7 @@ const MANIFEST = JSON.stringify({
 
 /** A machine whose gh lists the consumer `alpha`, cloned from a local repository, and whose pnpm install writes into the checkout for a second before it logs its end. */
 export function runMachine(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "consumers-run-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "consumers-run-");
   const bin = join(root, "bin");
   const scratch = join(root, "tmp");
   const log = join(root, "log");

@@ -5,60 +5,37 @@ import test, { type TestContext } from "node:test";
 
 import { parse } from "yaml";
 
-import { parseManifest } from "./package.ts";
-import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
+import {
+  pinnedRepo,
+  RELEASE_AGE,
+  RELEASE_AGE_YAML,
+  synced,
+  syncedClean,
+} from "./helpers/pnpm-workspace-repo.ts";
+import { bin, commit, put, read } from "./helpers/test-repo.ts";
 
 const TEMPLATE = ["--profile", "template"];
-const RELEASE_AGE = {
-  minimumReleaseAge: 1440,
-  minimumReleaseAgeExclude: ["@antelopejs/*"],
-};
-const RELEASE_AGE_YAML =
-  'minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - "@antelopejs/*"\n';
 const NESTED = { packages: ["."], ...RELEASE_AGE };
 const PLAYGROUND_LOCK = "playground/pnpm-lock.yaml";
 const PLAYGROUND_WORKSPACE = "playground/pnpm-workspace.yaml";
-
-function pinnedRepo(
-  t: TestContext,
-  packageManager: string | undefined,
-): string {
-  const root = testRepo(t);
-  const manifest = parseManifest(read(root, "package.json"));
-  put(
-    root,
-    "package.json",
-    `${JSON.stringify({ ...manifest, packageManager }, null, 2)}\n`,
-  );
-  return root;
-}
 
 function withPlayground(root: string): void {
   put(root, "playground/package.json", '{ "private": true }\n');
   put(root, PLAYGROUND_LOCK, "lockfileVersion: '9.0'\n");
 }
 
-function synced(root: string, args: string[] = []): void {
-  const result = bin(root, "sync", args);
-  assert.equal(result.status, 0, result.stderr + result.stdout);
-}
-
 test("sync lists the interface pattern in the pnpm-workspace.yaml of a nested folder with its own pnpm-lock.yaml, then reports no drift, where a sync that writes only the root file leaves pnpm 11 installing that folder as its own workspace without the exclusion and locking two copies of an interface released less than a day ago", (t) => {
   const root = pinnedRepo(t, "pnpm@11.27.1");
   withPlayground(root);
-  synced(root);
+  syncedClean(root);
   assert.deepEqual(parse(read(root, PLAYGROUND_WORKSPACE)), NESTED);
-  const check = bin(root, "sync", ["--check"]);
-  assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
 test("sync lists the interface pattern in the pnpm-workspace.yaml of a playground that has no lockfile yet, then reports no drift, where a sync that keys on lockfiles alone lets its first pnpm 11 install lock two copies of an interface released less than a day ago", (t) => {
   const root = pinnedRepo(t, "pnpm@11.27.1");
   put(root, "playground/package.json", '{ "private": true }\n');
-  synced(root);
+  syncedClean(root);
   assert.deepEqual(parse(read(root, PLAYGROUND_WORKSPACE)), NESTED);
-  const check = bin(root, "sync", ["--check"]);
-  assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
 test("sync lists the interface pattern in a playground's pnpm-workspace.yaml in one run under an empty root pnpm-workspace.yaml, where a sync that reads an empty file as a workspace that may list the playground needs a second run", (t) => {
@@ -136,10 +113,8 @@ test("sync --check passes while ajs dms prepare-types stages .dms-types.next and
 
 test("sync --profile template writes a pnpm-workspace.yaml that holds only the interface pattern, then reports no drift, where a template sync that writes no file lets a fresh install lock two copies of an interface released less than a day ago and one that decides lefthook declares a build the template does not install", (t) => {
   const root = pinnedRepo(t, "pnpm@11.27.1");
-  synced(root, TEMPLATE);
+  syncedClean(root, TEMPLATE);
   assert.deepEqual(parse(read(root, "pnpm-workspace.yaml")), RELEASE_AGE);
-  const check = bin(root, "sync", [...TEMPLATE, "--check"]);
-  assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
 test("sync --profile template asks a pnpm 11 pin below 11.27.1 to rise and writes no root file, where a sync that writes it makes that pnpm install a nested project into the repository root", (t) => {
@@ -156,11 +131,9 @@ test("sync --profile template asks a pnpm 11 pin below 11.27.1 to rise and write
 test("sync lists the interface pattern in the pnpm-workspace.yaml of a pnpm-locked playground in an npm repository and writes no root file, then reports no drift, where a sync that skips every folder of a non-pnpm root lets that playground's pnpm 11 install lock two copies of an interface released less than a day ago", (t) => {
   const root = pinnedRepo(t, "npm@10.9.0");
   withPlayground(root);
-  synced(root);
+  syncedClean(root);
   assert.deepEqual(parse(read(root, PLAYGROUND_WORKSPACE)), NESTED);
   assert.equal(existsSync(join(root, "pnpm-workspace.yaml")), false);
-  const check = bin(root, "sync", ["--check"]);
-  assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
 test("sync writes no pnpm-workspace.yaml in an unlocked playground below a package-lock.json, where a sync that writes one in every playground of an npm repository adds a pnpm file to a folder npm installs", (t) => {
@@ -224,12 +197,6 @@ function nestedRepo(t: TestContext): string {
   const root = pinnedRepo(t, "pnpm@11.27.1");
   put(root, `${FRONTEND}/pnpm-lock.yaml`, "lockfileVersion: '9.0'\n");
   return root;
-}
-
-function syncedClean(root: string): void {
-  synced(root);
-  const check = bin(root, "sync", ["--check"]);
-  assert.equal(check.status, 0, check.stdout + check.stderr);
 }
 
 test("sync writes a nested pnpm-workspace.yaml in single quotes under a .prettierrc that sets singleQuote, where a sync that always writes double quotes fails the folder's prettier --check", (t) => {
@@ -309,13 +276,11 @@ function mailingRepo(t: TestContext, linked = true): string {
 
 test("sync lists each workspace: sibling of a nested install root beside its own folder, then reports no drift, where a sync that writes a bare packages: ['.'] leaves pnpm 11 and Renovate failing the install with ERR_PNPM_WORKSPACE_PKG_NOT_FOUND", (t) => {
   const root = mailingRepo(t);
-  synced(root);
+  syncedClean(root);
   assert.deepEqual(parse(read(root, MAILING_WORKSPACE)), {
     packages: [".", "../interface-dms-mailing"],
     ...RELEASE_AGE,
   });
-  const check = bin(root, "sync", ["--check"]);
-  assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
 test("sync adds the missing sibling to the packages of a nested pnpm-workspace.yaml sync wrote before, keeps its other entries, and --check names the sibling, the link and the relock, where a sync that adds packages only to a file without them leaves the bare list in place", (t) => {

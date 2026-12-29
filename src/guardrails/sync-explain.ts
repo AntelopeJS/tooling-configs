@@ -1,9 +1,5 @@
-import type { AgentsBlockContext } from "./agents-block.ts";
 import { MANAGED_ARTIFACTS } from "./sync.ts";
-
-type Profile = AgentsBlockContext["profile"];
-
-const PROFILES: readonly Profile[] = ["full", "template"];
+import { PROFILES, type Profile, scripts } from "./sync-profile.ts";
 
 /** What sync writes at a path, per profile. */
 type What = Readonly<Record<Profile, string>>;
@@ -187,12 +183,12 @@ export function explainProfiles(profile?: Profile): string {
   const shown = profile === undefined ? PROFILES : [profile];
   return `${shown
     .map((name) => {
-      const flag = name === "template" ? " --profile template" : "";
+      const { sync, check } = scripts(name);
       const lines = WRITTEN.filter(({ profiles }) =>
         profiles.includes(name),
       ).map(({ path, what }) => `  ${path}: ${what[name]}`);
       return [
-        `Profile ${name} (scripts "sync": "antelopejs-sync${flag}", "sync:check": "antelopejs-sync --check${flag}")`,
+        `Profile ${name} (scripts "sync": "${sync}", "sync:check": "${check}")`,
         ...lines,
       ].join("\n");
     })

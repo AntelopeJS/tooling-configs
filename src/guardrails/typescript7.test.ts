@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import typescript7 from "typescript7/package.json" with { type: "json" };
 
 import pack from "../../package.json" with { type: "json" };
+import { tempDir } from "../helpers/temp-dir.ts";
 import { bin, put } from "./helpers/test-repo.ts";
 
 type CompilerOptions = Record<string, string | boolean>;
@@ -18,8 +19,7 @@ function project(
   options: CompilerOptions,
   source: string,
 ): string {
-  const root = mkdtempSync(join(tmpdir(), "antelope-typescript7-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-typescript7-");
   put(
     root,
     "tsconfig.json",

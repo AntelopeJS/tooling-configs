@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import { bin, put, report, testRepo } from "./helpers/test-repo.ts";
 import { KNOWN_FAILURES_FILE, readKnownFailures } from "./known-failures.ts";
@@ -14,8 +14,7 @@ const SOUND = "export declare const value: number;\n";
 
 /** A tarball of the third-party package `vendor-types` whose `index.d.ts` is `declaration`. */
 function vendorTarball(t: TestContext, declaration: string): string {
-  const directory = mkdtempSync(join(tmpdir(), "published-types-vendor-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const directory = tempDir(t, "published-types-vendor-");
   put(
     directory,
     "package.json",

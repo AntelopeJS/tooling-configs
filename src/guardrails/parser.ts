@@ -14,3 +14,18 @@ export function typescript(): typeof ts {
   compiler = loaded;
   return compiler;
 }
+
+/** `node` without surrounding parentheses, `as`, `satisfies`, angle-bracket casts or non-null assertions. */
+export function unwrapped(node: ts.Expression): ts.Expression {
+  const compiler = typescript();
+  let current = node;
+  while (
+    compiler.isParenthesizedExpression(current) ||
+    compiler.isAsExpression(current) ||
+    compiler.isSatisfiesExpression(current) ||
+    compiler.isTypeAssertionExpression(current) ||
+    compiler.isNonNullExpression(current)
+  )
+    current = current.expression;
+  return current;
+}

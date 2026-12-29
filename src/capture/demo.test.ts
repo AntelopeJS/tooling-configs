@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -9,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
 
 import { child, object, parseJson, type JsonObject } from "../garden/json.ts";
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import {
   checkoutSettings,
@@ -21,8 +21,7 @@ import {
 } from "./demo.ts";
 
 function repo(t: test.TestContext, manifests: JsonObject): string {
-  const root = mkdtempSync(join(tmpdir(), "capture-demo-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "capture-demo-");
   for (const [dir, manifest] of Object.entries(manifests)) {
     mkdirSync(join(root, dir), { recursive: true });
     writeFileSync(join(root, dir, "package.json"), JSON.stringify(manifest));
@@ -168,8 +167,7 @@ function patchedDemo(
   root: string,
   config: string,
 ): string {
-  const demo = mkdtempSync(join(tmpdir(), "capture-checkout-"));
-  t.after(() => rmSync(demo, { recursive: true, force: true }));
+  const demo = tempDir(t, "capture-checkout-");
   writeFileSync(
     join(demo, "package.json"),
     JSON.stringify({ name: "template-dms-demo", type: "module" }),

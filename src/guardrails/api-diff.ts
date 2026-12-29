@@ -30,6 +30,7 @@ import {
   dropFailedOutputs,
   revisionCounts,
 } from "./revisions.ts";
+import type { ExportTarget, Manifest } from "./package.ts";
 import { runtimeDiff } from "./runtime-diff.ts";
 import { hiddenSubpath } from "./published-entries.ts";
 import { testEntryNotice } from "./test-entries.ts";
@@ -39,8 +40,6 @@ import {
   packagesAt,
   unpublishedAt,
   isExportPath,
-  type ExportTarget,
-  type ProofManifest,
 } from "./typescript.ts";
 
 interface PublishedTarget {
@@ -107,7 +106,7 @@ function declarationTarget(target: string): string {
   );
 }
 
-function entryPatterns(manifest: ProofManifest): PublishedTarget[] {
+function entryPatterns(manifest: Manifest): PublishedTarget[] {
   const targets = exportTargets(manifest.exports);
   for (const key of ["main", "types", "typings"] as const) {
     const target = manifest[key];
@@ -185,7 +184,7 @@ function bundledDeclaration(
 
 function publishedEntries(
   directory: string,
-  manifest: ProofManifest,
+  manifest: Manifest,
   emitted: ReturnType<typeof emitDeclarations>,
   scratch: string,
 ) {
@@ -289,7 +288,7 @@ function emittedPaths(
 /** The published entries, failing first on the declaration errors of the modules they reach, so a module whose declaration TypeScript withheld is reported by its own diagnostic. */
 function publishedDeclarationEntries(
   { directory, scratch }: PackagePaths,
-  manifest: ProofManifest,
+  manifest: Manifest,
   emitted: ReturnType<typeof emitDeclarations>,
 ) {
   const published = publishedEntries(directory, manifest, emitted, scratch);
@@ -306,7 +305,7 @@ function publishedDeclarationEntries(
 
 function bundlePackage(
   paths: PackagePaths,
-  manifest: ProofManifest,
+  manifest: Manifest,
   policy?: AddedPolicy,
 ): BundledPackage {
   const { directory, output, scratch } = paths;

@@ -6,21 +6,13 @@ import test from "node:test";
 
 import { parseManifest, PREPARE_INSTALL } from "./package.ts";
 import { runScript, SCRIPT_SHELLS, writeTool } from "./helpers/shell.ts";
-import { bin, commit, put, read, testRepo } from "./helpers/test-repo.ts";
+import { bin, put, read, syncedRepo } from "./helpers/test-repo.ts";
 
 const PREVIOUS_PREPARE =
   "if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && command -v lefthook >/dev/null 2>&1; then lefthook install; fi";
 const POSIX_PREPARE =
   "if [ -e .git ] && command -v git >/dev/null 2>&1 && command -v lefthook >/dev/null 2>&1 && GIT_DIR=.git GIT_WORK_TREE=. git rev-parse --git-dir >/dev/null 2>&1; then GIT_DIR=.git GIT_WORK_TREE=. lefthook install; fi";
 const HOOK_MARKER = "lefthook-installed-here";
-
-function syncedRepo(t: Parameters<typeof testRepo>[0]): string {
-  const root = testRepo(t);
-  const result = bin(root, "sync");
-  assert.equal(result.status, 0, result.stderr);
-  commit(root);
-  return root;
-}
 
 function preparedScript(root: string): string {
   const prepare = parseManifest(read(root, "package.json")).scripts?.prepare;

@@ -1,6 +1,6 @@
 import type ts from "typescript";
 
-import { typescript } from "./parser.ts";
+import { typescript, unwrapped } from "./parser.ts";
 
 /** The lint configs a repository writes, at any depth: `oxlint.config.*`, `.oxlintrc.json`, `.oxlintrc.jsonc` and `eslint.config.*`. */
 export const LINT_CONFIG_FILE =
@@ -21,20 +21,6 @@ const WEAK_SEVERITIES = new Set(["off", "allow", "warn"]);
 const WEAK_LEVELS = new Set(["0", "1"]);
 
 type Declarations = ReadonlyMap<string, ts.Expression>;
-
-function unwrapped(node: ts.Expression): ts.Expression {
-  const compiler = typescript();
-  let current = node;
-  while (
-    compiler.isParenthesizedExpression(current) ||
-    compiler.isAsExpression(current) ||
-    compiler.isSatisfiesExpression(current) ||
-    compiler.isTypeAssertionExpression(current) ||
-    compiler.isNonNullExpression(current)
-  )
-    current = current.expression;
-  return current;
-}
 
 /** The expression `node` stands for: itself, or the initializer of the same-file variable it names. */
 function resolved(

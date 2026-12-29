@@ -267,12 +267,8 @@ function managerSteps(manager: string, args: readonly string[]): Step[] {
   if (verb === undefined) return [];
   if (EXEC_VERBS.has(verb))
     return pointedAt(execSteps(args.slice(first.index + 1)), first.targets);
-  if (tscCommand(verb))
-    return pointedAt(programSteps(args.slice(first.index)), first.targets);
-  const nuxt = nuxtTypecheckSteps(args.slice(first.index));
-  if (nuxt.length) return pointedAt(nuxt, first.targets);
-  const test = testSteps(args.slice(first.index));
-  if (test.length) return pointedAt(test, first.targets);
+  const program = programSteps(args.slice(first.index));
+  if (program.length) return pointedAt(program, first.targets);
   const run = verb === "run" || verb === "run-script";
   const second = run
     ? skipOptions(args, first.index + 1, valued)

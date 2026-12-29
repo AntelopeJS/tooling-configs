@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { runCliAsync } from "../guardrails/cli.ts";
+import { runCli } from "../guardrails/cli.ts";
 import { parseCaptureArgs } from "../capture/demo.ts";
 import { capture } from "../capture/run.ts";
 import { repositoryRoot } from "../guardrails/files.ts";
@@ -10,7 +10,7 @@ const SIGNAL_EXIT = new Map<NodeJS.Signals, number>([
   ["SIGTERM", 143],
 ]);
 
-void runCliAsync(async () => {
+void runCli(async () => {
   const args = parseCaptureArgs(process.argv.slice(2));
   const controller = new AbortController();
   let exitCode = 1;

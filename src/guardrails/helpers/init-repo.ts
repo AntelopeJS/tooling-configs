@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 
 import { checkRun, run } from "../../garden/helpers/builders.ts";
 import { FakeApi } from "../../garden/helpers/fake-api.ts";
+import { tempDir } from "../../helpers/temp-dir.ts";
 import { toolingVersions } from "../package.ts";
 import { put } from "./test-repo.ts";
 
@@ -13,8 +13,7 @@ const NAME = "onboarded";
 
 /** A git repository that was never onboarded: a package.json, one source file, no `.gitignore`, no workflow, nothing committed. */
 export function bareRepo(t: TestContext): string {
-  const root = mkdtempSync(join(tmpdir(), "antelope-init-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-init-");
   execFileSync("git", ["init", "-q"], { cwd: root });
   put(
     root,
@@ -27,8 +26,7 @@ export function bareRepo(t: TestContext): string {
 
 /** A JavaScript repository `npm init` created, as cloud-commit-url-probe was before onboarding: no `packageManager`, npm's `"type": "commonjs"` and failing default `test` script, no `typecheck` script, no tsconfig, npm's lockfile, and a `server.js` with an untyped function that oxfmt would rewrap. */
 export function bareJsRepo(t: TestContext): string {
-  const root = mkdtempSync(join(tmpdir(), "antelope-init-js-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-init-js-");
   execFileSync("git", ["init", "-q"], { cwd: root });
   put(
     root,

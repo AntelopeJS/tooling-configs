@@ -7,7 +7,6 @@ import {
 } from "node:child_process";
 import {
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -15,11 +14,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { tempDir } from "../../helpers/temp-dir.ts";
 import { ANTELOPE_STYLE } from "../../oxc/fmt.ts";
 import { CHECKS_SKIP_ENV } from "../checks.ts";
 import { CHECKS_CONCURRENCY_ENV } from "../step-concurrency.ts";
@@ -65,8 +64,7 @@ export function commit(root: string, message = "Fixture"): void {
 }
 
 export function testRepo(t: TestContext, checksWorkflow = true): string {
-  const root = mkdtempSync(join(tmpdir(), "antelope-guardrails-"));
-  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
+  const root = tempDir(t, "antelope-guardrails-");
   execFileSync("git", ["init", "-q"], { cwd: root });
   put(root, ".gitignore", "node_modules\n");
   if (checksWorkflow)
@@ -80,6 +78,15 @@ export function testRepo(t: TestContext, checksWorkflow = true): string {
     "package.json",
     '{\n  "name": "guardrails-test",\n  "type": "module",\n  "packageManager": "npm@11.0.0"\n}\n',
   );
+  commit(root);
+  return root;
+}
+
+/** A {@link testRepo} with `antelopejs-sync` already run and committed. */
+export function syncedRepo(t: TestContext, checksWorkflow = true): string {
+  const root = testRepo(t, checksWorkflow);
+  const result = bin(root, "sync");
+  assert.equal(result.status, 0, result.stderr);
   commit(root);
   return root;
 }

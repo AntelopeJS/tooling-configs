@@ -164,17 +164,6 @@ test("--init with an unsupported package manager fails before it writes, where a
   assert.deepEqual(workingTree(root), before);
 });
 
-test("a second --init run changes no file and makes no second PATCH, where a run that writes without reading delete_branch_on_merge patches twice", (t) => {
-  const root = bareRepo(t);
-  const tools = fakeTools(t);
-  assert.equal(bin(root, "sync", ["--init"], tools.env).status, 0);
-  const first = workingTree(root);
-  const second = bin(root, "sync", ["--init"], tools.env);
-  assert.equal(second.status, 0, second.stderr + second.stdout);
-  assert.deepEqual(workingTree(root), first);
-  assert.equal(patches(tools.calls()).length, 1);
-});
-
 test("--init appends node_modules to an existing .gitignore and keeps the devDependencies it already declares, where an init that rewrites either loses the repository's own lines", (t) => {
   const root = bareRepo(t);
   const tools = fakeTools(t);

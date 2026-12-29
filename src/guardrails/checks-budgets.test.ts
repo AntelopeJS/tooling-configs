@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import {
   SKIP_SCRIPTS,
   bin,
@@ -293,8 +292,7 @@ function shallowClone(t: TestContext, message: string): string {
     put(upstream, file, file);
     commit(upstream, `chore: add ${file}`);
   }
-  const root = join(mkdtempSync(join(tmpdir(), "antelope-budgets-")), "clone");
-  t.after(() => rmSync(dirname(root), { recursive: true, force: true }));
+  const root = join(tempDir(t, "antelope-budgets-"), "clone");
   git(
     upstream,
     "clone",

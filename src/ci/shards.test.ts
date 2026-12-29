@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import {
   assignShards,
   meanWeights,
@@ -103,8 +103,7 @@ test("files measured at zero seconds spread across shards instead of piling onto
 });
 
 test("testFiles keys nested test files with / on every platform, so a Windows glob's \\ never reaches shardFiles or the weights", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "test-files-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "test-files-");
   mkdirSync(join(root, "src/b/c"), { recursive: true });
   writeFileSync(join(root, "src/b/c/x.test.ts"), "");
   writeFileSync(join(root, "src/a.test.ts"), "");

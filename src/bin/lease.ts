@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-import { runCliAsync } from "../guardrails/cli.ts";
+import { runCli } from "../guardrails/cli.ts";
 import { down, gc, run, status, statusTable } from "../lease/commands.ts";
 import { isServerRole } from "../lease/env.ts";
 
@@ -81,7 +81,7 @@ async function gcVerb(args: string[]): Promise<number> {
   return 0;
 }
 
-await runCliAsync(async () => {
+await runCli(async () => {
   const argv = process.argv.slice(2);
   const split = argv.indexOf("--");
   const [verb, ...args] = split === -1 ? argv : argv.slice(0, split);

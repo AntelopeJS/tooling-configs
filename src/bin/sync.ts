@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { runCliAsync } from "../guardrails/cli.ts";
+import { runCli } from "../guardrails/cli.ts";
 import { SYNCED_CONTEXTS } from "../guardrails/ci-contexts.ts";
 import { callsVerdictWorkflow } from "../guardrails/ci-verdict.ts";
 import { CI_PATH } from "../guardrails/ci-workflow.ts";
@@ -128,7 +128,7 @@ function init(): number {
   return failed || cleanup.kind === "unavailable" ? 1 : 0;
 }
 
-runCliAsync(async () => {
+runCli(async () => {
   const { values } = parseArgs({
     options: {
       check: { type: "boolean" },

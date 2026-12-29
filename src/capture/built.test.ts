@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
 import type { JsonObject } from "../garden/json.ts";
+import { tempDir } from "../helpers/temp-dir.ts";
 import { missingBuildOutput } from "./built.ts";
 
 function repo(
@@ -12,8 +12,7 @@ function repo(
   manifests: Record<string, JsonObject>,
   built: string[],
 ): string {
-  const root = mkdtempSync(join(tmpdir(), "capture-built-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "capture-built-");
   for (const [dir, manifest] of Object.entries(manifests)) {
     mkdirSync(join(root, dir), { recursive: true });
     writeFileSync(join(root, dir, "package.json"), JSON.stringify(manifest));

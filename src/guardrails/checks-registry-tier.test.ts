@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter } from "node:path";
 import test, { type TestContext } from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import { CHECK_STEPS, REGISTRY_STEPS } from "./checks.ts";
 import { listen } from "./helpers/http-server.ts";
@@ -128,8 +128,7 @@ test("a packument read retries a 503, where a read that gives up on the first 5x
 
 test("a registry run reads the registry pnpm config gives when no npm_config_registry is set, as under pnpm exec, where a lookup of the environment alone reads npmjs", async (t) => {
   const url = await stubRegistry(t, { [UNPUBLISHED]: "1.3.1" });
-  const tools = mkdtempSync(join(tmpdir(), "antelope-pnpm-"));
-  t.after(() => rmSync(tools, { recursive: true, force: true }));
+  const tools = tempDir(t, "antelope-pnpm-");
   writeTool(
     tools,
     "pnpm",

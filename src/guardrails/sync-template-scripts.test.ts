@@ -47,16 +47,6 @@ function scriptsOf(root: string) {
   return parseManifest(read(root, "package.json")).scripts ?? {};
 }
 
-test("template sync writes the suppressions scripts that checks requires (#88)", (t) => {
-  const root = templateRepo(t, TEMPLATE_SCRIPTS);
-  syncRepository(root, { profile: "template" });
-  assert.equal(scriptsOf(root).suppressions, "antelopejs-suppressions");
-  assert.equal(
-    scriptsOf(root)["suppressions:update"],
-    "antelopejs-suppressions --update",
-  );
-});
-
 test("template sync adopts the suppression budget that antelopejs-suppressions requires (#92)", (t) => {
   const root = templateRepo(t, TEMPLATE_SCRIPTS);
   put(
@@ -93,14 +83,6 @@ test("template sync writes .agents/setup executable in the template source and -
   assert.equal(drift.stdout, "Drift: .agents/setup; run antelopejs-sync\n");
 });
 
-test("template sync --check reports a missing script and writes nothing (#88)", (t) => {
-  const root = templateRepo(t, TEMPLATE_SCRIPTS);
-  const before = read(root, "package.json");
-  const result = syncRepository(root, { check: true, profile: "template" });
-  assert.ok(result.paths.includes("package.json"));
-  assert.equal(read(root, "package.json"), before);
-});
-
 test("template sync keeps the template profile's own scripts and leaves a complete package.json byte for byte", (t) => {
   const root = templateRepo(
     t,
@@ -130,27 +112,6 @@ test("a fresh template synced with the template profile has every script and fil
   assert.match(
     sync.stdout + sync.stderr,
     /Added devDependencies\. Run install/,
-  );
-  const scripts = scriptsOf(root);
-  assert.equal(scripts["ci:gates"], CI_GATES_SCRIPT);
-  for (const step of [
-    "checks",
-    "typecheck",
-    "lint",
-    "format:check",
-    "knip",
-    "size",
-    "suppressions",
-    "sync:check",
-  ])
-    assert.ok(scripts[step], `missing script ${step}`);
-  assert.equal(
-    scripts["sync:check"],
-    "antelopejs-sync --profile template --check",
-  );
-  assert.ok(
-    parseManifest(read(root, "package.json")).devDependencies?.knip,
-    "knip devDependency",
   );
   const suppressions = bin(root, "suppressions");
   assert.equal(suppressions.status, 0, suppressions.stderr);

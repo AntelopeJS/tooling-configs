@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import { bytesOf } from "./helpers/files.ts";
 import { keepDemoLogs } from "./logs.ts";
 
@@ -29,7 +30,6 @@ test("keepDemoLogs copies the demo logs out of a checkout that is then deleted, 
 });
 
 test("a demo that wrote no log keeps nothing", (t) => {
-  const demo = mkdtempSync(join(tmpdir(), "capture-logs-"));
-  t.after(() => rmSync(demo, { recursive: true, force: true }));
+  const demo = tempDir(t, "capture-logs-");
   assert.deepEqual(keepDemoLogs(demo), []);
 });

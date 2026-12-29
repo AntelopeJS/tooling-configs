@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import ts from "typescript";
 import ts5 from "typescript5";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import { asInstalledCompilerReads } from "./installed-typescript.ts";
 
 /** Configs that leave some option TypeScript 6 changed the default of unset, as tsconfig `compilerOptions`. */
@@ -74,8 +74,7 @@ function emitted(
 
 for (const config of CONFIGS)
   test(`TypeScript 6 reads ${JSON.stringify(config)} from a TypeScript 5 package with TypeScript 5's lib and emit, where an overlay with a fixed ES5 target, no interop default or strict mode on scripts differs`, (t) => {
-    const directory = mkdtempSync(join(tmpdir(), "antelope-installed-ts-"));
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const directory = tempDir(t, "antelope-installed-ts-");
     const files = [join(directory, "index.ts"), join(directory, "script.ts")];
     writeFileSync(files[0], SOURCE);
     writeFileSync(files[1], SCRIPT);

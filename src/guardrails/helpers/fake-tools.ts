@@ -1,16 +1,10 @@
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { tempDir } from "../../helpers/temp-dir.ts";
 import { TSGOLINT } from "../../oxc/helpers/tsgolint.ts";
 import { toolingVersions } from "../package.ts";
 import { writeTool } from "./shell.ts";
@@ -153,8 +147,7 @@ export function fakeTools(
     failingInstall = 0,
   }: { refusesPatch?: boolean; failingInstall?: number } = {},
 ): FakeTools {
-  const directory = mkdtempSync(join(tmpdir(), "antelope-fake-tools-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const directory = tempDir(t, "antelope-fake-tools-");
   const log = join(directory, "calls.log");
   const state = join(directory, "delete-branch-on-merge");
   writeFileSync(log, "");

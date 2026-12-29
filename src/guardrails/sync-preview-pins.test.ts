@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { realpathSync } from "node:fs";
 import test from "node:test";
 
 import { parseManifest } from "./package.ts";
-import { writeTool } from "./helpers/shell.ts";
+import { recordingPnpm } from "./helpers/shell.ts";
 import { binAsync, commit, put, read, testRepo } from "./helpers/test-repo.ts";
 import { stubRegistry } from "./helpers/registry.ts";
 
@@ -31,19 +29,7 @@ test("sync rewrites a preview pin whose stable release is published to its tilde
     [],
     { "@antelopejs/released": ["0.5.2"] },
   );
-  const directory = mkdtempSync(join(tmpdir(), "antelope-pnpm-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const log = join(directory, "calls.log");
-  writeTool(
-    directory,
-    "pnpm",
-    `require("node:fs").appendFileSync(${JSON.stringify(log)}, [require("node:fs").realpathSync.native(process.cwd()), ...process.argv.slice(2)].join(" ") + "\\n");`,
-  );
-  const pnpm = {
-    env: { PATH: `${directory}${delimiter}${process.env.PATH ?? ""}` },
-    calls: (): string[] =>
-      existsSync(log) ? read(directory, "calls.log").trim().split("\n") : [],
-  };
+  const pnpm = recordingPnpm(t);
   const result = await binAsync(root, "sync", [], {
     ...pnpm.env,
     npm_config_registry: registry,

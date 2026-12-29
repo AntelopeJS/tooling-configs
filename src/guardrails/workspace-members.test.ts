@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+
+import { tempDir } from "../helpers/temp-dir.ts";
 
 import { put, read } from "./helpers/test-repo.ts";
 import { parseManifest, toolingVersions } from "./package.ts";
@@ -24,8 +23,7 @@ function bunWorkspace(
   fields: BunWorkspaceFields,
   specs: { root: string; member: string },
 ): string {
-  const root = mkdtempSync(join(tmpdir(), "antelope-bun-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-bun-");
   put(
     root,
     "package.json",
@@ -128,8 +126,7 @@ test("a catalog that merges itself leaves the aligner to pnpm's own error, where
 
 /** A pnpm workspace whose member `a` lints with `oxlint` and holds `config` as `name`. */
 function lintedMember(t: TestContext, name: string, config: string): string {
-  const root = mkdtempSync(join(tmpdir(), "antelope-members-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, "antelope-members-");
   put(root, "package.json", '{ "name": "root" }\n');
   put(root, "pnpm-workspace.yaml", "packages:\n  - a\n");
   put(

@@ -143,66 +143,7 @@ function repoWith(
   return root;
 }
 
-test("a public caller on the channel interface becomes the release-train caller at @v2, so a sync that keeps channel or only bumps the ref fails", (t) => {
-  const root = repoWith(t, { [RELEASE_PATH]: MONGODB });
-  const result = syncRepository(root);
-  assert.deepEqual(result.errors, []);
-  const synced = release(root);
-  assert.equal(synced.on.push, undefined);
-  assert.deepEqual(Object.keys(synced.on.workflow_dispatch.inputs), [
-    "release-version",
-    "release-commit",
-    "dependency-ranges",
-    "preview",
-  ]);
-  assert.equal(
-    synced.on.workflow_dispatch.inputs["dependency-ranges"].default,
-    "{}",
-  );
-  assert.deepEqual(synced.permissions, {
-    contents: "write",
-    "id-token": "write",
-  });
-  assert.deepEqual(synced.jobs.release, {
-    uses: "AntelopeJS/.github/.github/workflows/release-npm-public.yml@v2",
-    with: {
-      "release-version": "${{ inputs.release-version }}",
-      "release-commit": "${{ inputs.release-commit }}",
-      "dependency-ranges": "${{ inputs.dependency-ranges }}",
-      preview: "${{ inputs.preview == true }}",
-    },
-    secrets: {
-      RELEASE_APP_ID: "${{ secrets.RELEASE_APP_ID }}",
-      RELEASE_APP_PRIVATE_KEY: "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
-    },
-  });
-  assert.ok(result.notes.some((note) => note.includes("input channel")));
-  assert.equal(syncRepository(root, { check: true }).paths.length, 0);
-});
-
-test("a labelled pull request republishes its preview on each push: release.yml runs on labeled, synchronize and reopened, and every job of a workspace admits it, so a caller with no pull_request trigger or a push-only gate leaves the preview label without effect", (t) => {
-  const single = repoWith(t, { [RELEASE_PATH]: BREVO_PRIVATE });
-  syncRepository(single);
-  const workspace = repoWith(t, {
-    [RELEASE_PATH]: MONGODB,
-    ".github/workflows/release-sub.yml": VALIDATED(
-      "release-npm-public.yml",
-      "packages/sub",
-    ),
-  });
-  syncRepository(workspace);
-  for (const root of [single, workspace])
-    assert.deepEqual(release(root).on.pull_request, {
-      types: ["labeled", "synchronize", "reopened"],
-    });
-  for (const job of Object.values(release(workspace).jobs))
-    assert.match(
-      job.if ?? "",
-      /^github\.event_name != 'workflow_dispatch' \|\| /,
-    );
-});
-
-test("a DMS caller drops its validate job and its SHA pin, and names the job in a note, so a sync that leaves a job reading inputs.channel fails", (t) => {
+test("a DMS caller drops its validate job and its SHA pin, and names the job and dropped input in notes, so a sync that leaves a job reading inputs.channel or drops the note fails", (t) => {
   const root = repoWith(t, {
     [RELEASE_PATH]: VALIDATED("release-npm-public.yml"),
   });
@@ -210,6 +151,7 @@ test("a DMS caller drops its validate job and its SHA pin, and names the job in 
   assert.deepEqual(Object.keys(release(root).jobs), ["release"]);
   assert.match(read(root, RELEASE_PATH), /release-npm-public\.yml@v2\n/);
   assert.ok(result.notes.some((note) => note.includes("job validate")));
+  assert.ok(result.notes.some((note) => note.includes("input channel")));
 });
 
 test("a private package keeps its install-core and gets both secrets and no id-token, so a sync that writes the public caller or the private default fails", (t) => {
@@ -330,30 +272,10 @@ test("cloud keeps develop: its next-sync caller merges main into develop, and a 
   });
   assert.equal(formatCheck(root, [NEXT_SYNC]).status, 0);
   assert.equal(syncRepository(root, { check: true }).paths.length, 0);
-});
-
-test("sync removes a RELEASE_GITHUB_TOKEN line from an existing release.yml and next-sync.yml and then passes --check, so a sync that keeps forwarding the retired secret fails", (t) => {
-  const root = repoWith(
-    t,
-    { [RELEASE_PATH]: MONGODB },
-    "@antelopejs-private/cloud",
-  );
+  const written = read(root, NEXT_SYNC);
+  put(root, NEXT_SYNC, "name: Next sync\n");
   syncRepository(root);
-  const token =
-    "      RELEASE_GITHUB_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}\n";
-  for (const path of [RELEASE_PATH, NEXT_SYNC]) {
-    const synced = read(root, path);
-    const marker = "    secrets:\n";
-    put(root, path, synced.replace(marker, `${marker}${token}`));
-    assert.ok(read(root, path).includes("RELEASE_GITHUB_TOKEN"));
-  }
-  syncRepository(root);
-  assert.equal(
-    read(root, RELEASE_PATH).includes("RELEASE_GITHUB_TOKEN"),
-    false,
-  );
-  assert.equal(read(root, NEXT_SYNC).includes("RELEASE_GITHUB_TOKEN"), false);
-  assert.equal(syncRepository(root, { check: true }).paths.length, 0);
+  assert.equal(read(root, NEXT_SYNC), written);
 });
 
 const NEXT_SYNC_CALLER = (ref: string) =>

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { tempDir } from "../helpers/temp-dir.ts";
 import {
   API_BUILD_SCRIPT,
   apiRepo,
@@ -89,8 +89,7 @@ test("api-diff resolves `paths` targets against a tsconfig `baseUrl` that is not
 test("api-diff follows the runtime alias when the temporary directory is reached through a symlink", (t) => {
   const root = aliasedRepo(t, SOURCE_ALIAS);
   changeBehindAlias(root);
-  const temporary = mkdtempSync(join(tmpdir(), "antelope-alias-link-"));
-  t.after(() => rmSync(temporary, { recursive: true, force: true }));
+  const temporary = tempDir(t, "antelope-alias-link-");
   mkdirSync(join(temporary, "real"));
   symlinkSync(join(temporary, "real"), join(temporary, "link"), "dir");
   assertBothHalvesChanged(
