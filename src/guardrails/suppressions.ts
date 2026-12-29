@@ -302,17 +302,12 @@ function blobs(root: string, specs: string[]): (string | undefined)[] {
   return texts;
 }
 
-/**
- * What `read` finds in authored code files at a committed revision, or in the
- * index when `revision` is the empty string. Without `files` every file of
- * that tree is read.
- */
-function atRevision<T>(
+/** Suppressions in authored code files at a committed revision, or in the index when `revision` is the empty string. Without `files` every file of that tree is read. */
+export function revisionSuppressions(
   root: string,
   revision: string,
-  read: (file: string, text: string) => T[],
   files?: string[],
-): T[] {
+): Suppression[] {
   const listed =
     files ??
     execFileSync(
@@ -331,17 +326,8 @@ function atRevision<T>(
   );
   return code.flatMap((file, index) => {
     const text = texts[index];
-    return text === undefined ? [] : read(file, text);
+    return text === undefined ? [] : suppressionsIn(file, text);
   });
-}
-
-/** Suppressions in authored code files at a committed revision, or in the index when `revision` is the empty string. */
-export function revisionSuppressions(
-  root: string,
-  revision: string,
-  files?: string[],
-): Suppression[] {
-  return atRevision(root, revision, suppressionsIn, files);
 }
 
 /** The budget key of a config rule-off: its rule and the glob it is switched off for, so a wider or moved scope is a new key at ceiling 0. */

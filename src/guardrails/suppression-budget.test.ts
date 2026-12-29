@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
@@ -9,6 +8,7 @@ import { syncRepository } from "./sync.ts";
 import {
   bin,
   commit,
+  git,
   linkOxlint,
   put,
   read,
@@ -46,10 +46,6 @@ function budgetRepo(t: Parameters<typeof testRepo>[0]): string {
   );
   commit(root);
   return root;
-}
-
-function git(root: string, args: string[]): void {
-  execFileSync("git", args, { cwd: root });
 }
 
 test("a suppression over its ceiling fails with its file:line and the fix; removing one passes quietly and --update lowers without ever raising", (t) => {

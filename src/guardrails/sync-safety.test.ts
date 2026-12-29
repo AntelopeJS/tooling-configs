@@ -22,19 +22,9 @@ import { bin, put, read, testRepo } from "./helpers/test-repo.ts";
 const LEGACY =
   "- Explain non-obvious constraints and decisions in comments; avoid restating the code. Document public contracts with TSDoc.";
 
-function readyRepo(t: Parameters<typeof testRepo>[0]): string {
-  const root = testRepo(t);
-  put(
-    root,
-    ".github/workflows/ci.yml",
-    "jobs:\n  checks:\n    steps:\n      - run: pnpm run checks\n",
-  );
-  return root;
-}
-
 for (const shell of SCRIPT_SHELLS) {
   test(`${shell}: prepare is a silent no-op without git metadata, git, or lefthook, and installs only in a work tree`, (t) => {
-    const root = readyRepo(t);
+    const root = testRepo(t);
     const manifest = parseManifest(
       managedPackage(read(root, "package.json"), toolingVersions()),
     );
@@ -88,7 +78,7 @@ for (const shell of SCRIPT_SHELLS) {
 }
 
 test("prepare preserves a command mentioning lefthook and upgrades the previous managed install", (t) => {
-  const root = readyRepo(t);
+  const root = testRepo(t);
   put(
     root,
     "package.json",
@@ -127,7 +117,7 @@ for (const [file, target, specifier] of [
   [".knip.json", "knip.config.ts", "@antelopejs/tooling-configs/knip"],
 ]) {
   test(`sync blocks ${file} before any write and explains the migration in normal and check mode`, (t) => {
-    const root = readyRepo(t);
+    const root = testRepo(t);
     put(root, file, "{}\n");
     const before = read(root, "package.json");
     for (const args of [[], ["--check"]]) {
@@ -149,7 +139,7 @@ for (const [file, specifier] of [
   ["knip.config.ts", "@antelopejs/tooling-configs/knip"],
 ]) {
   test(`sync never replaces an unrecognized ${file}`, (t) => {
-    const root = readyRepo(t);
+    const root = testRepo(t);
     put(root, file, "export default { custom: true };\n");
     for (const args of [[], ["--check"]]) {
       const result = bin(root, "sync", args);
@@ -163,7 +153,7 @@ for (const [file, specifier] of [
 }
 
 test("lefthook merges managed commands without losing other commands, hooks, options, or key order", (t) => {
-  const root = readyRepo(t);
+  const root = testRepo(t);
   put(
     root,
     "lefthook.yml",
@@ -183,7 +173,7 @@ test("lefthook merges managed commands without losing other commands, hooks, opt
 });
 
 test("sync writes the page length hook only while the repository opts in to the Docs standard, where a hook every repository gets blocks a page its CI accepts", (t) => {
-  const root = readyRepo(t);
+  const root = testRepo(t);
   const manifest = read(root, "package.json");
   const hook =
     /antelopejs-docs-length:\n {6}glob: "\*\.\{md,mdc\}"\n {6}run: npm exec -- antelopejs-check-docs-length \{staged_files\}\n/;
@@ -202,7 +192,7 @@ test("sync writes the page length hook only while the repository opts in to the 
 });
 
 test("sync removes the size, suppressions and typecheck hooks earlier releases wrote, keeps the repository's own, and drops a hook left empty", (t) => {
-  const root = readyRepo(t);
+  const root = testRepo(t);
   const legacy = (prePush: string) =>
     `pre-commit:\n  commands:\n    custom:\n      run: echo custom\n    antelopejs-size:\n      run: pnpm exec antelopejs-check-size --staged {staged_files}\n    antelopejs-suppressions:\n      run: pnpm exec antelopejs-suppressions --staged\npre-push:\n  commands:\n    antelopejs-typecheck:\n      run: pnpm run typecheck\n${prePush}`;
   put(root, "lefthook.yml", legacy(""));
@@ -227,7 +217,7 @@ test("sync removes the size, suppressions and typecheck hooks earlier releases w
 });
 
 test("sync migrates CLAUDE prose into handwritten AGENTS and removes only the exact legacy comment instruction", (t) => {
-  const root = readyRepo(t);
+  const root = testRepo(t);
   put(
     root,
     "AGENTS.md",
@@ -254,7 +244,7 @@ test("sync migrates CLAUDE prose into handwritten AGENTS and removes only the ex
 });
 
 test("sync recognizes the consumer's single-line CLAUDE pointer without copying it", (t) => {
-  const root = readyRepo(t);
+  const root = testRepo(t);
   put(
     root,
     "CLAUDE.md",
@@ -266,7 +256,7 @@ test("sync recognizes the consumer's single-line CLAUDE pointer without copying 
 });
 
 test("sync moves the prose of a CLAUDE.md that also imports AGENTS.md without the import, where a sync that moves the file whole makes AGENTS.md import itself", (t) => {
-  const root = readyRepo(t);
+  const root = testRepo(t);
   put(root, "CLAUDE.md", "@AGENTS.md\n\nPrefer small commits.\n");
   assert.equal(bin(root, "sync").status, 0);
   const agents = read(root, "AGENTS.md");
@@ -311,7 +301,7 @@ test("missing checks CI is a note on sync and a failure on check; real run and r
 });
 
 test("type-aware configs install the matching tsgolint version and Nuxt gets its own default typecheck", (t) => {
-  const root = readyRepo(t);
+  const root = testRepo(t);
   put(root, "nuxt.config.ts", "export default {};\n");
   assert.equal(bin(root, "sync").status, 0);
   const manifest = parseManifest(read(root, "package.json"));
@@ -322,7 +312,7 @@ test("type-aware configs install the matching tsgolint version and Nuxt gets its
     manifest.devDependencies?.["oxlint-tsgolint"],
     own.devDependencies?.["oxlint-tsgolint"],
   );
-  const other = readyRepo(t);
+  const other = testRepo(t);
   put(other, "package.json", '{"dependencies":{"nuxt":"^4.0.0"}}\n');
   assert.equal(bin(other, "sync").status, 0);
   assert.equal(
@@ -332,7 +322,7 @@ test("type-aware configs install the matching tsgolint version and Nuxt gets its
 });
 
 test("self sync accepts source presets and runs source bins before a build", (t) => {
-  const root = readyRepo(t);
+  const root = testRepo(t);
   put(root, "package.json", '{"name":"@antelopejs/tooling-configs"}\n');
   put(
     root,
@@ -356,7 +346,7 @@ test("type-aware oxlint adds tsgolint for both generated and existing configs, b
     undefined,
     'import type {} from "@antelopejs/tooling-configs/oxc/lint";\nexport default { options: { "typeAware": true } };\n',
   ]) {
-    const root = readyRepo(t);
+    const root = testRepo(t);
     if (config) put(root, "oxlint.config.ts", config);
     assert.equal(bin(root, "sync").status, 0);
     assert.match(
@@ -366,7 +356,7 @@ test("type-aware oxlint adds tsgolint for both generated and existing configs, b
       /\d+\.\d+\.\d+/,
     );
   }
-  const root = readyRepo(t);
+  const root = testRepo(t);
   put(
     root,
     "oxlint.config.ts",
@@ -387,7 +377,7 @@ test("invalid hook mappings block the complete sync plan without losing files", 
     "pre-commit:\n  commands: [one, two]\n",
     "pre-push: [broken\n",
   ]) {
-    const root = readyRepo(t);
+    const root = testRepo(t);
     put(root, "lefthook.yml", content);
     const before = read(root, "package.json");
     for (const args of [[], ["--check"]]) {

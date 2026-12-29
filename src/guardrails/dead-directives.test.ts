@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -9,6 +8,7 @@ import { formatBudget } from "./suppression-budget.ts";
 import {
   bin,
   commit,
+  git,
   linkOxlint,
   put,
   testRepo,
@@ -107,22 +107,11 @@ function presetRepo(
   return root;
 }
 
-function head(root: string): string {
-  return execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: root,
-    encoding: "utf8",
-  }).trim();
-}
-
-function stage(root: string): void {
-  execFileSync("git", ["add", "-A"], { cwd: root });
-}
-
 /** The full check against `base` after committing the change, and the staged check before committing it. */
 function bothModes(root: string, change: () => void) {
-  const base = head(root);
+  const base = git(root, ["rev-parse", "HEAD"]);
   change();
-  stage(root);
+  git(root, ["add", "-A"]);
   const staged = bin(root, "suppressions", ["--staged"]);
   commit(root);
   const full = bin(root, "suppressions", ["--base", base]);

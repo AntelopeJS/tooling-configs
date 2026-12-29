@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import { generatedOutput } from "./files.ts";
@@ -8,6 +7,7 @@ import { docsSkillPaths } from "./docs-skills.ts";
 import {
   bin,
   commit,
+  git,
   linkOxlint,
   put,
   read,
@@ -51,10 +51,6 @@ const LEGACY_BUDGET = `${JSON.stringify(
   null,
   2,
 )}\n`;
-
-function git(root: string, args: string[]): string {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-}
 
 function agentRepo(t: Parameters<typeof testRepo>[0], budget: string): string {
   const root = testRepo(t);

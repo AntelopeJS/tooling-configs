@@ -60,13 +60,10 @@ function crashingRepo(t: TestContext): string {
   return root;
 }
 
-const CHECKS: [string, string[]][] = [["suppressions", []]];
-
-for (const [name, args] of CHECKS)
-  test(`${name} prints the JS plugin's error and stack when a plugin rule throws`, (t) => {
-    const root = crashingRepo(t);
-    const result = bin(root, name, args);
-    assert.equal(result.status, 1, result.stdout);
-    assert.match(result.stderr, /Error running JS plugin\./u);
-    assert.match(result.stderr, /Error: explode rule crashed\n\s+at Program /u);
-  });
+test("suppressions prints the JS plugin's error and stack when a plugin rule throws", (t) => {
+  const root = crashingRepo(t);
+  const result = bin(root, "suppressions");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Error running JS plugin\./u);
+  assert.match(result.stderr, /Error: explode rule crashed\n\s+at Program /u);
+});

@@ -146,12 +146,10 @@ function agentCounts(root: string): SuppressionCounts {
 }
 
 function summed(base: Record<string, number>, extra: Record<string, number>) {
-  const count = (map: Record<string, number>, key: string) =>
-    Object.hasOwn(map, key) ? map[key] : 0;
   return Object.fromEntries(
     [...new Set([...Object.keys(base), ...Object.keys(extra)])].map((key) => [
       key,
-      count(base, key) + count(extra, key),
+      countOf(base, key) + countOf(extra, key),
     ]),
   );
 }
@@ -235,7 +233,7 @@ function lowerEach(
 ): Record<string, number> {
   return Object.fromEntries(
     Object.entries(limits).flatMap(([rule, limit]) => {
-      const count = Object.hasOwn(current, rule) ? current[rule] : 0;
+      const count = countOf(current, rule);
       return count > 0 ? [[rule, Math.min(limit, count)]] : [];
     }),
   );

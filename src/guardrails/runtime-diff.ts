@@ -16,7 +16,11 @@ import {
   type Manifest,
   type PackageManager,
 } from "./package.ts";
-import { compareRevisions, workspaceManifests } from "./revisions.ts";
+import {
+  compareRevisions,
+  dropFailedOutputs,
+  workspaceManifests,
+} from "./revisions.ts";
 import { shimInvocation } from "./run-command.ts";
 import { builtEntries, type BuiltEntries } from "./runtime-entries.ts";
 import { testEntryNotice } from "./test-entries.ts";
@@ -291,7 +295,7 @@ function buildPackage(
     mkdirSync(dirname(destination), { recursive: true });
     describeEntry(describe, file, destination, directory);
   }
-  return { count: entries.length, entries, skipped: built.skipped, named };
+  return { entries, skipped: built.skipped, named };
 }
 
 /** Builds both committed revisions and compares published runtime metadata, leaving out the entries whose subpath matches a `skipRuntime` glob. */
@@ -312,7 +316,6 @@ export function runtimeDiff(
     (worktree, output, scratch) => {
       const packages = packagesAt(worktree, true);
       const published: PublishedEntry[] = [];
-      let entries = 0;
       mkdirSync(scratch, { recursive: true });
       const describe = join(scratch, "describe.cjs");
       writeFileSync(describe, DESCRIBE);
@@ -339,7 +342,6 @@ export function runtimeDiff(
           );
           if (built === undefined) skippedPackages.add(directory);
           else {
-            entries += built.count;
             for (const target of built.skipped)
               skippedEntries.add(
                 testEntryNotice("Runtime API", directory, target),
@@ -357,28 +359,16 @@ export function runtimeDiff(
             );
           }
         } catch (error) {
-          failedPackages.add(directory);
+          failedPackages.add(folder);
           errors.push(
             `Execution error: ${directory}: ${error instanceof Error ? error.message : String(error)}\n`,
           );
         }
       }
-      for (const directory of failedPackages)
-        for (const side of ["base", "head"])
-          rmSync(
-            join(
-              dirname(output),
-              side,
-              encodeURIComponent(directory).replaceAll(".", "%2E"),
-            ),
-            {
-              recursive: true,
-              force: true,
-            },
-          );
+      dropFailedOutputs(output, failedPackages);
       return {
         packages: packages.map(({ directory }) => directory),
-        entries,
+        entries: published.length,
         published,
       };
     },

@@ -3,7 +3,6 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -15,10 +14,11 @@ import {
   describeAllowance,
   fillStars,
   recordVerdict,
+  targetPattern,
   type AddedPolicy,
   type PublishedEntry,
 } from "./added-entries.ts";
-import ts from "../typescript6.ts";
+import type ts from "typescript";
 
 import { autoImportDiff } from "./auto-imports.ts";
 import { bundleDeclarations, generatorEntry } from "./declaration-bundle.ts";
@@ -27,6 +27,7 @@ import { normalizeBundle } from "./declaration-order.ts";
 import {
   compareRevisions,
   DIRECTORY_LINK,
+  dropFailedOutputs,
   revisionCounts,
 } from "./revisions.ts";
 import { runtimeDiff } from "./runtime-diff.ts";
@@ -49,7 +50,6 @@ interface PublishedTarget {
 }
 
 interface BundledPackage {
-  count: number;
   published: PublishedEntry[];
   skipped: string[];
 }
@@ -132,17 +132,6 @@ function entryPatterns(manifest: ProofManifest): PublishedTarget[] {
     .filter(
       ({ target }) => /\.d\.[cm]?ts$/u.test(target) || target.includes("*"),
     );
-}
-
-/** Export stars are substitutions rather than path globs and can span directory separators. */
-function targetPattern(target: string): RegExp {
-  return new RegExp(
-    `^${target
-      .split("*")
-      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
-      .join("(.*)")}$`,
-    "u",
-  );
 }
 
 /** A published target outside the build output is no compiler emit; the package's own declaration at that path stands for it. */
@@ -331,7 +320,7 @@ function bundlePackage(
     manifest,
     emitted,
   );
-  if (!entries.length) return { count: 0, published: [], skipped };
+  if (!entries.length) return { published: [], skipped };
   bundleDependencies(directory, scratch);
   writeFileSync(
     join(scratch, "package.json"),
@@ -367,14 +356,14 @@ function bundlePackage(
   for (const [index, { entry }] of entries.entries()) {
     const path = join(output, entry);
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, normalizeBundle(ts, bundles[index]));
+    writeFileSync(path, normalizeBundle(bundles[index]));
   }
   if (policy !== undefined)
     for (const { file, subpath } of entries) {
       if (!allowedByGlob(policy, subpath)) continue;
       const emittedFile = join(scratch, file);
       const module = emitted.modules.get(resolve(emittedFile)) ?? emittedFile;
-      recordVerdict(policy, ts, {
+      recordVerdict(policy, {
         directory: paths.name,
         subpath,
         module,
@@ -382,7 +371,6 @@ function bundlePackage(
       });
     }
   return {
-    count: entries.length,
     published: entries.map(({ entry, subpath }) => ({
       path: `${paths.name === "." ? "_root" : paths.name}/${entry}`,
       directory: paths.name,
@@ -410,7 +398,6 @@ function declarationDiff(
       for (const { directory, reason } of unpublishedAt(worktree))
         unpublished.set(directory, reason);
       const published: PublishedEntry[] = [];
-      let entries = 0;
       for (const { directory, manifest } of packages) {
         const key = directory === "." ? "_root" : directory;
         try {
@@ -425,36 +412,26 @@ function declarationDiff(
             manifest,
             policy,
           );
-          entries += bundled.count;
           for (const target of bundled.skipped)
             skippedTests.add(testEntryNotice("API", directory, target));
           published.push(...bundled.published);
         } catch (error) {
-          failedPackages.add(directory);
+          failedPackages.add(key);
           errors.add(
             `Execution error: ${directory}${manifest.name === undefined ? "" : ` (${manifest.name})`}: ${error instanceof Error ? error.message : String(error)}\n`,
           );
         }
       }
-      for (const directory of failedPackages)
-        for (const side of ["base", "head"])
-          rmSync(
-            join(
-              dirname(output),
-              side,
-              directory === "." ? "_root" : directory,
-            ),
-            { recursive: true, force: true },
-          );
+      dropFailedOutputs(output, failedPackages);
       return {
         packages: packages.map(({ directory }) => directory),
-        entries,
+        entries: published.length,
         published,
       };
     },
     {
       policy,
-      collate: (output) => collateDeclarations(ts, output),
+      collate: collateDeclarations,
       annotate: labelHunks,
     },
   );

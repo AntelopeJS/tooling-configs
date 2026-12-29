@@ -8,8 +8,6 @@ import {
 } from "node:fs";
 import { join, relative } from "node:path";
 
-import type ts from "typescript";
-
 import { namedStatements } from "./declaration-order.ts";
 
 /** For each declaration name, each distinct text of that name and the entries that carry it. */
@@ -30,7 +28,6 @@ function byText([a]: [string, string[]], [b]: [string, string[]]): number {
 }
 
 function collectDeclarations(
-  compiler: typeof ts,
   output: string,
   entries: readonly string[],
 ): Declarations {
@@ -38,7 +35,6 @@ function collectDeclarations(
   for (const entry of entries) {
     const texts = new Map<string, string[]>();
     for (const { name, text } of namedStatements(
-      compiler,
       readFileSync(join(output, entry), "utf8"),
     ))
       texts.set(name, [...(texts.get(name) ?? []), text]);
@@ -148,10 +144,10 @@ export function labelHunks(diff: string, root: string): string {
 }
 
 /** Replaces the bundled entries under `output` with one `declarations.d.ts`: an index of the entries, then each declaration text once, under one `// In` line per entry that carries it, or `// In every entry`. A change shared by many entries is printed once, and an added or removed entry adds or removes one line per declaration it shares. Statements of one name are kept together in written order, so a reordered overload still differs. */
-export function collateDeclarations(compiler: typeof ts, output: string): void {
+export function collateDeclarations(output: string): void {
   const entries = entryFiles(output);
   if (!entries.length) return;
-  const declarations = collectDeclarations(compiler, output, entries);
+  const declarations = collectDeclarations(output, entries);
   const blocks = [...declarations]
     .sort(([a], [b]) => a.localeCompare(b))
     .flatMap(([, variants]) =>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { rmSync, symlinkSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -8,7 +8,7 @@ import {
   apiRepo,
   bin,
   commit,
-  PACKAGE_ROOT,
+  linkNodeModules,
   put,
   testRepo,
 } from "./helpers/test-repo.ts";
@@ -93,11 +93,7 @@ test("api-diff resolves package-local dependencies, keeps external types externa
       include: ["src/**/*"],
     }),
   );
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "packages/public/node_modules"),
-    "dir",
-  );
+  linkNodeModules(join(root, "packages/public"));
   put(
     root,
     "packages/public/src/index.ts",

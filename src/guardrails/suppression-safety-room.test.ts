@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import { formatBudget } from "./suppression-budget.ts";
 import {
   bin,
   commit,
+  git,
   linkOxlint,
   put,
   read,
@@ -30,10 +30,6 @@ const AUTH_FETCH = [
   "}",
   "",
 ].join("\n");
-
-function git(root: string, args: string[]): void {
-  execFileSync("git", args, { cwd: root, stdio: "pipe" });
-}
 
 function stage(root: string): void {
   git(root, ["add", "-A"]);

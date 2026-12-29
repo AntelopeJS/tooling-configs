@@ -19,8 +19,6 @@ import {
   installedTypeScriptMajor,
 } from "./installed-typescript.ts";
 
-type Compiler = typeof ts;
-
 /** A comparison result in the shape `apiDiff` joins: whether it differs and what to print. */
 interface ProofHalf {
   different: boolean;
@@ -57,18 +55,15 @@ function layerPaths(moduleRoot: string): Record<string, string[]> {
   );
 }
 
-function compilerOptions(
-  compiler: Compiler,
-  moduleRoot: string,
-): ts.CompilerOptions {
+function compilerOptions(moduleRoot: string): ts.CompilerOptions {
   const paths = layerPaths(moduleRoot);
   const config = join(moduleRoot, "tsconfig.json");
   const scan = { noEmit: true, allowJs: true, skipLibCheck: true };
   if (existsSync(config)) {
-    const read = compiler.readConfigFile(config, compiler.sys.readFile);
-    const parsed = compiler.parseJsonConfigFileContent(
+    const read = ts.readConfigFile(config, ts.sys.readFile);
+    const parsed = ts.parseJsonConfigFileContent(
       read.config ?? {},
-      compiler.sys,
+      ts.sys,
       moduleRoot,
       undefined,
       config,
@@ -81,9 +76,9 @@ function compilerOptions(
   }
   return {
     ...scan,
-    target: compiler.ScriptTarget.ESNext,
-    module: compiler.ModuleKind.ESNext,
-    moduleResolution: compiler.ModuleResolutionKind.Bundler,
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
     strict: true,
     allowImportingTsExtensions: true,
     resolveJsonModule: true,
@@ -92,14 +87,14 @@ function compilerOptions(
   };
 }
 
-const FORMAT_FLAGS = (compiler: Compiler) =>
-  compiler.TypeFormatFlags.NoTruncation |
-  compiler.TypeFormatFlags.UseStructuralFallback |
-  compiler.TypeFormatFlags.WriteTypeArgumentsOfSignature;
+const FORMAT_FLAGS =
+  ts.TypeFormatFlags.NoTruncation |
+  ts.TypeFormatFlags.UseStructuralFallback |
+  ts.TypeFormatFlags.WriteTypeArgumentsOfSignature;
 
 /** Prints a type the way the declaration half compares bundles: members and union constituents in canonical order, on one line. */
-function canonical(compiler: Compiler, text: string): string {
-  return normalizeBundle(compiler, `type Surface = ${text};`)
+function canonical(text: string): string {
+  return normalizeBundle(`type Surface = ${text};`)
     .replace(/^type Surface = /u, "")
     .replace(/;\s*$/u, "")
     .replace(/\s+/gu, " ")
@@ -108,33 +103,31 @@ function canonical(compiler: Compiler, text: string): string {
 }
 
 function memberList(
-  compiler: Compiler,
   checker: ts.TypeChecker,
   type: ts.Type,
   location: ts.Node,
 ): string {
-  const flags = FORMAT_FLAGS(compiler);
   const print = (value: ts.Type) =>
-    checker.typeToString(value, undefined, flags);
+    checker.typeToString(value, undefined, FORMAT_FLAGS);
   const members = [
     ...checker
-      .getSignaturesOfType(type, compiler.SignatureKind.Call)
+      .getSignaturesOfType(type, ts.SignatureKind.Call)
       .map((signature) =>
         checker.signatureToString(
           signature,
           undefined,
-          flags,
-          compiler.SignatureKind.Call,
+          FORMAT_FLAGS,
+          ts.SignatureKind.Call,
         ),
       ),
     ...checker
-      .getSignaturesOfType(type, compiler.SignatureKind.Construct)
+      .getSignaturesOfType(type, ts.SignatureKind.Construct)
       .map((signature) =>
         checker.signatureToString(
           signature,
           undefined,
-          flags,
-          compiler.SignatureKind.Construct,
+          FORMAT_FLAGS,
+          ts.SignatureKind.Construct,
         ),
       ),
     ...checker
@@ -147,12 +140,12 @@ function memberList(
       const declaration = property.valueDeclaration;
       const readonly =
         declaration !== undefined &&
-        (compiler.getCombinedModifierFlags(declaration) &
-          compiler.ModifierFlags.Readonly) !==
+        (ts.getCombinedModifierFlags(declaration) &
+          ts.ModifierFlags.Readonly) !==
           0;
-      const optional = (property.flags & compiler.SymbolFlags.Optional) !== 0;
+      const optional = (property.flags & ts.SymbolFlags.Optional) !== 0;
       const constant =
-        declaration !== undefined && compiler.isEnumMember(declaration)
+        declaration !== undefined && ts.isEnumMember(declaration)
           ? checker.getConstantValue(declaration)
           : undefined;
       const type =
@@ -166,23 +159,25 @@ function memberList(
 }
 
 function typeParameters(
-  compiler: Compiler,
   checker: ts.TypeChecker,
   declaration: ts.Declaration | undefined,
 ): string {
   if (
     declaration === undefined ||
     !(
-      compiler.isTypeAliasDeclaration(declaration) ||
-      compiler.isInterfaceDeclaration(declaration) ||
-      compiler.isClassDeclaration(declaration)
+      ts.isTypeAliasDeclaration(declaration) ||
+      ts.isInterfaceDeclaration(declaration) ||
+      ts.isClassDeclaration(declaration)
     ) ||
     declaration.typeParameters === undefined
   )
     return "";
-  const flags = FORMAT_FLAGS(compiler);
   const print = (node: ts.TypeNode) =>
-    checker.typeToString(checker.getTypeFromTypeNode(node), undefined, flags);
+    checker.typeToString(
+      checker.getTypeFromTypeNode(node),
+      undefined,
+      FORMAT_FLAGS,
+    );
   return `<${declaration.typeParameters
     .map(
       (parameter) =>
@@ -193,67 +188,56 @@ function typeParameters(
 
 /** One line per meaning of an auto-imported name: its value's type and, for a type, its declared structure. */
 function describe(
-  compiler: Compiler,
   checker: ts.TypeChecker,
   name: string,
-  exported: ts.Symbol,
+  symbol: ts.Symbol,
   source: ts.SourceFile,
 ): string[] {
-  const symbol =
-    (exported.flags & compiler.SymbolFlags.Alias) !== 0
-      ? checker.getAliasedSymbol(exported)
-      : exported;
   const declaration = symbol.valueDeclaration ?? symbol.declarations?.[0];
   const location = declaration ?? source;
-  const flags = FORMAT_FLAGS(compiler);
   const lines: string[] = [];
   const structured =
-    compiler.SymbolFlags.Class |
-    compiler.SymbolFlags.Enum |
-    compiler.SymbolFlags.ValueModule;
-  if ((symbol.flags & compiler.SymbolFlags.Value) !== 0) {
+    ts.SymbolFlags.Class | ts.SymbolFlags.Enum | ts.SymbolFlags.ValueModule;
+  if ((symbol.flags & ts.SymbolFlags.Value) !== 0) {
     const type = checker.getTypeOfSymbolAtLocation(symbol, location);
     const text =
       (symbol.flags & structured) !== 0
-        ? memberList(compiler, checker, type, location)
-        : checker.typeToString(type, undefined, flags);
-    lines.push(`${name} (value): ${canonical(compiler, text)}`);
+        ? memberList(checker, type, location)
+        : checker.typeToString(type, undefined, FORMAT_FLAGS);
+    lines.push(`${name} (value): ${canonical(text)}`);
   }
   if (
-    (symbol.flags & compiler.SymbolFlags.Type) !== 0 &&
-    (symbol.flags & compiler.SymbolFlags.Enum) === 0
+    (symbol.flags & ts.SymbolFlags.Type) !== 0 &&
+    (symbol.flags & ts.SymbolFlags.Enum) === 0
   ) {
     const type = checker.getDeclaredTypeOfSymbol(symbol);
     const text =
-      (symbol.flags & compiler.SymbolFlags.TypeAlias) !== 0
+      (symbol.flags & ts.SymbolFlags.TypeAlias) !== 0
         ? checker.typeToString(
             type,
             undefined,
-            flags | compiler.TypeFormatFlags.InTypeAlias,
+            FORMAT_FLAGS | ts.TypeFormatFlags.InTypeAlias,
           )
-        : memberList(compiler, checker, type, location);
+        : memberList(checker, type, location);
     lines.push(
-      `${name} (type)${typeParameters(compiler, checker, declaration)}: ${canonical(compiler, text)}`,
+      `${name} (type)${typeParameters(checker, declaration)}: ${canonical(text)}`,
     );
   }
   return lines;
 }
 
-const NAMED = (compiler: Compiler) =>
-  compiler.SymbolFlags.Interface |
-  compiler.SymbolFlags.Class |
-  compiler.SymbolFlags.Enum;
+const NAMED =
+  ts.SymbolFlags.Interface | ts.SymbolFlags.Class | ts.SymbolFlags.Enum;
 
 /** The types one step inside `type`: union and intersection members, type arguments, signature parameters and returns, index and property types. */
 function innerTypes(
-  compiler: Compiler,
   checker: ts.TypeChecker,
   type: ts.Type,
   location: ts.Node,
 ): ts.Type[] {
   const signatures = [
-    ...checker.getSignaturesOfType(type, compiler.SignatureKind.Call),
-    ...checker.getSignaturesOfType(type, compiler.SignatureKind.Construct),
+    ...checker.getSignaturesOfType(type, ts.SignatureKind.Call),
+    ...checker.getSignaturesOfType(type, ts.SignatureKind.Construct),
   ];
   return [
     ...(type.isUnionOrIntersection() ? type.types : []),
@@ -289,7 +273,6 @@ function typeArguments(checker: ts.TypeChecker, type: ts.Type): ts.Type[] {
 
 /** The named types declared under `moduleRoot` that the `roots` reach through their members, signatures, unions and type arguments, followed transitively. */
 function reachedTypes(
-  compiler: Compiler,
   checker: ts.TypeChecker,
   roots: ts.Type[],
   location: ts.Node,
@@ -312,7 +295,7 @@ function reachedTypes(
     const symbol = type.getSymbol();
     const named =
       type.aliasSymbol ??
-      (symbol !== undefined && (symbol.flags & NAMED(compiler)) !== 0
+      (symbol !== undefined && (symbol.flags & NAMED) !== 0
         ? symbol
         : undefined);
     if (named !== undefined && (found.has(named) || !declaredHere(named))) {
@@ -320,23 +303,22 @@ function reachedTypes(
       continue;
     }
     if (named !== undefined) found.add(named);
-    pending.push(...innerTypes(compiler, checker, type, location));
+    pending.push(...innerTypes(checker, type, location));
   }
   return found;
 }
 
 /** The types `describe` prints for a symbol: its value's type and its declared type. */
 function printedTypes(
-  compiler: Compiler,
   checker: ts.TypeChecker,
   symbol: ts.Symbol,
   location: ts.Node,
 ): ts.Type[] {
   return [
-    ...((symbol.flags & compiler.SymbolFlags.Value) === 0
+    ...((symbol.flags & ts.SymbolFlags.Value) === 0
       ? []
       : [checker.getTypeOfSymbolAtLocation(symbol, location)]),
-    ...((symbol.flags & compiler.SymbolFlags.Type) === 0
+    ...((symbol.flags & ts.SymbolFlags.Type) === 0
       ? []
       : [checker.getDeclaredTypeOfSymbol(symbol)]),
   ];
@@ -346,12 +328,11 @@ function printedTypes(
 function moduleSurface(worktree: string, directory: string): string[] {
   const moduleRoot = join(worktree, directory);
   const files = autoImportedFiles(
-    ts,
     moduleRoot,
     posix.join(directory, BUILD_FILE),
   );
-  const options = compilerOptions(ts, moduleRoot);
-  const presets = presetModules(ts, moduleRoot, options);
+  const options = compilerOptions(moduleRoot);
+  const presets = presetModules(moduleRoot, options);
   const plain = ts.createProgram(
     [...files, ...presets.map(({ file }) => file)],
     options,
@@ -376,7 +357,7 @@ function moduleSurface(worktree: string, directory: string): string[] {
   const program = ts.createProgram(
     files,
     options,
-    injectingHost(ts, options, scanned, imports),
+    injectingHost(options, scanned, imports),
   );
   const checker = program.getTypeChecker();
   const lines = new Set<string>();
@@ -393,16 +374,15 @@ function moduleSurface(worktree: string, directory: string): string[] {
           ? symbol
           : checker.getAliasedSymbol(symbol);
       exported.add(resolved);
-      roots.push(...printedTypes(ts, checker, resolved, source));
-      for (const line of describe(ts, checker, name, symbol, source))
+      roots.push(...printedTypes(checker, resolved, source));
+      for (const line of describe(checker, name, resolved, source))
         lines.add(line.split(worktree).join("<root>"));
     }
   }
   if (location !== undefined)
-    for (const symbol of reachedTypes(ts, checker, roots, location, moduleRoot))
+    for (const symbol of reachedTypes(checker, roots, location, moduleRoot))
       if (!exported.has(symbol))
         for (const line of describe(
-          ts,
           checker,
           `unexported ${symbol.name}`,
           symbol,

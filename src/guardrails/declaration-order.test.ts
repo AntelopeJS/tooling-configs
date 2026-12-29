@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import ts from "typescript";
 
-import { normalizeBundle } from "./declaration-order.ts";
-
-const norm = (text: string): string => normalizeBundle(ts, text);
+import { normalizeBundle as norm } from "./declaration-order.ts";
 
 test("declarations differing only in object type literal member order compare equal", () => {
   assert.equal(

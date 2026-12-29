@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { matchesGlob } from "node:path";
-import type ts from "typescript";
+import ts from "../typescript6.ts";
 
 /** A published entry's output file, relative to its revision's output root, and the package subpath it publishes. */
 export interface PublishedEntry {
@@ -34,6 +34,17 @@ export function allowedByGlob(policy: AddedPolicy, subpath: string): boolean {
   return policy.globs.some((glob) => matchesGlob(subpath, glob));
 }
 
+/** Export stars are substitutions rather than path globs and can span directory separators. */
+export function targetPattern(target: string): RegExp {
+  return new RegExp(
+    `^${target
+      .split("*")
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+      .join("(.*)")}$`,
+    "u",
+  );
+}
+
 /** Substitutes each export star in order with its capture, as the published target pattern did. */
 export function fillStars(
   pattern: string,
@@ -49,23 +60,20 @@ export function fillStars(
 const INTERNAL_TAG = /@internal\b/u;
 const MODULE_TAG = /@(?:packageDocumentation|module|fileoverview)\b/u;
 
-function exportedLocalNames(
-  compiler: typeof ts,
-  source: ts.SourceFile,
-): Set<string> {
+function exportedLocalNames(source: ts.SourceFile): Set<string> {
   const names = new Set<string>();
   for (const statement of source.statements) {
     if (
-      compiler.isExportDeclaration(statement) &&
+      ts.isExportDeclaration(statement) &&
       statement.moduleSpecifier === undefined &&
       statement.exportClause !== undefined &&
-      compiler.isNamedExports(statement.exportClause)
+      ts.isNamedExports(statement.exportClause)
     )
       for (const element of statement.exportClause.elements)
         names.add((element.propertyName ?? element.name).text);
     if (
-      compiler.isExportAssignment(statement) &&
-      compiler.isIdentifier(statement.expression)
+      ts.isExportAssignment(statement) &&
+      ts.isIdentifier(statement.expression)
     )
       names.add(statement.expression.text);
   }
@@ -73,50 +81,44 @@ function exportedLocalNames(
 }
 
 /** The names a declaration binds: its own, or each one its destructuring pattern holds. */
-function boundNames(compiler: typeof ts, name: ts.BindingName): string[] {
-  return compiler.isIdentifier(name)
+function boundNames(name: ts.BindingName): string[] {
+  return ts.isIdentifier(name)
     ? [name.text]
     : name.elements.flatMap((element) =>
-        compiler.isBindingElement(element)
-          ? boundNames(compiler, element.name)
-          : [],
+        ts.isBindingElement(element) ? boundNames(element.name) : [],
       );
 }
 
-function declaredNames(compiler: typeof ts, statement: ts.Statement): string[] {
-  if (compiler.isVariableStatement(statement))
+function declaredNames(statement: ts.Statement): string[] {
+  if (ts.isVariableStatement(statement))
     return statement.declarationList.declarations.flatMap((declaration) =>
-      boundNames(compiler, declaration.name),
+      boundNames(declaration.name),
     );
   if (
-    (compiler.isFunctionDeclaration(statement) ||
-      compiler.isClassDeclaration(statement) ||
-      compiler.isInterfaceDeclaration(statement) ||
-      compiler.isTypeAliasDeclaration(statement) ||
-      compiler.isEnumDeclaration(statement) ||
-      compiler.isModuleDeclaration(statement)) &&
+    (ts.isFunctionDeclaration(statement) ||
+      ts.isClassDeclaration(statement) ||
+      ts.isInterfaceDeclaration(statement) ||
+      ts.isTypeAliasDeclaration(statement) ||
+      ts.isEnumDeclaration(statement) ||
+      ts.isModuleDeclaration(statement)) &&
     statement.name !== undefined &&
-    compiler.isIdentifier(statement.name)
+    ts.isIdentifier(statement.name)
   )
     return [statement.name.text];
   return [];
 }
 
 /** The names a module's import declarations bind. */
-function importedNames(
-  compiler: typeof ts,
-  source: ts.SourceFile,
-): Set<string> {
+function importedNames(source: ts.SourceFile): Set<string> {
   const names = new Set<string>();
   for (const statement of source.statements) {
-    if (compiler.isImportEqualsDeclaration(statement))
-      names.add(statement.name.text);
-    const clause = compiler.isImportDeclaration(statement)
+    if (ts.isImportEqualsDeclaration(statement)) names.add(statement.name.text);
+    const clause = ts.isImportDeclaration(statement)
       ? statement.importClause
       : undefined;
     if (clause?.name !== undefined) names.add(clause.name.text);
     const bindings = clause?.namedBindings;
-    if (bindings !== undefined && compiler.isNamespaceImport(bindings))
+    if (bindings !== undefined && ts.isNamespaceImport(bindings))
       names.add(bindings.name.text);
     else if (bindings !== undefined)
       for (const element of bindings.elements) names.add(element.name.text);
@@ -126,7 +128,6 @@ function importedNames(
 
 /** Whether an `export` declaration publishes what the module does not declare: it re-exports from another module or names an imported binding. */
 function exportsForeign(
-  compiler: typeof ts,
   statement: ts.ExportDeclaration,
   imported: ReadonlySet<string>,
 ): boolean {
@@ -134,7 +135,7 @@ function exportsForeign(
   return (
     statement.moduleSpecifier !== undefined ||
     (clause !== undefined &&
-      compiler.isNamedExports(clause) &&
+      ts.isNamedExports(clause) &&
       clause.elements.some((element) =>
         imported.has((element.propertyName ?? element.name).text),
       ))
@@ -142,44 +143,39 @@ function exportsForeign(
 }
 
 function isExportedDeclaration(
-  compiler: typeof ts,
   statement: ts.Statement,
   names: { locals: ReadonlySet<string>; imported: ReadonlySet<string> },
 ): boolean {
-  if (compiler.isExportAssignment(statement))
-    return !compiler.isIdentifier(statement.expression);
-  if (compiler.isExportDeclaration(statement))
-    return exportsForeign(compiler, statement, names.imported);
-  const modifiers = compiler.canHaveModifiers(statement)
-    ? compiler.getModifiers(statement)
+  if (ts.isExportAssignment(statement))
+    return !ts.isIdentifier(statement.expression);
+  if (ts.isExportDeclaration(statement))
+    return exportsForeign(statement, names.imported);
+  const modifiers = ts.canHaveModifiers(statement)
+    ? ts.getModifiers(statement)
     : undefined;
   if (
-    modifiers?.some(
-      (modifier) => modifier.kind === compiler.SyntaxKind.ExportKeyword,
-    )
+    modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
   )
     return true;
-  return declaredNames(compiler, statement).some((name) =>
-    names.locals.has(name),
-  );
+  return declaredNames(statement).some((name) => names.locals.has(name));
 }
 
-function hasInternalTag(compiler: typeof ts, statement: ts.Statement): boolean {
-  return compiler
+function hasInternalTag(statement: ts.Statement): boolean {
+  return ts
     .getJSDocTags(statement)
     .some((tag) => tag.tagName.text === "internal");
 }
 
 /** Whether a module's text carries `@internal` on the module (with `@packageDocumentation`, `@module` or `@fileoverview`) or on every exported declaration, counting each `export ... from` and each `export { name }` of an imported name as one. */
-function isInternalModule(compiler: typeof ts, text: string): boolean {
-  const source = compiler.createSourceFile(
+function isInternalModule(text: string): boolean {
+  const source = ts.createSourceFile(
     "module.ts",
     text,
-    compiler.ScriptTarget.Latest,
+    ts.ScriptTarget.Latest,
     true,
   );
-  const header = (compiler.getLeadingCommentRanges(text, 0) ?? []).map(
-    (range) => text.slice(range.pos, range.end),
+  const header = (ts.getLeadingCommentRanges(text, 0) ?? []).map((range) =>
+    text.slice(range.pos, range.end),
   );
   if (
     header.some(
@@ -191,28 +187,24 @@ function isInternalModule(compiler: typeof ts, text: string): boolean {
   )
     return true;
   const names = {
-    locals: exportedLocalNames(compiler, source),
-    imported: importedNames(compiler, source),
+    locals: exportedLocalNames(source),
+    imported: importedNames(source),
   };
   const exported = source.statements.filter((statement) =>
-    isExportedDeclaration(compiler, statement, names),
+    isExportedDeclaration(statement, names),
   );
   return (
     exported.length > 0 &&
-    exported.every((statement) => hasInternalTag(compiler, statement))
+    exported.every((statement) => hasInternalTag(statement))
   );
 }
 
 /** Records why an allowed added entry is not internal, or `undefined` when its module is. */
 export function recordVerdict(
   policy: AddedPolicy,
-  compiler: typeof ts,
   entry: { directory: string; subpath: string; module: string; label: string },
 ): void {
-  const internal = isInternalModule(
-    compiler,
-    readFileSync(entry.module, "utf8"),
-  );
+  const internal = isInternalModule(readFileSync(entry.module, "utf8"));
   policy.verdicts.set(
     entryKey(entry.directory, entry.subpath),
     internal

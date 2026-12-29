@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { rmSync, symlinkSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
 import {
-  PACKAGE_ROOT,
   bin,
   commit,
+  linkNodeModules,
   put,
   testRepo,
 } from "./helpers/test-repo.ts";
@@ -47,11 +47,7 @@ export function bucketAxisFormatter(
 /** A frontend module reduced from AntelopeJS/dms at the #526 base: a private package whose layers publish their `app/composables`, `app/utils` and `app/types` exports through `dms.frontend.build.ts`. */
 function frontendRepo(t: Parameters<typeof testRepo>[0]): string {
   const root = testRepo(t);
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "node_modules"),
-    "dir",
-  );
+  linkNodeModules(root);
   put(
     root,
     `${FRONTEND}/package.json`,
@@ -240,27 +236,7 @@ test("api-diff compares an auto-imported interface by its members: a reorder pas
 });
 
 test("api-diff types an auto-import with the module tsconfig's types resolved from the module directory", (t) => {
-  const root = testRepo(t);
-  symlinkSync(
-    join(PACKAGE_ROOT, "node_modules"),
-    join(root, "node_modules"),
-    "dir",
-  );
-  put(
-    root,
-    `${FRONTEND}/package.json`,
-    JSON.stringify({ name: "frontend", private: true, type: "module" }),
-  );
-  put(
-    root,
-    `${FRONTEND}/dms.frontend.build.ts`,
-    `import { defineDmsFrontendBuild } from "#dms/frontend-build";
-
-export default defineDmsFrontendBuild((build) => {
-  build.registerAutoImports(["layers/*/app/utils"]);
-});
-`,
-  );
+  const root = frontendRepo(t);
   put(
     root,
     `${FRONTEND}/tsconfig.json`,

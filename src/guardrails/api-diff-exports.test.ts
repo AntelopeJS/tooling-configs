@@ -4,7 +4,23 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { apiRepo, bin, commit, put } from "./helpers/test-repo.ts";
+import {
+  API_BUILD_SCRIPT,
+  apiRepo,
+  bin,
+  commit,
+  put,
+  read,
+} from "./helpers/test-repo.ts";
+
+function manifest(exports: Record<string, string | null>): string {
+  return JSON.stringify({
+    name: "public-api",
+    type: "module",
+    scripts: { build: API_BUILD_SCRIPT },
+    exports,
+  });
+}
 
 test("api-diff expands slash-spanning exports, all conditions, main and typesVersions, and rejects a removed entry", (t) => {
   const root = apiRepo(t);
@@ -50,39 +66,11 @@ test("api-diff expands slash-spanning exports, all conditions, main and typesVer
 
 test("api-diff leaves compiled test files out of wildcard exports in both halves", (t) => {
   const root = apiRepo(t);
-  put(
-    root,
-    "package.json",
-    JSON.stringify({
-      name: "public-api",
-      type: "module",
-      scripts: {
-        build: "tsc --noEmit false --composite false --declarationMap false",
-      },
-      exports: { "./*": "./dist/*.js" },
-    }),
+  put(root, "package.json", manifest({ "./*": "./dist/*.js" }));
+  const { exclude: _exclude, ...tsconfig } = JSON.parse(
+    read(root, "tsconfig.json"),
   );
-  put(
-    root,
-    "tsconfig.json",
-    JSON.stringify({
-      compilerOptions: {
-        target: "ES2020",
-        lib: ["ES2020"],
-        module: "NodeNext",
-        moduleResolution: "NodeNext",
-        rootDir: "src",
-        outDir: "dist",
-        types: [],
-        skipDefaultLibCheck: true,
-        strict: true,
-        noEmit: true,
-        declarationMap: true,
-        composite: true,
-      },
-      include: ["src/**/*"],
-    }),
-  );
+  put(root, "tsconfig.json", JSON.stringify(tsconfig));
   put(root, "src/feature.ts", "export const value = 1;\n");
   put(
     root,
@@ -98,46 +86,16 @@ test("api-diff leaves compiled test files out of wildcard exports in both halves
 
 test("api-diff compares published subpaths, allowing entry relocation but catching a removed alias of the same declaration", (t) => {
   const root = apiRepo(t);
-  put(
-    root,
-    "package.json",
-    JSON.stringify({
-      type: "module",
-      scripts: {
-        build: "tsc --noEmit false --composite false --declarationMap false",
-      },
-      exports: { "./before": "./dist/index.js" },
-    }),
-  );
+  put(root, "package.json", manifest({ "./before": "./dist/index.js" }));
   put(root, "src/index.ts", "export interface Shape { value: string }\n");
   commit(root);
   execFileSync("git", ["tag", "base"], { cwd: root });
-  put(
-    root,
-    "package.json",
-    JSON.stringify({
-      type: "module",
-      scripts: {
-        build: "tsc --noEmit false --composite false --declarationMap false",
-      },
-      exports: { "./after": "./dist/index.js" },
-    }),
-  );
+  put(root, "package.json", manifest({ "./after": "./dist/index.js" }));
   commit(root);
   const alias = bin(root, "api-diff", ["base"]);
   assert.equal(alias.status, 1, alias.stderr);
   assert.match(alias.stdout, /deleted file mode/);
-  put(
-    root,
-    "package.json",
-    JSON.stringify({
-      type: "module",
-      scripts: {
-        build: "tsc --noEmit false --composite false --declarationMap false",
-      },
-      exports: { "./before": "./dist/moved.js" },
-    }),
-  );
+  put(root, "package.json", manifest({ "./before": "./dist/moved.js" }));
   rmSync(join(root, "src/index.ts"));
   put(root, "src/moved.ts", "export interface Shape { value: string }\n");
   commit(root);
@@ -216,15 +174,6 @@ test("api-diff prints a declaration changed in several entries once, naming its 
 
 test("api-diff leaves out a wildcard file that a null export key hides, in both halves, where an implementation that ignores null keys compares it", (t) => {
   const root = apiRepo(t);
-  const manifest = (exports: Record<string, string | null>) =>
-    JSON.stringify({
-      name: "public-api",
-      type: "module",
-      scripts: {
-        build: "tsc --noEmit false --composite false --declarationMap false",
-      },
-      exports,
-    });
   put(root, "package.json", manifest({ "./*": "./dist/*.js" }));
   put(root, "src/a.ts", "export const a = 1;\n");
   put(root, "src/internal/b.ts", "export const b = 1;\n");

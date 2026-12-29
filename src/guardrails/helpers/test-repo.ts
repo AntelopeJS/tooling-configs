@@ -38,21 +38,25 @@ export function markTemplateSource(root: string): void {
   mkdirSync(join(root, ".agents/skills/unslop"), { recursive: true });
 }
 
+export function git(root: string, args: string[]): string {
+  return execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
 export function commit(root: string): void {
-  execFileSync("git", ["add", "."], { cwd: root });
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Guardrails test",
-      "-c",
-      "user.email=guardrails@example.invalid",
-      "commit",
-      "-qm",
-      "Fixture",
-    ],
-    { cwd: root },
-  );
+  git(root, ["add", "."]);
+  git(root, [
+    "-c",
+    "user.name=Guardrails test",
+    "-c",
+    "user.email=guardrails@example.invalid",
+    "commit",
+    "-qm",
+    "Fixture",
+  ]);
 }
 
 export function testRepo(t: TestContext, checksWorkflow = true): string {
@@ -211,14 +215,18 @@ export function onTypeScript(
     );
 }
 
-/** A repository publishing a compiled `src` through `dist` with a build script, for the proof commands. Its `lib` leaves out the DOM types, which every run would parse again. */
-export function apiRepo(t: TestContext): string {
-  const root = testRepo(t);
+export function linkNodeModules(root: string): void {
   symlinkSync(
     join(PACKAGE_ROOT, "node_modules"),
     join(root, "node_modules"),
     "dir",
   );
+}
+
+/** A repository publishing a compiled `src` through `dist` with a build script, for the proof commands. Its `lib` leaves out the DOM types, which every run would parse again. */
+export function apiRepo(t: TestContext): string {
+  const root = testRepo(t);
+  linkNodeModules(root);
   put(
     root,
     "package.json",

@@ -1,18 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { chmodSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { bin, testRepo } from "./helpers/test-repo.ts";
+import { bin, git, testRepo } from "./helpers/test-repo.ts";
 
 function syncedRepo(t: Parameters<typeof testRepo>[0]): string {
   const root = testRepo(t);
   return root;
-}
-
-function git(root: string, args: string[]): string {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8" });
 }
 
 test("where git ignores the filesystem exec bit, check reads .agents/setup's mode from the index; sync stages 100755 only where the filesystem drops the bit, as on Windows, and leaves the index alone elsewhere", (t) => {

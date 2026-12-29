@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { docsPointer, ruleDocPath } from "../oxc/rule-docs.ts";
 import { repositoryPath } from "./files.ts";
@@ -59,60 +58,54 @@ function parseReport(text: string): OxlintDiagnostic[] | undefined {
 
 function runOxlint(
   root: string,
-  config: string | undefined,
   files: string[] | undefined,
   flags: string[],
 ): OxlintDiagnostic[] {
-  const binary = resolveOxlint(root);
-  const temporary =
-    config === undefined
-      ? undefined
-      : mkdtempSync(join(root, ".antelopejs-measure.generated."));
-  try {
-    const args = [binary, "-f", "json", ...flags];
-    if (temporary) {
-      const path = join(temporary, "oxlint.config.ts");
-      writeFileSync(path, config ?? "");
-      args.push(
-        "--config",
-        path,
-        "--ignore-pattern",
-        `${basename(temporary)}/**`,
-      );
-    }
-    if (files) args.push("--no-error-on-unmatched-pattern", "--", ...files);
-    const result = spawnSync(process.execPath, args, {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    if (result.error) throw result.error;
-    if (result.status !== 0 && result.status !== 1)
-      throw new Error(
-        `oxlint failed (${result.status ?? result.signal}): ${result.stderr || result.stdout}`,
-      );
-    const diagnostics = parseReport(result.stdout);
-    if (diagnostics === undefined)
-      throw new Error(
-        `oxlint failed (exit ${result.status}): ${result.stdout}${result.stderr}`.trimEnd(),
-      );
-    if (
-      result.status !== 0 &&
-      diagnostics.length === 0 &&
-      !foundNoFiles(result.stdout)
-    )
-      throw new Error(
-        `oxlint failed without diagnostics: ${result.stderr || result.stdout}`,
-      );
-    const crash = diagnostics.find(
-      ({ code, message }) =>
-        code === undefined && message.startsWith(PLUGIN_ERROR),
+  const args = [resolveOxlint(root), "-f", "json", ...flags];
+  if (files) args.push("--no-error-on-unmatched-pattern", "--", ...files);
+  const result = spawnSync(process.execPath, args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0 && result.status !== 1)
+    throw new Error(
+      `oxlint failed (${result.status ?? result.signal}): ${result.stderr || result.stdout}`,
     );
-    if (crash) throw new Error(crash.message);
-    return diagnostics;
-  } finally {
-    if (temporary) rmSync(temporary, { recursive: true, force: true });
-  }
+  const diagnostics = parseReport(result.stdout);
+  if (diagnostics === undefined)
+    throw new Error(
+      `oxlint failed (exit ${result.status}): ${result.stdout}${result.stderr}`.trimEnd(),
+    );
+  if (
+    result.status !== 0 &&
+    diagnostics.length === 0 &&
+    !foundNoFiles(result.stdout)
+  )
+    throw new Error(
+      `oxlint failed without diagnostics: ${result.stderr || result.stdout}`,
+    );
+  const crash = diagnostics.find(
+    ({ code, message }) =>
+      code === undefined && message.startsWith(PLUGIN_ERROR),
+  );
+  if (crash) throw new Error(crash.message);
+  return diagnostics;
+}
+
+function diagnosticLocation(root: string, item: OxlintDiagnostic) {
+  const file =
+    item.filename === undefined
+      ? undefined
+      : repositoryPath(root, item.filename);
+  const span = item.labels?.[0]?.span;
+  return {
+    file,
+    span,
+    location:
+      file !== undefined && span ? `${file}:${span.line}:${span.column}` : file,
+  };
 }
 
 /** One entry of `oxlint --rules -f json`. */
@@ -205,20 +198,16 @@ export function directiveReport(
   files: string[],
 ): DirectiveReport {
   const report: DirectiveReport = { unused: [], unreadable: [], untyped: [] };
-  for (const item of runOxlint(root, undefined, files, [
+  for (const item of runOxlint(root, files, [
     "--report-unused-disable-directives",
   ])) {
-    const file =
-      item.filename === undefined
-        ? undefined
-        : repositoryPath(root, item.filename);
+    const { file, span, location } = diagnosticLocation(root, item);
     if (item.code === TSCONFIG_ERROR && file !== undefined)
       report.untyped.push({
         tsconfig: file,
         reason: item.help ?? item.message,
       });
     if (item.code !== undefined) continue;
-    const span = item.labels?.[0]?.span;
     if (file !== undefined && isUnusedDirective(item.message))
       report.unused.push({
         file,
@@ -226,14 +215,7 @@ export function directiveReport(
         message: item.message,
         rules: UNUSED_RULES.exec(item.message)?.[1].split(/,\s*/u),
       });
-    else
-      report.unreadable.push({
-        location:
-          file !== undefined && span
-            ? `${file}:${span.line}:${span.column}`
-            : file,
-        message: item.message,
-      });
+    else report.unreadable.push({ location, message: item.message });
   }
   return report;
 }
@@ -257,19 +239,14 @@ interface StagedLintReport {
 export function lintStaged(root: string, files: string[]): StagedLintReport {
   const report: StagedLintReport = { skipped: [], findings: [], failed: false };
   if (files.length === 0) return report;
-  for (const item of runOxlint(root, undefined, files, [])) {
-    const file =
-      item.filename === undefined
-        ? undefined
-        : repositoryPath(root, item.filename);
+  for (const item of runOxlint(root, files, [])) {
+    const { file, location } = diagnosticLocation(root, item);
     if (item.code === TSCONFIG_ERROR) {
       report.skipped.push(
         `${file} cannot load (${item.help ?? item.message}), so the staged files it covers were linted without type information; CI lints them with it.`,
       );
       continue;
     }
-    const span = item.labels?.[0]?.span;
-    const location = span ? `${file}:${span.line}:${span.column}` : file;
     const help = item.help === undefined ? "" : ` ${item.help}`;
     report.findings.push(
       `${location === undefined ? "" : `${location}: `}${item.code ?? "error"}: ${item.message}${help}`,
@@ -340,11 +317,7 @@ function documented(
 }
 
 function toFinding(root: string, item: OxlintDiagnostic): Finding {
-  const file =
-    item.filename === undefined
-      ? undefined
-      : repositoryPath(root, item.filename);
-  const span = item.labels?.[0]?.span;
+  const { file, span, location } = diagnosticLocation(root, item);
   const { rule, name } = ruleOf(item.code);
   const { message, doc } = documented(item, name);
   const help = item.help === undefined ? "" : ` ${item.help}`;
@@ -352,8 +325,7 @@ function toFinding(root: string, item: OxlintDiagnostic): Finding {
     file,
     line: span?.line ?? 0,
     column: span?.column ?? 0,
-    location:
-      span && file !== undefined ? `${file}:${span.line}:${span.column}` : file,
+    location,
     rule,
     message: oneLine(`${message}${help}`),
     doc,
@@ -394,12 +366,7 @@ function countBy(
  * the blocks separated by one blank line. No finding gives no line.
  */
 export function lintSummary(root: string, files: string[]): LintSummary {
-  const findings = runOxlint(
-    root,
-    undefined,
-    files.length === 0 ? undefined : files,
-    [],
-  )
+  const findings = runOxlint(root, files.length === 0 ? undefined : files, [])
     .map((item) => toFinding(root, item))
     .sort(compareFindings);
   if (findings.length === 0) return { lines: [], failed: false };

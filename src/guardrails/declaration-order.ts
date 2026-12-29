@@ -1,6 +1,5 @@
-import type ts from "typescript";
+import ts from "../typescript6.ts";
 
-type Compiler = typeof ts;
 type Member = ts.TypeElement | ts.ClassElement;
 
 const CALL = 0;
@@ -15,44 +14,34 @@ interface MemberKey {
   name: string;
 }
 
-function nameText(
-  compiler: Compiler,
-  name: ts.PropertyName,
-  source: ts.SourceFile,
-): string {
-  return compiler.isIdentifier(name) ||
-    compiler.isStringLiteral(name) ||
-    compiler.isNumericLiteral(name) ||
-    compiler.isPrivateIdentifier(name)
+function nameText(name: ts.PropertyName, source: ts.SourceFile): string {
+  return ts.isIdentifier(name) ||
+    ts.isStringLiteral(name) ||
+    ts.isNumericLiteral(name) ||
+    ts.isPrivateIdentifier(name)
     ? name.text
     : name.getText(source);
 }
 
-function memberKey(
-  compiler: Compiler,
-  member: Member,
-  source: ts.SourceFile,
-): MemberKey {
-  if (compiler.isCallSignatureDeclaration(member))
-    return { rank: CALL, name: "" };
-  if (compiler.isConstructSignatureDeclaration(member))
+function memberKey(member: Member, source: ts.SourceFile): MemberKey {
+  if (ts.isCallSignatureDeclaration(member)) return { rank: CALL, name: "" };
+  if (ts.isConstructSignatureDeclaration(member))
     return { rank: CONSTRUCT, name: "" };
-  if (compiler.isConstructorDeclaration(member))
+  if (ts.isConstructorDeclaration(member))
     return { rank: CONSTRUCTOR, name: "" };
-  if (compiler.isIndexSignatureDeclaration(member))
+  if (ts.isIndexSignatureDeclaration(member))
     return {
       rank: INDEX,
       name: member.parameters[0]?.type?.getText(source) ?? "",
     };
   const isStatic =
-    compiler.canHaveModifiers(member) &&
-    (compiler.getModifiers(member) ?? []).some(
-      ({ kind }) => kind === compiler.SyntaxKind.StaticKeyword,
+    ts.canHaveModifiers(member) &&
+    (ts.getModifiers(member) ?? []).some(
+      ({ kind }) => kind === ts.SyntaxKind.StaticKeyword,
     );
   return {
     rank: isStatic ? STATIC : INSTANCE,
-    name:
-      member.name === undefined ? "" : nameText(compiler, member.name, source),
+    name: member.name === undefined ? "" : nameText(member.name, source),
   };
 }
 
@@ -64,61 +53,52 @@ function compareKeys(a: MemberKey, b: MemberKey): number {
 
 /** Orders `visited` by keys read from `original`, the same members before their children were rewritten. The sort is stable, so overloads of one name, call signatures and construct signatures keep their written order. */
 function sortMembers<T extends Member>(
-  compiler: Compiler,
   visited: ts.NodeArray<T>,
   original: ts.NodeArray<Member>,
   source: ts.SourceFile,
 ): ts.NodeArray<T> {
   const keyed = visited.map((member, index) => ({
     member,
-    key: memberKey(compiler, original[index], source),
+    key: memberKey(original[index], source),
   }));
   keyed.sort((a, b) => compareKeys(a.key, b.key));
-  return compiler.factory.createNodeArray(keyed.map(({ member }) => member));
+  return ts.factory.createNodeArray(keyed.map(({ member }) => member));
 }
 
 /** Orders the constituents of a union by their printed text. Union order does not change a type, but the checker prints constituents in the order it created them, which varies with the files around the declaration. Intersections keep their order, because the order of intersected function types is the order of their overloads. */
 function sortUnionTypes(
-  compiler: Compiler,
   visited: ts.NodeArray<ts.TypeNode>,
   file: ts.SourceFile,
 ): ts.NodeArray<ts.TypeNode> {
-  const printer = compiler.createPrinter({ removeComments: true });
+  const printer = ts.createPrinter({ removeComments: true });
   const keyed = visited.map((type) => ({
     type,
-    text: printer.printNode(compiler.EmitHint.Unspecified, type, file),
+    text: printer.printNode(ts.EmitHint.Unspecified, type, file),
   }));
   keyed.sort((a, b) => (a.text === b.text ? 0 : a.text < b.text ? -1 : 1));
-  return compiler.factory.createNodeArray(keyed.map(({ type }) => type));
+  return ts.factory.createNodeArray(keyed.map(({ type }) => type));
 }
 
-/** Rewrites every object type literal, interface and class in `file`, whose nodes were parsed from `source`, so its members appear in a canonical order. Member order does not change a type, so two declaration texts that differ only in it print identically. Union constituents are ordered by their printed text. Tuple elements, parameters, overloads of one name, enum members, intersection constituents and statement bodies of namespaces keep the order they were written in. */
-function sortDeclarationMembers(
-  compiler: Compiler,
-  file: ts.SourceFile,
-  source: ts.SourceFile,
-): ts.SourceFile {
-  const { factory } = compiler;
-  const result = compiler.transform(file, [
+/** Rewrites every object type literal, interface and class in `source` so its members appear in a canonical order. Member order does not change a type, so two declaration texts that differ only in it print identically. Union constituents are ordered by their printed text. Tuple elements, parameters, overloads of one name, enum members, intersection constituents and statement bodies of namespaces keep the order they were written in. */
+function sortDeclarationMembers(source: ts.SourceFile): ts.SourceFile {
+  const { factory } = ts;
+  const result = ts.transform(source, [
     (context) => {
       const visit = (node: ts.Node): ts.Node => {
-        const visited = compiler.visitEachChild(node, visit, context);
-        if (
-          compiler.isTypeLiteralNode(node) &&
-          compiler.isTypeLiteralNode(visited)
-        )
+        const visited = ts.visitEachChild(node, visit, context);
+        if (ts.isTypeLiteralNode(node) && ts.isTypeLiteralNode(visited))
           return factory.updateTypeLiteralNode(
             visited,
-            sortMembers(compiler, visited.members, node.members, source),
+            sortMembers(visited.members, node.members, source),
           );
-        if (compiler.isUnionTypeNode(node) && compiler.isUnionTypeNode(visited))
+        if (ts.isUnionTypeNode(node) && ts.isUnionTypeNode(visited))
           return factory.updateUnionTypeNode(
             visited,
-            sortUnionTypes(compiler, visited.types, file),
+            sortUnionTypes(visited.types, source),
           );
         if (
-          compiler.isInterfaceDeclaration(node) &&
-          compiler.isInterfaceDeclaration(visited)
+          ts.isInterfaceDeclaration(node) &&
+          ts.isInterfaceDeclaration(visited)
         )
           return factory.updateInterfaceDeclaration(
             visited,
@@ -126,19 +106,16 @@ function sortDeclarationMembers(
             visited.name,
             visited.typeParameters,
             visited.heritageClauses,
-            sortMembers(compiler, visited.members, node.members, source),
+            sortMembers(visited.members, node.members, source),
           );
-        if (
-          compiler.isClassDeclaration(node) &&
-          compiler.isClassDeclaration(visited)
-        )
+        if (ts.isClassDeclaration(node) && ts.isClassDeclaration(visited))
           return factory.updateClassDeclaration(
             visited,
             visited.modifiers,
             visited.name,
             visited.typeParameters,
             visited.heritageClauses,
-            sortMembers(compiler, visited.members, node.members, source),
+            sortMembers(visited.members, node.members, source),
           );
         return visited;
       };
@@ -152,23 +129,19 @@ function sortDeclarationMembers(
   return transformed;
 }
 
-function statementName(
-  compiler: typeof ts,
-  statement: ts.Statement,
-  source: ts.SourceFile,
-): string {
-  if (compiler.isVariableStatement(statement))
+function statementName(statement: ts.Statement, source: ts.SourceFile): string {
+  if (ts.isVariableStatement(statement))
     return (
       statement.declarationList.declarations[0]?.name.getText(source) ?? ""
     );
   if (
-    compiler.isFunctionDeclaration(statement) ||
-    compiler.isClassDeclaration(statement) ||
-    compiler.isInterfaceDeclaration(statement) ||
-    compiler.isTypeAliasDeclaration(statement) ||
-    compiler.isEnumDeclaration(statement) ||
-    compiler.isModuleDeclaration(statement) ||
-    compiler.isImportEqualsDeclaration(statement)
+    ts.isFunctionDeclaration(statement) ||
+    ts.isClassDeclaration(statement) ||
+    ts.isInterfaceDeclaration(statement) ||
+    ts.isTypeAliasDeclaration(statement) ||
+    ts.isEnumDeclaration(statement) ||
+    ts.isModuleDeclaration(statement) ||
+    ts.isImportEqualsDeclaration(statement)
   )
     return statement.name?.getText(source) ?? "default";
   return statement.getText(source);
@@ -176,41 +149,40 @@ function statementName(
 
 /** The top-level statements of `text` in written order, each with the name `normalizeBundle` orders it by. */
 export function namedStatements(
-  compiler: typeof ts,
   text: string,
 ): { name: string; text: string }[] {
-  const source = compiler.createSourceFile(
+  const source = ts.createSourceFile(
     "bundle.d.ts",
     text,
-    compiler.ScriptTarget.Latest,
+    ts.ScriptTarget.Latest,
     true,
   );
   return source.statements.map((statement) => ({
-    name: statementName(compiler, statement, source),
+    name: statementName(statement, source),
     text: statement.getText(source),
   }));
 }
 
 /** Prints a bundle in canonical form: top-level statements by name and object members in a fixed order. Statements of one name, such as merged interface blocks, which the bundler emits in an order that varies between runs, are ordered by their normalized text. Merged blocks that declare the same method therefore compare equal in either block order, though TypeScript resolves the later block's overloads first. Function declarations of one name are overloads, come first among their name, and keep their order. */
-export function normalizeBundle(compiler: typeof ts, text: string): string {
-  const source = compiler.createSourceFile(
+export function normalizeBundle(text: string): string {
+  const source = ts.createSourceFile(
     "bundle.d.ts",
     text,
-    compiler.ScriptTarget.Latest,
+    ts.ScriptTarget.Latest,
     true,
   );
-  const normalized = sortDeclarationMembers(compiler, source, source);
-  const printer = compiler.createPrinter({
+  const normalized = sortDeclarationMembers(source);
+  const printer = ts.createPrinter({
     removeComments: true,
-    newLine: compiler.NewLineKind.LineFeed,
+    newLine: ts.NewLineKind.LineFeed,
   });
   const keyed = source.statements.map((statement, index) => {
     const node = normalized.statements[index];
     return {
       node,
-      name: statementName(compiler, statement, source),
-      overload: compiler.isFunctionDeclaration(statement),
-      text: printer.printNode(compiler.EmitHint.Unspecified, node, normalized),
+      name: statementName(statement, source),
+      overload: ts.isFunctionDeclaration(statement),
+      text: printer.printNode(ts.EmitHint.Unspecified, node, normalized),
     };
   });
   keyed.sort((a, b) => {
@@ -221,7 +193,7 @@ export function normalizeBundle(compiler: typeof ts, text: string): string {
     return a.text < b.text ? -1 : 1;
   });
   return printer.printFile(
-    compiler.factory.updateSourceFile(
+    ts.factory.updateSourceFile(
       normalized,
       keyed.map(({ node }) => node),
     ),
