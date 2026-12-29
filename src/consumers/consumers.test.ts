@@ -79,12 +79,11 @@ test("discoverConsumers reads the manifest of a repo with an integration branch 
     bin,
     "gh",
     `const args = process.argv.slice(2);
-const query = args.find((arg) => arg.startsWith("query="));
-const asked = args.find((arg) => arg.startsWith("manifest=")).slice("manifest=".length);
+const value = (name) => args.find((arg) => arg.startsWith(name + "=")).slice(name.length + 1);
 const nodes = Object.entries(${JSON.stringify(branches)}).map(([name, files]) => {
   const node = { name };
-  for (const [, alias, literal] of query.matchAll(/(\\w+): object\\(expression: (?:"([^"]+)"|\\$manifest)\\)/g))
-    node[alias] = { text: files[(literal ?? asked).split(":")[0]] };
+  for (const [, alias, variable] of value("query").matchAll(/(\\w+): object\\(expression: \\$(\\w+)\\)/g))
+    node[alias] = { text: files[value(variable).split(":")[0]] };
   return node;
 });
 console.log(JSON.stringify([{ data: { organization: { repositories: { nodes } } } }]));`,

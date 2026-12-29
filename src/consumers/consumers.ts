@@ -74,12 +74,18 @@ interface GitCredentials {
 }
 
 const BLOB = "{ ... on Blob { text } }";
-/** One manifest per integration branch, each under the alias {@link manifestAlias} gives it. */
+/**
+ * One variable and one manifest per integration branch, both named by {@link manifestAlias}. The query holds no `"`,
+ * which cmd.exe cannot pass to gh on Windows.
+ */
+const INTEGRATION_VARIABLES = INTEGRATION_BRANCHES.map(
+  (branch) => `, $${manifestAlias(branch)}: String!`,
+).join("");
 const INTEGRATION_MANIFESTS = INTEGRATION_BRANCHES.map(
   (branch) =>
-    `${manifestAlias(branch)}: object(expression: ${JSON.stringify(`${branch}:package.json`)}) ${BLOB}`,
+    `${manifestAlias(branch)}: object(expression: $${manifestAlias(branch)}) ${BLOB}`,
 ).join(" ");
-const QUERY = `query($endCursor: String, $org: String!, $manifest: String!) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) ${BLOB} ${INTEGRATION_MANIFESTS} } } } }`;
+const QUERY = `query($endCursor: String, $org: String!, $manifest: String!${INTEGRATION_VARIABLES}) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) ${BLOB} ${INTEGRATION_MANIFESTS} } } } }`;
 
 function manifestAlias(branch: string): string {
   return `packageJson${INTEGRATION_BRANCHES.indexOf(branch)}`;
@@ -333,6 +339,10 @@ export async function discoverConsumers(): Promise<string[]> {
       `org=${ORG}`,
       "-f",
       "manifest=HEAD:package.json",
+      ...INTEGRATION_BRANCHES.flatMap((branch) => [
+        "-f",
+        `${manifestAlias(branch)}=${branch}:package.json`,
+      ]),
     ],
     process.cwd(),
   );
