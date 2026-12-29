@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
 } from "node:fs";
@@ -22,25 +23,15 @@ import {
   WARNING_DAYS,
   warningRules,
 } from "../oxc/rollout.ts";
+import { ciProfile } from "../guardrails/ci-profile.ts";
 import {
   type ReadRequired,
   requiredContextProblems,
 } from "./required-contexts.ts";
+import { ORG, PACKAGE } from "./discovery.ts";
 import { consumerEnv, install, parseManifest, RUN_ENV } from "./install.ts";
-import {
-  child,
-  children,
-  type JsonValue,
-  list,
-  object,
-  optChild,
-  optStr,
-  parseJson,
-  str,
-} from "../garden/json.ts";
+import { optStr } from "../garden/json.ts";
 
-const PACKAGE = "@antelopejs/tooling-configs";
-const ORG = "AntelopeJS";
 /** The environment variable that sets how many consumers a run checks at once when `--concurrency` is not given. */
 export const CONCURRENCY_ENV = "ANTELOPEJS_CONSUMERS_CONCURRENCY";
 
@@ -71,9 +62,6 @@ interface GitCredentials {
   env: NodeJS.ProcessEnv;
 }
 
-const QUERY =
-  "query($endCursor: String, $org: String!, $manifest: String!) { organization(login: $org) { repositories(first: 100, after: $endCursor, isArchived: false) { pageInfo { hasNextPage endCursor } nodes { name packageJson: object(expression: $manifest) { ... on Blob { text } } } } } }";
-
 type Failure =
   | "violations"
   | "registry drift"
@@ -87,40 +75,6 @@ export type Verdict = { repo: string } & (
   | { kind: "clean" }
   | { kind: Failure; output: string }
 );
-
-function dependsOnPackage(manifest: Record<string, JsonValue>): boolean {
-  return ["dependencies", "devDependencies", "peerDependencies"].some((key) => {
-    const group = optChild(manifest, key);
-    return group !== undefined && Object.hasOwn(group, PACKAGE);
-  });
-}
-
-/**
- * The repos in the pages of the org query that depend on the package and have a `lint` script, sorted by name. The
- * package's own repo is left out. Throws when none is left, so a run that checked nothing never looks clean.
- */
-export function parseConsumers(pages: JsonValue): string[] {
-  const consumers = list(pages, "pages").flatMap((page) => {
-    const repositories = child(
-      child(child(object(page, "page"), "data"), "organization"),
-      "repositories",
-    );
-    return children(repositories, "nodes").flatMap((node) => {
-      const manifest = parseManifest(
-        optStr(optChild(node, "packageJson") ?? {}, "text"),
-      );
-      const lint = optStr(optChild(manifest, "scripts") ?? {}, "lint");
-      if (lint === undefined || !dependsOnPackage(manifest)) return [];
-      if (optStr(manifest, "name") === PACKAGE) return [];
-      return [str(node, "name")];
-    });
-  });
-  if (!consumers.length)
-    throw new Error(
-      `No repo of ${ORG} depends on ${PACKAGE} and has a lint script.`,
-    );
-  return consumers.toSorted((a, b) => a.localeCompare(b));
-}
 
 /** The three runs over the consumers: `lint` typechecks, lints and runs knip in each against the packed, unreleased build, `registry` reads the drift of each from the npm registry, and `rollout` lints each with the rules still in warning reporting at error. */
 export type ConsumerMode = "lint" | "registry" | "rollout";
@@ -295,29 +249,6 @@ function run(
   });
 }
 
-/** Every consumer of the org, found with one paginated GraphQL query through `gh`. */
-export async function discoverConsumers(): Promise<string[]> {
-  const result = await run(
-    "gh",
-    [
-      "api",
-      "graphql",
-      "--paginate",
-      "--slurp",
-      "-f",
-      `query=${QUERY}`,
-      "-f",
-      `org=${ORG}`,
-      "-f",
-      "manifest=HEAD:package.json",
-    ],
-    process.cwd(),
-  );
-  if (result.status !== 0)
-    throw new Error(`gh api graphql failed:\n${result.output}`);
-  return parseConsumers(parseJson(result.stdout));
-}
-
 /** Packs the package in `root` into a fresh temporary directory and returns the tarball's path. Stops the pack when `signal` aborts. Removes the directory when it throws. */
 export async function packTarball(
   root: string,
@@ -355,7 +286,11 @@ async function gitCredentials(): Promise<GitCredentials> {
     : { args: [], env: {} };
 }
 
-/** Clones `name` into `dir` anew: code of the consumer ran in an earlier checkout and could have changed its git config, which git obeys while it holds the token. */
+/**
+ * Clones `name` into `dir` anew: code of the consumer ran in an earlier checkout and could have changed its git config,
+ * which git obeys while it holds the token. When the CI profile of the clone's package names an integration branch,
+ * clones that branch instead.
+ */
 async function checkout(
   dir: string,
   name: string,
@@ -363,15 +298,37 @@ async function checkout(
   signal: AbortSignal | undefined,
 ): Promise<CommandResult> {
   const url = `https://github.com/${ORG}/${name}.git`;
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dirname(dir), { recursive: true });
-  return run(
-    "git",
-    [...credentials.args, "clone", "--depth", "1", "--quiet", url, dir],
-    dirname(dir),
-    credentials.env,
-    signal,
-  );
+  const clone = (branch: string[]) => {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dirname(dir), { recursive: true });
+    return run(
+      "git",
+      [
+        ...credentials.args,
+        "clone",
+        "--depth",
+        "1",
+        "--quiet",
+        ...branch,
+        url,
+        dir,
+      ],
+      dirname(dir),
+      credentials.env,
+      signal,
+    );
+  };
+  const cloned = await clone([]);
+  if (cloned.status !== 0) return cloned;
+  const branch = integrationBranchOf(dir);
+  return branch === undefined ? cloned : clone(["--branch", branch]);
+}
+
+function integrationBranchOf(dir: string): string | undefined {
+  const path = join(dir, "package.json");
+  if (!existsSync(path)) return undefined;
+  const manifest = parseManifest(readFileSync(path, "utf8"));
+  return ciProfile(optStr(manifest, "name")).integrationBranch;
 }
 
 async function trackedFiles(

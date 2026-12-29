@@ -27,6 +27,15 @@ const PROFILES = new Map<string, Partial<CiProfile>>([
   ["@antelopejs/dms-assistant", { singleJob: false }],
 ]);
 
+/** Each integration branch a profile names. */
+export const INTEGRATION_BRANCHES: readonly string[] = [
+  ...new Set(
+    [...PROFILES.values()].flatMap(
+      ({ integrationBranch }) => integrationBranch ?? [],
+    ),
+  ),
+];
+
 /** The CI profile of the repository whose package.json is named `name`; the default for any other name. */
 export function ciProfile(name: string | undefined): CiProfile {
   return { ...DEFAULT_PROFILE, ...PROFILES.get(name ?? "") };

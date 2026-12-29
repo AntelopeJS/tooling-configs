@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 
 import type { JsonValue } from "../garden/json.ts";
@@ -12,12 +12,13 @@ import {
   enclosingNodeModules,
   ownRegistryVerdict,
   parseConcurrency,
-  parseConsumers,
   reportLines,
   rolloutLines,
   type Verdict,
 } from "./consumers.ts";
-import { fakeGitHub, orbMachine } from "./helpers/orb.ts";
+import { discoverConsumers, parseConsumers } from "./discovery.ts";
+import { writeTool } from "../guardrails/helpers/shell.ts";
+import { fakeGitHub, orbMachine, useEnv } from "./helpers/orb.ts";
 
 function node(name: string, packageJson: string | null): JsonValue {
   return {
@@ -60,6 +61,35 @@ const PAGES = [
 
 test("parseConsumers keeps dependents of any dependency kind from every page, sorted, which reading only the first page or one kind would not", () => {
   assert.deepEqual(parseConsumers(PAGES), ["alpha", "middle", "zeta"]);
+});
+
+test("discoverConsumers reads the manifest of a repo with an integration branch there, which reading only the default branch would not", async (t) => {
+  const dependency = { devDependencies: { [PACKAGE]: "1" } };
+  const depends = manifest(dependency);
+  const cloud = (extra: Record<string, JsonValue>) =>
+    manifest({ name: "@antelopejs-private/cloud", ...extra });
+  const branches = {
+    gains: { HEAD: cloud({}), develop: cloud(dependency) },
+    drops: { HEAD: cloud(dependency), develop: cloud({}) },
+    trunk: { HEAD: depends, develop: manifest({}) },
+  };
+  const bin = tempDir(t, "consumers-gh-");
+  writeTool(
+    bin,
+    "gh",
+    `const args = process.argv.slice(2);
+const value = (name) => args.find((arg) => arg.startsWith(name + "=")).slice(name.length + 1);
+const nodes = Object.entries(${JSON.stringify(branches)}).map(([name, files]) => {
+  const node = { name };
+  for (const [, alias, variable] of value("query").matchAll(/(\\w+): object\\(expression: \\$(\\w+)\\)/g))
+    node[alias] = { text: files[value(variable).split(":")[0]] };
+  return node;
+});
+console.log(JSON.stringify([{ data: { organization: { repositories: { nodes } } } }]));`,
+  );
+  useEnv(t, { PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}` });
+
+  assert.deepEqual(await discoverConsumers(), ["gains", "trunk"]);
 });
 
 test("parseConsumers throws when no repo qualifies, which an empty list would pass as a clean run", () => {

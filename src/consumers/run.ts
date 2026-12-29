@@ -11,7 +11,6 @@ import {
   type ConsumerMode,
   type ConsumerPool,
   checkConsumers,
-  discoverConsumers,
   enclosingNodeModules,
   ownRegistryVerdict,
   packTarball,
@@ -20,6 +19,7 @@ import {
   rolloutLines,
   type Verdict,
 } from "./consumers.ts";
+import { discoverConsumers } from "./discovery.ts";
 import { acquireLock } from "./lock.ts";
 
 function defaultDirectory(): string {

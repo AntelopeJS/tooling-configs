@@ -68,6 +68,7 @@ if (process.argv[2] === "install") require("node:child_process").execFileSync("g
   );
   return {
     dir,
+    source,
     calls: () =>
       list(
         parseJson(
