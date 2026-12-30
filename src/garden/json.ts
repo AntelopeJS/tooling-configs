@@ -14,7 +14,7 @@ export interface JsonObject {
 class DecodeError extends Error {}
 
 export function isString(value: JsonValue): value is string {
-  return String(value) === value;
+  return typeof value === "string";
 }
 
 export function isNumber(value: JsonValue): value is number {
