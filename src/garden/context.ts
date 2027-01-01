@@ -38,9 +38,6 @@ import {
 
 export const ORG = "AntelopeJS";
 
-/** Private experiments no check reads: their owner does not want them gardened. */
-const UNTOUCHABLE: ReadonlySet<string> = new Set(["dms-host"]);
-
 /** Check suites a {@link SUITE_ANNOTATIONS} query reads: about 5 GraphQL points, and 25 suites of 46 check runs exceed GitHub's resource limits. */
 const SUITES_PER_QUERY = 10;
 /** {@link SUITE_ANNOTATIONS} queries a repository has in flight: with six repositories read at once, 24 of the 100 concurrent requests GitHub allows. */
@@ -208,7 +205,7 @@ export class GardenContext {
     this.api = api;
   }
 
-  /** Non-archived repositories, untouchable ones removed, joined with their `pack` and `tier` properties. */
+  /** Non-archived repositories, joined with their `pack` and `tier` properties. */
   async repos(): Promise<GardenRepo[]> {
     return (await this.listed()).filter((repo) => !repo.archived);
   }
@@ -222,7 +219,6 @@ export class GardenContext {
       const properties = propertyValues(values);
       return repos
         .map(orgRepo)
-        .filter(({ name }) => !UNTOUCHABLE.has(name))
         .map((repo) => {
           const own = properties.get(repo.name) ?? {};
           return {
