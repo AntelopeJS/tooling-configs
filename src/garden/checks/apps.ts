@@ -14,6 +14,7 @@ const ORG_BASELINE = [
   "renovate",
   "gitguardian",
   "blacksmith-sh",
+  "amp-for-github",
 ];
 
 const ALTAB_BASELINE = [
@@ -21,6 +22,7 @@ const ALTAB_BASELINE = [
   "chatgpt-codex-connector",
   "gitguardian",
   "blacksmith-sh",
+  "amp-for-github",
 ];
 
 interface Installation {

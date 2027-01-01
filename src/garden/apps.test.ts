@@ -26,6 +26,7 @@ test("the recorded baseline on both organizations raises nothing", async () => {
         ["renovate", "all"],
         ["gitguardian", "all"],
         ["blacksmith-sh", "all"],
+        ["amp-for-github", "all"],
       ),
     )
     .route(
@@ -37,6 +38,7 @@ test("the recorded baseline on both organizations raises nothing", async () => {
         ["antelopejs-cloud", "selected"],
         ["gitguardian", "all"],
         ["blacksmith-sh", "all"],
+        ["amp-for-github", "all"],
       ),
     );
   assert.deepEqual(findingKeys(await aiApps.run(api.context())), []);
