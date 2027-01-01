@@ -162,7 +162,6 @@ test("an untyped package, an ambient module, a side-effect import, a component i
   const project = lintProject(true);
   t.after(project.remove);
   project.write("tsconfig.json", packageTsconfig());
-  project.write(".gitignore", "node_modules\n");
   project.write("node_modules/untyped-pkg/index.js", "exports.value = 1;\n");
   project.write(
     "src/virtual.d.ts",
