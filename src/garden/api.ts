@@ -58,6 +58,7 @@ export interface GardenApi {
 const GITHUB = "https://api.github.com";
 const NPM = "https://registry.npmjs.org";
 const MAX_ATTEMPTS = 4;
+const INSTALLATIONS = /^\/orgs\/[^/]+\/installations$/;
 
 export function ghToken(): string {
   return execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
@@ -180,11 +181,12 @@ export function createGraphql(token: string): Graphql {
 }
 
 /**
- * Authenticates with the token `gh` is logged in with and with no other credential. Once a REST answer reports fewer
+ * Authenticates with `token`, except that `orgToken`, when given, lists an organization's app installations, which a
+ * GitHub App's token cannot read. It sends no other call and keeps its own budget. Once a REST answer reports fewer
  * than {@link BUDGET_FLOOR} calls left in the `core` bucket, every later REST call throws {@link BudgetSpent} without
  * being sent. Other buckets, such as `search` with its 30 calls a minute, keep their own count and never stop it.
  */
-export function createApi(token: string): GardenApi {
+export function createApi(token: string, orgToken?: string): GardenApi {
   const headers = githubHeaders(token);
   let remaining = Number.POSITIVE_INFINITY;
 
@@ -225,6 +227,8 @@ export function createApi(token: string): GardenApi {
       return parseJson(await (await get(path)).text());
     },
     async pages(path, key) {
+      if (orgToken && INSTALLATIONS.test(path))
+        return createApi(orgToken).pages(path, key);
       const items: JsonValue[] = [];
       for (let url: string | undefined = `${GITHUB}${withPaging(path)}`; url;) {
         const response = await get(url);
