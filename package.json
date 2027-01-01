@@ -95,7 +95,7 @@
   "dependencies": {
     "@intlify/message-compiler": "^11.5.3",
     "@oxlint/plugins": "1.100.0",
-    "dts-bundle-generator": "9.5.1",
+    "dts-bundle-generator": "10.0.0",
     "marked": "^18.4.4",
     "minimatch": "^11.0.10",
     "semver": "^7.8.5",
