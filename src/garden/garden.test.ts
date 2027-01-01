@@ -432,3 +432,38 @@ test("a tarball HEAD answered 429 or 503 throws, and one without a size is undef
   await assert.rejects(api.contentLength(url), { status: 503 });
   assert.equal(await api.contentLength(url), undefined);
 });
+
+test("the organization token lists app installations on every page and nothing else, where sending it with every call or only with the first page leaks it or loses the rest", async (context) => {
+  const installations = "https://api.github.com/orgs/AntelopeJS/installations";
+  const sent: [string, string | null][] = [];
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, init: RequestInit) => {
+      sent.push([url, new Headers(init.headers).get("authorization")]);
+      const first = url === `${installations}?per_page=100`;
+      return new Response('{"installations":[1]}', {
+        headers: first
+          ? { Link: `<${installations}?per_page=100&page=2>; rel="next"` }
+          : {},
+      });
+    },
+  );
+  const api = createApi("token", "org-token");
+  assert.deepEqual(
+    await api.pages("/orgs/AntelopeJS/installations", "installations"),
+    [1, 1],
+  );
+  await api.pages("/orgs/AntelopeJS/rulesets");
+  await createApi("token").pages("/orgs/AntelopeJS/installations");
+  assert.deepEqual(sent, [
+    [`${installations}?per_page=100`, "Bearer org-token"],
+    [`${installations}?per_page=100&page=2`, "Bearer org-token"],
+    [
+      "https://api.github.com/orgs/AntelopeJS/rulesets?per_page=100",
+      "Bearer token",
+    ],
+    [`${installations}?per_page=100`, "Bearer token"],
+    [`${installations}?per_page=100&page=2`, "Bearer token"],
+  ]);
+});

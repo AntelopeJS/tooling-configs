@@ -23,11 +23,14 @@ await runCli(async () => {
       "flaky-cutoffs": { type: "string" },
     },
   });
-  const outcome = await garden(createApi(ghToken()), {
-    apply: values.apply === true,
-    applyPrunes: values["apply-prunes"] === true,
-    cutoffs: cutoffsOf(values["flaky-cutoffs"]),
-  });
+  const outcome = await garden(
+    createApi(ghToken(), process.env.GARDEN_ORG_TOKEN),
+    {
+      apply: values.apply === true,
+      applyPrunes: values["apply-prunes"] === true,
+      cutoffs: cutoffsOf(values["flaky-cutoffs"]),
+    },
+  );
   if (values.json)
     process.stdout.write(`${JSON.stringify(outcome.report, null, 2)}\n`);
   else
