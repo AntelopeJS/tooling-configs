@@ -32,6 +32,13 @@ function check(id: string, ...subjects: string[]): Check {
   };
 }
 
+test("no check reports dms-host, where a scan of every listed repository files tasks for a private experiment", async () => {
+  const api = new FakeApi().org([{ name: "dms" }, { name: "dms-host" }]);
+  const { report } = await garden(api, {});
+  assert.ok(report.findings.some(({ repo }) => repo === "dms"));
+  assert.doesNotMatch(JSON.stringify(report), /dms-host/u);
+});
+
 test("findings are sorted and de-duplicated by key, and the report is identical on a second run", async () => {
   const checks = [check("b", "z", "a"), check("a", "m"), check("b", "a")];
   const first = await garden(new FakeApi().org([]), {
