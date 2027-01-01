@@ -78,6 +78,7 @@ for (const layer of preset.extends) {
 export default { extends: [preset]${typeAware ? ", options: { typeAware: true }" : ""} };
 `,
   );
+  write(".gitignore", "node_modules/\n");
   if (typeAware) write("tsconfig.json", typeAwareTsconfig);
   return {
     root,
